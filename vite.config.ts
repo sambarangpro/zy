@@ -58,6 +58,11 @@ function mockupPersistencePlugin() {
 // https://vite.dev/config/
 export default defineConfig({
   base: './',
+  resolve: {
+    alias: {
+      '@': path.resolve(__dirname, 'src'),
+    },
+  },
   server: {
     watch: {
       ignored: ['**/mockups-db.json', '**/mockups-db.json/**', '**/.user_uploaded/**'],

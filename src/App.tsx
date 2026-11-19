@@ -10,7 +10,7 @@ import { GARMENTS } from './data/garments'
 import { Navbar } from './components/Navbar'
 import type { ActiveTab } from './components/Navbar'
 import { CanvasCustomizer } from './components/CanvasCustomizer'
-import { WardrobeShowcase } from './components/WardrobeShowcase'
+import { LandingRail } from './components/LandingRail'
 import { MockupDashboard } from './components/MockupDashboard'
 import { OrderForm } from './components/OrderForm'
 import { Portfolio } from './components/Portfolio'
@@ -175,7 +175,7 @@ export function App() {
       <main
         className={`flex-1 w-full mx-auto transition-all ${
           activeTab === 'wardrobe'
-            ? 'max-w-full px-2 sm:px-4 py-2'
+            ? 'max-w-full p-0'
             : activeTab === 'canvas'
             ? 'max-w-[1650px] px-3 sm:px-6 py-4'
             : 'max-w-7xl px-3 sm:px-6 py-8'
@@ -186,15 +186,12 @@ export function App() {
         {/* LAMAN PENGUNJUNG: Wardrobe → Canvas → Order → Portfolio        */}
         {/* ============================================================= */}
 
-        {/* 0. 3D Wardrobe Rail Showcase (Landing Page) */}
+        {/* 0. Halaman Depan: rak gantungan baju interaktif */}
         {activeTab === 'wardrobe' && (
           <div className="animate-in fade-in duration-300">
-            <WardrobeShowcase
+            <LandingRail
               mockups={mockups}
-              activeMockupId={activeMockupId}
-              onSelectMockup={(id) => {
-                handleSelectAndOpenCanvas(id)
-              }}
+              onSelectMockup={handleSelectAndOpenCanvas}
               onSelectGarment={(garmentId) => {
                 handleSelectGarment(garmentId)
                 setActiveTab('canvas')
@@ -204,10 +201,11 @@ export function App() {
                 setActiveTab('canvas')
                 window.scrollTo({ top: 0, behavior: 'smooth' })
               }}
-              onOpenDashboard={isAdminMode ? () => {
-                setActiveTab('mockups')
+              onOpenPortfolio={() => {
+                setActiveTab('portfolio')
                 window.scrollTo({ top: 0, behavior: 'smooth' })
-              } : undefined}
+              }}
+              onOpenSizeChart={() => setIsSizeChartOpen(true)}
             />
 
             {/* Floating Admin Toggle (pojok kiri bawah — kunci kecil) */}
