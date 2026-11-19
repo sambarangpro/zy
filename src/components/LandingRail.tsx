@@ -109,6 +109,17 @@ const RAIL_RATIO = 200 / 310
 const MAX_FIT_H = 960
 const fittedCache = new Map<string, Promise<(string | undefined)[]>>()
 
+/**
+ * Alamat "/showrooms/x.png" di database berarti "folder public/showrooms".
+ * Di GitHub Pages situs ada di sub-folder (/zy/), jadi alamatnya harus
+ * disesuaikan dengan BASE_URL agar tidak 404.
+ */
+function assetUrl(src?: string) {
+  if (!src || !src.startsWith('/') || src.startsWith('//')) return src
+  const base = import.meta.env.BASE_URL.endsWith('/') ? import.meta.env.BASE_URL : `${import.meta.env.BASE_URL}/`
+  return `${base}${src.slice(1)}`
+}
+
 function loadImage(src: string) {
   return new Promise<HTMLImageElement>((resolve, reject) => {
     const img = new Image()
@@ -171,8 +182,11 @@ function useRailItems(mockups: MockupTemplate[]) {
   React.useEffect(() => {
     let alive = true
     Promise.all(
-      photoMockups.map(async (m): Promise<LandingItem> => {
-        const [image, sideImage] = await fitPhotoSet([m.hangerFrontImg, m.hangerSideImg])
+      photoMockups.map(async (m): Promise<LandingItem | null> => {
+        const front = assetUrl(m.hangerFrontImg)
+        // Foto depan gagal dimuat → jangan tampilkan gantungan kosong di rak.
+        if (!front || !(await loadImage(front).then(() => true, () => false))) return null
+        const [image, sideImage] = await fitPhotoSet([front, assetUrl(m.hangerSideImg)])
         const name = m.name.trim().length < 6 ? `Kemeja ${m.category || m.name}` : m.name
         return {
           id: `mockup-${m.id}`,
@@ -190,7 +204,7 @@ function useRailItems(mockups: MockupTemplate[]) {
         }
       }),
     ).then((list) => {
-      if (alive) setPhotoItems(list)
+      if (alive) setPhotoItems(list.filter((item): item is LandingItem => item !== null))
     })
     return () => {
       alive = false
