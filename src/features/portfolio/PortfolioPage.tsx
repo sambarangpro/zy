@@ -1,11 +1,80 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { ArrowUpRight, Star } from 'lucide-react'
 import { PORTFOLIO_ITEMS } from '@/data/portfolio'
 import { useApp } from '@/app/store'
 import { navigate } from '@/app/router'
 import { Chip, Eyebrow } from '@/components/ui/button'
-import { CATEGORY_LABEL } from '@/lib/catalog'
+import { CATEGORY_LABEL, defaultColors, type Product } from '@/lib/catalog'
+import { renderToCanvas } from '@/features/studio/render'
 import type { GarmentType, PortfolioItem } from '@/types'
+
+/**
+ * Warna proyek → slot warna produk. Dipakai untuk gambar kartu DAN tombol
+ * "Buat yang mirip", jadi yang dilihat sama dengan yang dibuka di Studio.
+ */
+function portfolioColors(product: Product, item: PortfolioItem): Record<string, string> {
+  const c = item.colors
+  const colors = defaultColors(product)
+  for (const slot of product.colorSlots) {
+    const label = slot.label.toLowerCase()
+    let pick: string | undefined
+    if (slot.key === 'body' || slot.key === 'base') pick = c.body
+    else if (slot.key === 'sleeves') pick = c.sleeves ?? c.body
+    else if (label.includes('kerah')) pick = c.collar
+    else if (label.includes('saku')) pick = c.pocket ?? c.body
+    else if (slot.key === 'trim') pick = label.includes('kancing') || label.includes('scotlite') ? c.accent : c.collar
+    else pick = c.body
+    if (pick) colors[slot.key] = pick
+  }
+  return colors
+}
+
+/** Gambar seragam proyek (tanpa orang), digambar dengan mesin Studio. Disimpan agar tidak digambar ulang. */
+const shots = new Map<string, Promise<string | null>>()
+function garmentShot(product: Product, item: PortfolioItem) {
+  const key = `${item.id}:${product.id}`
+  let job = shots.get(key)
+  if (!job) {
+    job = renderToCanvas(product, 'front', portfolioColors(product, item), [], 760)
+      .then((canvas) => new Promise<Blob | null>((r) => canvas.toBlob(r, 'image/png')))
+      .then((blob) => (blob ? URL.createObjectURL(blob) : null))
+      .catch(() => null)
+    shots.set(key, job)
+  }
+  return job
+}
+
+function useGarmentShot(product: Product | undefined, item: PortfolioItem) {
+  const [src, setSrc] = useState<string | null>(null)
+  useEffect(() => {
+    if (item.imageUrl || !product) return
+    let alive = true
+    garmentShot(product, item).then((url) => alive && setSrc(url))
+    return () => {
+      alive = false
+    }
+  }, [product, item])
+  return item.imageUrl ?? src
+}
+
+function GarmentPicture({ product, item, tall }: { product: Product | undefined; item: PortfolioItem; tall: boolean }) {
+  const src = useGarmentShot(product, item)
+  return (
+    <div className={`relative grid place-items-center bg-[radial-gradient(120%_90%_at_50%_0%,color-mix(in_oklab,var(--color-foreground)_6%,transparent),transparent_70%)] ${tall ? 'aspect-[4/5]' : 'aspect-[4/3]'}`}>
+      {src ? (
+        <img
+          src={src}
+          alt={item.title}
+          loading="lazy"
+          className="h-[86%] w-auto object-contain drop-shadow-[0_14px_18px_rgb(0_0_0/0.16)] transition-transform duration-700 ease-boutique group-hover:scale-[1.04] animate-in fade-in duration-500"
+        />
+      ) : (
+        <span className="h-[70%] w-[46%] animate-pulse rounded-[2rem] bg-foreground/5" aria-hidden="true" />
+      )}
+      <span className="absolute top-3 left-3 rounded-full bg-background/90 px-2.5 py-1 text-[0.68rem] font-medium backdrop-blur">{item.quantity} pcs</span>
+    </div>
+  )
+}
 
 export function PortfolioPage() {
   const { catalog, design, saveDesign, setLastProductId } = useApp()
@@ -15,20 +84,14 @@ export function PortfolioPage() {
   const totalPcs = PORTFOLIO_ITEMS.reduce((n, p) => n + p.quantity, 0)
 
   /** Buka Studio untuk model sejenis; warna proyek dipakai bila desain model itu masih kosong. */
+  const productFor = (item: PortfolioItem) => catalog.find((p) => p.category === item.category)
+
   const applyStyle = (item: PortfolioItem) => {
-    const product = catalog.find((p) => p.category === item.category) ?? catalog[0]
+    const product = productFor(item) ?? catalog[0]
     if (!product) return
     const current = design(product)
     if (current.updatedAt === 0 && current.layers.length === 0) {
-      const colors = { ...current.colors }
-      const map: Record<string, string | undefined> = {
-        body: item.colors.body,
-        base: item.colors.body,
-        sleeves: item.colors.sleeves,
-        trim: item.colors.collar,
-      }
-      for (const slot of product.colorSlots) if (map[slot.key]) colors[slot.key] = map[slot.key]!
-      saveDesign({ ...current, colors, updatedAt: Date.now() })
+      saveDesign({ ...current, colors: { ...current.colors, ...portfolioColors(product, item) }, updatedAt: Date.now() })
     }
     setLastProductId(product.id)
     navigate({ name: 'studio', productId: product.id })
@@ -60,16 +123,7 @@ export function PortfolioPage() {
       <div className="mt-10 columns-1 gap-5 sm:columns-2 lg:columns-3">
         {items.map((item, i) => (
           <article key={item.id} className="group mb-5 break-inside-avoid overflow-hidden rounded-[1.5rem] border border-border bg-card animate-in fade-in slide-in-from-bottom-2 duration-500" style={{ animationDelay: `${i * 60}ms`, animationFillMode: 'both' }}>
-            <div className="relative overflow-hidden">
-              <img
-                src={item.imageUrl}
-                alt={item.title}
-                loading="lazy"
-                className={`w-full object-cover grayscale-[35%] transition-[transform,filter] duration-700 ease-boutique group-hover:scale-[1.03] group-hover:grayscale-0 ${i % 3 === 1 ? 'aspect-[4/5]' : 'aspect-[4/3]'}`}
-                onError={(e) => ((e.currentTarget.parentElement as HTMLElement).style.display = 'none')}
-              />
-              <span className="absolute top-3 left-3 rounded-full bg-background/90 px-2.5 py-1 text-[0.68rem] font-medium backdrop-blur">{item.quantity} pcs</span>
-            </div>
+            <GarmentPicture product={productFor(item)} item={item} tall={i % 3 === 1} />
             <div className="p-5">
               <p className="text-[0.68rem] tracking-[0.18em] text-muted-foreground uppercase">{item.client}</p>
               <h2 className="mt-1.5 font-serif text-2xl leading-tight">{item.title}</h2>

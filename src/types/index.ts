@@ -154,7 +154,8 @@ export interface PortfolioItem {
   fabric: string
   technique: string
   quantity: number
-  imageUrl: string
+  /** Foto hasil produksi (opsional, tanpa orang). Kosong = digambar otomatis dari warnanya. */
+  imageUrl?: string
   rating: number
   description: string
   colors: GarmentColorParts

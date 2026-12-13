@@ -9,7 +9,6 @@ export const PORTFOLIO_ITEMS: PortfolioItem[] = [
     fabric: 'American Drill 1919 Original',
     technique: 'Bordir Komputer Presisi 4 Titik',
     quantity: 85,
-    imageUrl: 'https://images.unsplash.com/photo-1596755094514-f87e34085b2c?auto=format&fit=crop&w=800&q=80',
     colors: {
       body: '#1e293b',    // Navy Blue
       collar: '#bfa07a',  // Variasi Kerah Khaki
@@ -28,7 +27,6 @@ export const PORTFOLIO_ITEMS: PortfolioItem[] = [
     fabric: 'Japan Drill Nagata (Super Soft & Adem)',
     technique: 'Bordir Timbul 3D & Emblem Velcro',
     quantity: 210,
-    imageUrl: 'https://images.unsplash.com/photo-1602810318383-e386cc2a3ccf?auto=format&fit=crop&w=800&q=80',
     colors: {
       body: '#7f1d1d',    // Merah Maroon Telkom
       collar: '#0f172a',  // Kerah Hitam
@@ -47,7 +45,6 @@ export const PORTFOLIO_ITEMS: PortfolioItem[] = [
     fabric: 'Taslan Waterproof + Double Scotlite 3M',
     technique: 'Bordir Logo Dada & Sablon Reflektif Punggung',
     quantity: 150,
-    imageUrl: 'https://images.unsplash.com/photo-1578575437130-527eed3abbec?auto=format&fit=crop&w=800&q=80',
     colors: {
       body: '#ea580c',    // Oranye Safety K3
       collar: '#0f172a',
@@ -66,7 +63,6 @@ export const PORTFOLIO_ITEMS: PortfolioItem[] = [
     fabric: 'Cotton Combed 24s Pure White',
     technique: 'Sablon DTF High Density Full Color',
     quantity: 320,
-    imageUrl: 'https://images.unsplash.com/photo-1521572267360-ee0c2909d518?auto=format&fit=crop&w=800&q=80',
     colors: {
       body: '#f8fafc',    // Putih
       collar: '#1d4ed8',  // Kerah Rib Biru Astra
@@ -85,7 +81,6 @@ export const PORTFOLIO_ITEMS: PortfolioItem[] = [
     fabric: 'Taipan Tropical Silk Cotton',
     technique: 'Bordir Halus Benang Emas Metalik',
     quantity: 60,
-    imageUrl: 'https://images.unsplash.com/photo-1598033129183-c4f50c736f10?auto=format&fit=crop&w=800&q=80',
     colors: {
       body: '#0f766e',    // Hijau Emerald / Tosca Tua
       collar: '#0f766e',
@@ -104,7 +99,6 @@ export const PORTFOLIO_ITEMS: PortfolioItem[] = [
     fabric: 'Lacoste Pique CVC 24s Premium',
     technique: 'Bordir Handuk (Chenille) & Bordir Komputer',
     quantity: 90,
-    imageUrl: 'https://images.unsplash.com/photo-1586790170083-2f9ceadc732d?auto=format&fit=crop&w=800&q=80',
     colors: {
       body: '#365314',    // Hijau Army
       collar: '#0f172a',  // Kerah Hitam Garis Putih
@@ -123,7 +117,6 @@ export const PORTFOLIO_ITEMS: PortfolioItem[] = [
     fabric: 'Ripstop Drill Kotak Tahan Air',
     technique: 'Bordir Lambang Palang Merah & Sablon Reflektif',
     quantity: 120,
-    imageUrl: 'https://images.unsplash.com/photo-1544717305-2782549b5136?auto=format&fit=crop&w=800&q=80',
     colors: {
       body: '#334155',    // Charcoal Abu Tua
       collar: '#dc2626',  // Kerah Merah Kontras
@@ -142,7 +135,6 @@ export const PORTFOLIO_ITEMS: PortfolioItem[] = [
     fabric: 'Cotton Combed 20s Heavyweight',
     technique: 'Sablon Manual Discharge & Plastisol Tebal',
     quantity: 180,
-    imageUrl: 'https://images.unsplash.com/photo-1503342217505-b0a15ec3261c?auto=format&fit=crop&w=800&q=80',
     colors: {
       body: '#0f172a',    // All Black
       collar: '#0f172a',
