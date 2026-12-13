@@ -340,7 +340,7 @@ function Studio({ product, initial }: { product: Product; initial: Design }) {
           </Button>
           <div className="min-w-0 flex-1 text-center">
             <p className="truncate text-[0.65rem] tracking-[0.2em] text-muted-foreground uppercase">{CATEGORY_LABEL[product.category]}</p>
-            <p className="truncate font-serif text-xl leading-tight">{product.name}</p>
+            <p className="truncate font-display text-xl leading-tight">{product.name}</p>
           </div>
           <div className="flex items-center">
             <Button variant="ghost" size="icon-sm" title="Urungkan (Ctrl+Z)" aria-label="Urungkan" disabled={!history.canUndo} onClick={history.undo}>
@@ -428,7 +428,7 @@ function Studio({ product, initial }: { product: Product; initial: Design }) {
             panel('ubah')
           ) : (
             <div className="rounded-3xl border border-dashed border-border px-5 py-8 text-center">
-              <p className="font-serif text-2xl leading-tight">Ketuk logo atau teks</p>
+              <p className="font-display text-2xl leading-tight">Ketuk logo atau teks</p>
               <p className="mt-2 text-sm text-muted-foreground">untuk mengubah ukuran, teknik (sablon/bordir), dan posisinya. Seret pojok untuk memperbesar, tombol bulat untuk memutar.</p>
             </div>
           )}
@@ -455,7 +455,7 @@ function Studio({ product, initial }: { product: Product; initial: Design }) {
         <div className="flex items-center gap-3 px-4 py-2.5">
           <div className="min-w-0 flex-1">
             <p className="text-[0.65rem] tracking-[0.18em] text-muted-foreground uppercase">Per pcs</p>
-            <p className="font-serif text-2xl leading-none tabular-nums">{rupiah(perPcs)}</p>
+            <p className="font-display text-2xl leading-none tabular-nums">{rupiah(perPcs)}</p>
           </div>
           <Button variant="outline" size="icon" aria-label="Unduh gambar desain" onClick={exportPng}>
             <Download />
@@ -506,7 +506,7 @@ function PriceSummary({ product, layers, garment, perPcs, onOrder, onExport }: {
       </div>
       <div className="mt-4 flex items-end justify-between border-t border-border pt-4">
         <span className="text-sm text-muted-foreground">Total / pcs</span>
-        <span className="font-serif text-3xl leading-none tabular-nums">{rupiah(perPcs)}</span>
+        <span className="font-display text-3xl leading-none tabular-nums">{rupiah(perPcs)}</span>
       </div>
       <p className="mt-1.5 text-xs text-muted-foreground">Diskon lusinan & partai dihitung di halaman pesanan.</p>
       <div className="mt-4 flex gap-2">

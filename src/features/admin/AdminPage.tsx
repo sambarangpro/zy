@@ -22,7 +22,7 @@ export function AdminPage() {
     return (
       <div className="mx-auto flex max-w-md flex-1 flex-col items-center justify-center gap-4 px-6 py-24 text-center">
         <Eyebrow>Admin</Eyebrow>
-        <h1 className="font-serif text-5xl leading-none">Khusus pemilik toko</h1>
+        <h1 className="font-display text-5xl leading-none">Khusus pemilik toko</h1>
         <p className="text-muted-foreground">Halaman ini untuk mengatur foto mockup, titik cetak, dan harga.</p>
         <Button size="lg" onClick={() => setAdmin(true)}>
           <LockOpen /> Masuk mode admin
@@ -36,7 +36,7 @@ export function AdminPage() {
       <div className="flex flex-col gap-6 md:flex-row md:items-end md:justify-between">
         <div>
           <Eyebrow>Dasbor admin</Eyebrow>
-          <h1 className="mt-2 font-serif text-5xl leading-none sm:text-6xl">Kelola katalog</h1>
+          <h1 className="mt-2 font-display text-5xl leading-none sm:text-6xl">Kelola katalog</h1>
           <p className="mt-3 max-w-xl text-muted-foreground">
             Unggah foto seragam (4 sisi untuk Studio, depan & samping bergantungan untuk rak), tandai bagian kain yang bisa diwarnai, dan atur titik cetak beserta harganya.
           </p>
@@ -66,7 +66,7 @@ export function AdminPage() {
         ].map((s) => (
           <div key={s.label} className="paper p-5">
             <s.icon className="size-4 text-muted-foreground" />
-            <p className="mt-3 font-serif text-4xl leading-none tabular-nums">{s.value}</p>
+            <p className="mt-3 font-display text-4xl leading-none tabular-nums">{s.value}</p>
             <p className="mt-1 text-xs text-muted-foreground">{s.label}</p>
           </div>
         ))}

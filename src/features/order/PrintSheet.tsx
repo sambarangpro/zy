@@ -75,7 +75,7 @@ export function PrintSheet({ mode, onMode, onClose, number, product, design, ord
               </p>
             </div>
             <div className="text-right">
-              <p className="font-serif text-3xl leading-none">{spk ? 'Surat Perintah Kerja' : 'Invoice'}</p>
+              <p className="font-display text-3xl leading-none">{spk ? 'Surat Perintah Kerja' : 'Invoice'}</p>
               <p className="mt-1.5 font-mono text-[10px]">No. {number}</p>
               <p className="text-[10px] text-neutral-500">Tanggal {fmtDate(new Date())}</p>
             </div>

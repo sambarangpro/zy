@@ -32,7 +32,7 @@ export function OrderPage() {
     return (
       <div className="mx-auto flex max-w-lg flex-1 flex-col items-center justify-center gap-4 px-6 py-24 text-center">
         <Eyebrow>Pesanan</Eyebrow>
-        <h1 className="font-serif text-5xl leading-none">Belum ada desain</h1>
+        <h1 className="font-display text-5xl leading-none">Belum ada desain</h1>
         <p className="text-muted-foreground">Pilih model seragam di rak lalu desain di Studio. Setelah itu, pesanan bisa dilengkapi di sini.</p>
         <Button size="lg" onClick={() => navigate({ name: 'rack' })}>
           Ke rak seragam
@@ -83,7 +83,7 @@ function OrderForm({ product, design, order, setOrder }: { product: Product; des
       </button>
       <div className="mt-4 mb-8">
         <Eyebrow>Pesanan · {CATEGORY_LABEL[product.category]}</Eyebrow>
-        <h1 className="mt-2 font-serif text-5xl leading-none sm:text-6xl">Lengkapi pesanan</h1>
+        <h1 className="mt-2 font-display text-5xl leading-none sm:text-6xl">Lengkapi pesanan</h1>
       </div>
 
       <div className="grid items-start gap-8 lg:grid-cols-[1fr_380px]">
@@ -232,7 +232,7 @@ function OrderForm({ product, design, order, setOrder }: { product: Product; des
       <div className="fixed inset-x-0 bottom-0 z-40 flex items-center gap-3 border-t border-border bg-background/95 px-4 py-3 backdrop-blur lg:hidden">
         <div className="min-w-0 flex-1">
           <p className="text-[0.65rem] tracking-[0.18em] text-muted-foreground uppercase">Total · {q.qty} pcs</p>
-          <p className="font-serif text-2xl leading-none tabular-nums">{rupiah(q.total)}</p>
+          <p className="font-display text-2xl leading-none tabular-nums">{rupiah(q.total)}</p>
         </div>
         <Button disabled={!canSend || sending} onClick={send}>
           <Send /> WhatsApp
@@ -262,7 +262,7 @@ function Section({ title, action, children }: { title: string; action?: React.Re
   return (
     <section className="paper p-5 sm:p-6">
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-        <h2 className="font-serif text-[1.75rem] leading-none">{title}</h2>
+        <h2 className="font-display text-[1.75rem] leading-none">{title}</h2>
         {action}
       </div>
       {children}

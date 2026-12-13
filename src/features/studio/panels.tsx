@@ -32,7 +32,7 @@ import { Button } from '@/components/ui/button'
 export function PanelTitle({ children, hint }: { children: ReactNode; hint?: ReactNode }) {
   return (
     <div className="mb-4">
-      <h3 className="font-serif text-[1.65rem] leading-none">{children}</h3>
+      <h3 className="font-display text-[1.65rem] leading-none">{children}</h3>
       {hint && <p className="mt-1.5 text-xs leading-relaxed text-muted-foreground">{hint}</p>}
     </div>
   )
@@ -357,7 +357,7 @@ export function LayerProps({
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
           <p className="text-[0.68rem] font-medium tracking-[0.18em] text-muted-foreground uppercase">{layer.type === 'image' ? 'Logo' : 'Teks'} terpilih</p>
-          <p className="mt-1 truncate font-serif text-2xl leading-none">{layer.type === 'text' ? layer.text.split('\n')[0] || 'Teks' : layer.name}</p>
+          <p className="mt-1 truncate font-display text-2xl leading-none">{layer.type === 'text' ? layer.text.split('\n')[0] || 'Teks' : layer.name}</p>
         </div>
         <div className="flex shrink-0">
           <IconBtn label="Gandakan (Ctrl+D)" onClick={onDuplicate}>

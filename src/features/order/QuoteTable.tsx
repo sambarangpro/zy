@@ -11,7 +11,7 @@ export function QuoteTable({ q, fabricName }: { q: Quote; fabricName: string }) 
       {q.discount > 0 && <Row label={`Diskon ${q.discountLabel}`} value={`−${rupiah(q.discount)}`} />}
       <div className="flex items-end justify-between border-t border-border pt-3">
         <span className="text-muted-foreground">Total</span>
-        <span className="font-serif text-4xl leading-none tabular-nums">{rupiah(q.total)}</span>
+        <span className="font-display text-4xl leading-none tabular-nums">{rupiah(q.total)}</span>
       </div>
       {q.qty > 0 && <p className="text-right text-xs text-muted-foreground">rata-rata {rupiah(q.average)} / pcs</p>}
     </div>

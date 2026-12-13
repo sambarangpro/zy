@@ -47,7 +47,7 @@ export function Dialog({ open, onClose, title, description, children, className,
         {(title || description) && (
           <div className="flex items-start justify-between gap-4 border-b border-border px-6 pt-6 pb-4">
             <div>
-              {title && <h2 className="font-serif text-3xl leading-none">{title}</h2>}
+              {title && <h2 className="font-display text-3xl leading-none">{title}</h2>}
               {description && <p className="mt-2 text-sm text-muted-foreground">{description}</p>}
             </div>
             <button onClick={onClose} aria-label="Tutup" className="-mt-1 -mr-2 grid size-9 shrink-0 cursor-pointer place-items-center rounded-full text-foreground/60 hover:bg-foreground/5 hover:text-foreground">

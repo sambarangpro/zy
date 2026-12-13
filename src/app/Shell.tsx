@@ -107,7 +107,7 @@ export function Shell({ route, children, onOpenSizeGuide, bare, home }: ShellPro
                 key={l.label}
                 href={hrefOf(l.route)}
                 onClick={(e) => go(e, l.route)}
-                className={cn('flex items-center justify-between border-b border-border/70 py-3.5 font-serif text-[1.7rem] leading-none', l.active ? 'text-foreground' : 'text-foreground/60')}
+                className={cn('flex items-center justify-between border-b border-border/70 py-3.5 font-display text-[1.7rem] leading-none', l.active ? 'text-foreground' : 'text-foreground/60')}
               >
                 {l.label}
                 {l.active && <span className="size-1.5 rounded-full bg-foreground" />}

@@ -102,10 +102,10 @@ export function PortfolioPage() {
       <div className="flex flex-col gap-6 md:flex-row md:items-end md:justify-between">
         <div>
           <Eyebrow>Portofolio</Eyebrow>
-          <h1 className="mt-2 font-serif text-5xl leading-[0.95] sm:text-6xl">
+          <h1 className="mt-2 font-display text-5xl leading-[0.95] sm:text-6xl">
             Sudah dipakai
             <br />
-            <em className="text-foreground/55">{totalPcs.toLocaleString('id-ID')}+ orang.</em>
+            <em className="text-foreground/45 not-italic">{totalPcs.toLocaleString('id-ID')}+ orang.</em>
           </h1>
         </div>
         <div className="no-scrollbar -mx-4 flex gap-2 overflow-x-auto px-4 md:mx-0 md:px-0">
@@ -126,7 +126,7 @@ export function PortfolioPage() {
             <GarmentPicture product={productFor(item)} item={item} tall={i % 3 === 1} />
             <div className="p-5">
               <p className="text-[0.68rem] tracking-[0.18em] text-muted-foreground uppercase">{item.client}</p>
-              <h2 className="mt-1.5 font-serif text-2xl leading-tight">{item.title}</h2>
+              <h2 className="mt-1.5 font-display text-2xl leading-tight">{item.title}</h2>
               <p className="mt-2 text-sm leading-relaxed text-muted-foreground">{item.description}</p>
               <dl className="mt-4 grid grid-cols-2 gap-3 border-t border-border pt-4 text-xs">
                 <div>

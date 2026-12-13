@@ -15,6 +15,7 @@ export async function renderSides(product: Product, design: Design, height: numb
 export async function exportDesignSheet(product: Product, design: Design) {
   const H = 1500
   const parts = await renderSides(product, design, H)
+  if (document.fonts) await document.fonts.load('300 60px Outfit').catch(() => null)
   const gap = 80
   const pad = 110
   const top = 200
@@ -27,12 +28,12 @@ export async function exportDesignSheet(product: Product, design: Design) {
   g.fillStyle = '#f6f5f1'
   g.fillRect(0, 0, width, height)
   g.fillStyle = '#141414'
-  g.font = '300 34px Montserrat, sans-serif'
+  g.font = '300 34px Outfit, Inter, sans-serif'
   g.textBaseline = 'alphabetic'
   ;(g as CanvasRenderingContext2D & { letterSpacing?: string }).letterSpacing = '8px'
   g.fillText('ZYCLOTHES', pad, 110)
   ;(g as CanvasRenderingContext2D & { letterSpacing?: string }).letterSpacing = '0px'
-  g.font = '400 64px "Instrument Serif", serif'
+  g.font = '300 60px Outfit, Inter, sans-serif'
   g.textAlign = 'right'
   g.fillText(product.name, width - pad, 120)
   g.textAlign = 'left'
