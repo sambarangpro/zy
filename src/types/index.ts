@@ -92,14 +92,6 @@ export interface PrintZone {
   rotationY?: number // degrees -85 to 85 (kemiringan sudut pandang Y menyamping 3D / yaw)
   rotationZ?: number // degrees -180 to 180 (sudut putar 2D bidang kain / roll)
   enableAutoClipping?: boolean // aktifkan clipping mask otomatis mengikuti siluet kain baju
-  /** Titik di sisi lain yang menunjuk tempat fisik yang sama memakai linkId yang sama. */
-  linkId?: string
-  /** Jari-jari lengkung kain di titik ini (% lebar foto). Kosong = datar. */
-  radius?: number
-  /** Dibuat otomatis dari titik di sisi lain (tidak ditawarkan ke pelanggan). */
-  derived?: boolean
-  /** Geser titik jangkar dari tengah kotak (% lebar foto) — bila pusat logo ada di balik tepi baju. */
-  anchorDx?: number
 }
 
 /** Ukuran satu foto sisi pada model badan (semua dalam pecahan 0–1). */
@@ -115,7 +107,7 @@ export interface RigView {
 }
 
 /**
- * Model badan sederhana yang diukur dari siluet 4 foto: badan = elips,
+ * Model badan sederhana yang diukur dari siluet 4 foto: badan = superelips,
  * lengan = tabung di kiri & kanan. Satuan = lebar foto depan.
  */
 export interface GarmentRig {
@@ -154,7 +146,6 @@ export interface MockupTemplate {
   defaultBaseColor?: string // Warna dasar keseluruhan seragam (di bawah semua layer)
   colorParts?: ColorablePart[] // Area / bagian baju yang bisa diganti warnanya secara instan
   printZones?: PrintZone[] // Garis panduan sablon (posisi, ukuran, dan harga tiap titik diatur owner)
-  rig?: GarmentRig // Model badan untuk menautkan titik cetak antar sisi
   discount12?: number // default: 5000
   discount50?: number // default: 10000
   discount100?: number // default: 15000

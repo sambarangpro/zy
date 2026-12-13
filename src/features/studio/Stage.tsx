@@ -4,13 +4,13 @@
 // ==========================================================
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { RotateCw } from 'lucide-react'
-import type { PrintZone, ViewSide } from '@/types'
+import type { GarmentRig, PrintZone, ViewSide } from '@/types'
 import type { Product } from '@/lib/catalog'
 import { layerAspect, type DesignLayer } from '@/lib/design'
 import { rupiahShort, clamp } from '@/lib/format'
 import { zoneAt } from '@/lib/pricing'
 import { cn } from '@/lib/utils'
-import { garmentBase, loadLayerAssets, productLinks, renderSide, type GarmentBase, type LayerAssets } from './render'
+import { garmentBase, loadLayerAssets, productRig, renderSide, type GarmentBase, type LayerAssets } from './render'
 
 interface StageProps {
   product: Product
@@ -39,6 +39,7 @@ export function Stage({ product, side, colors, layers, selectedId, onSelect, onP
   const [base, setBase] = useState<GarmentBase | null>(null)
   const [assets, setAssets] = useState<LayerAssets>({ images: new Map() })
   const [mode, setMode] = useState<Mode | null>(null)
+  const [rig, setRig] = useState<GarmentRig | null>(null)
   const [dragOver, setDragOver] = useState(false)
   const pointers = useRef(new Map<number, { x: number; y: number }>())
 
@@ -63,6 +64,15 @@ export function Stage({ product, side, colors, layers, selectedId, onSelect, onP
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [product, side, colorKey])
+
+  // Model badan (logo dari sisi lain ikut tampil di sisi ini)
+  useEffect(() => {
+    let alive = true
+    productRig(product).then((r) => alive && setRig(r))
+    return () => {
+      alive = false
+    }
+  }, [product])
 
   // Gambar logo & font
   const assetKey = layers.map((l) => (l.type === 'image' ? l.src.slice(-40) : `${l.font}${l.weight}`)).join('|')
@@ -92,14 +102,14 @@ export function Stage({ product, side, colors, layers, selectedId, onSelect, onP
       c.height = H
     }
     const id = requestAnimationFrame(() => {
-      renderSide(c.getContext('2d')!, { base, layers, side, assets, width: W, height: H, fast: mode !== null && mode.kind !== 'rotate', ...productLinks(product) })
+      renderSide(c.getContext('2d')!, { base, layers, side, assets, width: W, height: H, fast: mode !== null && mode.kind !== 'rotate', rig })
     })
     return () => cancelAnimationFrame(id)
-  }, [base, layers, side, assets, dw, dh, mode, product])
+  }, [base, layers, side, assets, dw, dh, mode, rig])
 
   const sideLayers = useMemo(() => layers.filter((l) => l.side === side), [layers, side])
   const selected = sideLayers.find((l) => l.id === selectedId) ?? null
-  const zones = product.printZones.filter((z) => z.side === side && !z.derived)
+  const zones = product.printZones.filter((z) => z.side === side)
 
   // ---- Koordinat ----
   const local = (e: { clientX: number; clientY: number }) => {

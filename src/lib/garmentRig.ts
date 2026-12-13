@@ -1,30 +1,23 @@
 // ==========================================================
-// Titik cetak tertaut antar sisi.
+// Logo ikut tampil di sisi lain baju.
 //
-// Satu tempat di baju (dada kiri, patch lengan, punggung) sering terlihat dari
-// lebih dari satu foto. Owner cukup membuat titik di satu sisi lalu menekan
-// "Hubungkan"; letak, kemiringan, dan lengkung kain di sisi lain dihitung dari
-// model badan sederhana yang diukur dari siluet keempat foto:
-//   - badan  = elips (setengah lebar a, setengah tebal b)
+// Dari siluet keempat foto diukur model badan sederhana:
+//   - badan  = superelips (dada & punggung rata, sisi membulat), lebar & tebal per ketinggian
 //   - lengan = tabung elips di kiri & kanan badan
-// Logo yang ditaruh di satu titik lalu digambar ulang di titik pasangannya:
-// dipampatkan sesuai sudut, melengkung mengikuti kain, dan bagian yang
-// membelakangi kamera tidak digambar.
+// Logo yang ditaruh di satu sisi dicari letaknya di permukaan model, lalu
+// "dibungkus" ke kain: setiap irisan logo digambar di sisi lain sesuai sudut
+// pandangnya. Bagian yang membelakangi kamera atau tertutup lengan/badan tidak digambar.
 //
 // Arah (dilihat dari atas, x = kiri pemakai, z = depan pemakai):
-//   depan  : kamera di +z, kanan gambar = +x
+//   depan   : kamera di +z, kanan gambar = +x
 //   belakang: kamera di −z, kanan gambar = −x
-//   kiri   : kamera di +x (sisi kiri pemakai), kanan gambar = −z (punggung)
-//   kanan  : kamera di −x, kanan gambar = +z
-// Sudut kemiringan (rotationY) positif = permukaan menghadap ke kanan gambar,
-// sama dengan rotateY di CSS.
+//   kiri    : kamera di +x (sisi kiri pemakai), kanan gambar = −z (punggung)
+//   kanan   : kamera di −x, kanan gambar = +z
 // ==========================================================
-import type { GarmentRig, PrintZone, RigView, ViewSide } from '@/types'
+import type { GarmentRig, RigView, ViewSide } from '@/types'
 import { loadImage } from '@/lib/assets'
 
-export const LINK_SIDES: ViewSide[] = ['front', 'back', 'left', 'right']
-const SIDE_NAME: Record<ViewSide, string> = { front: 'depan', back: 'belakang', left: 'kiri', right: 'kanan' }
-const DEG = Math.PI / 180
+const SIDES: ViewSide[] = ['front', 'back', 'left', 'right']
 
 const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v))
 const round = (v: number, d = 1) => Math.round(v * 10 ** d) / 10 ** d
@@ -39,6 +32,7 @@ const unit = (v: Vec): Vec => {
   const l = Math.hypot(v[0], v[1]) || 1
   return [v[0] / l, v[1] / l]
 }
+/** d = arah dari baju ke kamera, r = arah kanan gambar. */
 const CAMERA: Record<ViewSide, { d: Vec; r: Vec }> = {
   front: { d: [0, 1], r: [1, 0] },
   back: { d: [0, -1], r: [-1, 0] },
@@ -121,10 +115,10 @@ const toModel = (v: RigView, X: number, Y: number) => ({ u: (X - v.cx) / v.k, y:
 const toImage = (v: RigView, u: number, y: number) => ({ X: v.cx + u * v.k, Y: v.top + (y * v.k) / v.aspect })
 
 /** Ukur model badan dari foto-foto sisi. Null bila foto tidak bisa dibaca. */
-export async function measureRig(images: Partial<Record<ViewSide, string | undefined>>): Promise<GarmentRig | null> {
+async function measureRig(images: Partial<Record<ViewSide, string | undefined>>): Promise<GarmentRig | null> {
   const sil: Partial<Record<ViewSide, Silhouette>> = {}
   await Promise.all(
-    LINK_SIDES.map(async (s) => {
+    SIDES.map(async (s) => {
       const src = images[s]
       if (!src) return
       try {
@@ -134,7 +128,7 @@ export async function measureRig(images: Partial<Record<ViewSide, string | undef
       }
     }),
   )
-  const present = LINK_SIDES.filter((s) => sil[s] && sil[s]!.bottom > sil[s]!.top)
+  const present = SIDES.filter((s) => sil[s] && sil[s]!.bottom > sil[s]!.top)
   const ref = sil[present[0]!]
   if (!ref) return null
   const refH = (ref.bottom - ref.top) * ref.aspect
@@ -268,8 +262,24 @@ export async function measureRig(images: Partial<Record<ViewSide, string | undef
   return { views, torso, sleeve: { rx: round(rx, 4), rz: round(rz, 4), z: 0, top: round(sTop, 4), bottom: round(sBottom, 4), axis: axis.map((x) => round(x, 4)) } }
 }
 
+
+const rigCache = new Map<string, Promise<GarmentRig | null>>()
+const srcKey = (s?: string) => (s ? `${s.length}:${s.slice(0, 80)}:${s.slice(-80)}` : '')
+
+/** Model badan untuk satu set foto (diukur sekali, lalu disimpan di memori). */
+export function rigFor(images: Partial<Record<ViewSide, string | undefined>>): Promise<GarmentRig | null> {
+  const key = SIDES.map((s) => srcKey(images[s])).join('|')
+  let hit = rigCache.get(key)
+  if (!hit) {
+    hit = measureRig(images).catch(() => null)
+    rigCache.set(key, hit)
+    if (rigCache.size > 12) rigCache.delete(rigCache.keys().next().value!)
+  }
+  return hit
+}
+
 // ---------------------------------------------------------------
-// 2. Titik di permukaan model
+// 2. Permukaan model
 // ---------------------------------------------------------------
 type Part = 'torso' | 'sleeveL' | 'sleeveR'
 interface Anchor {
@@ -278,6 +288,8 @@ interface Anchor {
   t: number
   /** Ketinggian (satuan model, dari atas baju). */
   y: number
+  /** Jarak titik ke permukaan model (satuan model); besar = di luar baju. */
+  err: number
 }
 
 function sleeveAxis(rig: GarmentRig, y: number) {
@@ -288,11 +300,7 @@ function sleeveAxis(rig: GarmentRig, y: number) {
   return axis[i]! + (axis[j]! - axis[i]!) * (f - i)
 }
 
-/**
- * Penampang: superelips |x/rx|^n + |z/rz|^n = 1. Badan n = 4 (dada & punggung rata,
- * sisi membulat — cocok dengan foto: saku dada di samping tampak ±separuh lebarnya);
- * lengan n = 2 (elips biasa).
- */
+/** Nilai profil (lebar/tebal per ketinggian) di ketinggian y. */
 function profile(xs: number[] | undefined, y: number, y1: number | undefined, fallback: number) {
   if (!xs?.length || !y1) return fallback
   const f = clamp(y / y1, 0, 1) * (xs.length - 1)
@@ -301,6 +309,11 @@ function profile(xs: number[] | undefined, y: number, y1: number | undefined, fa
   return xs[i]! + (xs[j]! - xs[i]!) * (f - i)
 }
 
+/**
+ * Penampang: superelips |x/rx|^n + |z/rz|^n = 1. Badan n = 4 (dada & punggung rata,
+ * sisi membulat — cocok dengan foto: saku dada di samping tampak ±separuh lebarnya);
+ * lengan n = 2 (elips biasa).
+ */
 function section(rig: GarmentRig, part: Part, y: number) {
   const T = rig.torso
   return part === 'torso'
@@ -318,48 +331,48 @@ function pointOn(sec: ReturnType<typeof section>, t: number) {
   return { p, n }
 }
 
-/** Posisi, arah hadap, dan jari-jari lengkung (satuan model) di satu titik permukaan. */
-function surface(rig: GarmentRig, { part, t, y }: Anchor) {
-  const sec = section(rig, part, y)
-  const { p, n } = pointOn(sec, t)
-  // Jari-jari lengkung = panjang busur ÷ perubahan arah hadap (dihitung numerik).
-  const h = 0.6 * DEG
-  const A = pointOn(sec, t - h)
-  const B = pointOn(sec, t + h)
-  const turn = Math.abs(Math.atan2(A.n[0] * B.n[1] - A.n[1] * B.n[0], dot(A.n, B.n)))
-  const rho = turn > 1e-6 ? Math.min(20, Math.hypot(B.p[0] - A.p[0], B.p[1] - A.p[1]) / turn) : 20
-  return { p, n, rho }
-}
+type Section = ReturnType<typeof section>
+const inSleeveRows = (rig: GarmentRig, y: number) => y >= rig.sleeve.top && y <= rig.sleeve.bottom
 
-/** Titik model dilihat dari satu sisi. */
-function seen(rig: GarmentRig, side: ViewSide, anchor: Anchor) {
-  const v = rig.views[side]
-  if (!v) return null
-  const { p, n, rho } = surface(rig, anchor)
-  const cam = CAMERA[side]
-  const { X, Y } = toImage(v, dot(p, cam.r), anchor.y)
-  return { X, Y, psi: Math.atan2(dot(n, cam.r), dot(n, cam.d)), rho, view: v }
-}
-
-/** Cari titik model di balik posisi (X, Y) pada foto satu sisi. */
+/** Cari titik permukaan di balik posisi (X, Y) pada foto satu sisi. */
 function anchorAt(rig: GarmentRig, side: ViewSide, X: number, Y: number): Anchor | null {
   const v = rig.views[side]
   if (!v) return null
   const { u, y } = toModel(v, X, Y)
   const cam = CAMERA[side]
   let part: Part = 'torso'
-  if (y >= rig.sleeve.top && y <= rig.sleeve.bottom) {
+  if (inSleeveRows(rig, y)) {
     if (side === 'front' || side === 'back') {
       if (Math.abs(u) > section(rig, 'torso', y).rx * 0.95) part = u * cam.r[0] > 0 ? 'sleeveL' : 'sleeveR'
     } else if (Math.abs(u - rig.sleeve.z * cam.r[1]) <= rig.sleeve.rz) {
       part = side === 'left' ? 'sleeveL' : 'sleeveR'
     }
   }
+  const sec = section(rig, part, y)
   let best = 0
+  if (part !== 'torso') {
+    // Lengan (tabung): jarak dari garis tengah lengan di foto → sudut keliling secara linear.
+    // Logo di tepi lengan = di sisi luar lengan (90°), tidak terlalu peka pada selisih 1–2 piksel di tepi.
+    const half = Math.abs(cam.r[0]) * sec.rx + Math.abs(cam.r[1]) * sec.rz
+    const f = (u - dot([sec.cx, sec.cz], cam.r)) / half
+    const phi = clamp(f, -1, 1) * (Math.PI / 2)
+    const want: Vec = [Math.cos(phi) * cam.d[0] + Math.sin(phi) * cam.r[0], Math.cos(phi) * cam.d[1] + Math.sin(phi) * cam.r[1]]
+    let score = -Infinity
+    for (let i = 0; i < 720; i++) {
+      const t = -Math.PI + (i * Math.PI) / 360
+      const d = dot(pointOn(sec, t).n, want)
+      if (d > score) {
+        score = d
+        best = t
+      }
+    }
+    return { part, t: best, y, err: Math.max(0, Math.abs(f) - 1) * half }
+  }
+  // Badan: titik permukaan yang menghadap kamera dan jatuh tepat di posisi ini.
   let err = Infinity
   for (let i = 0; i < 720; i++) {
     const t = -Math.PI + (i * Math.PI) / 360
-    const s = surface(rig, { part, t, y })
+    const s = pointOn(sec, t)
     if (dot(s.n, cam.d) <= 0) continue
     const e = Math.abs(dot(s.p, cam.r) - u)
     if (e < err) {
@@ -367,240 +380,161 @@ function anchorAt(rig: GarmentRig, side: ViewSide, X: number, Y: number): Anchor
       best = t
     }
   }
-  return { part, t: best, y }
+  return { part, t: best, y, err }
 }
 
-// ---------------------------------------------------------------
-// 3. Proyeksi busur kain ↔ lebar tampak
-// ---------------------------------------------------------------
-/** Panjang busur a (dari jangkar) → geseran tampak di foto. */
-export function apparent(a: number, psi: number, rho: number) {
-  return rho > 0 ? rho * (Math.sin(psi + a / rho) - Math.sin(psi)) : a * Math.cos(psi)
+/** Keliling penampang sebagai tabel panjang busur (untuk berjalan di kain sejauh s). */
+interface Ring {
+  pts: Vec[]
+  nrm: Vec[]
+  len: number[]
+  total: number
 }
-/** Geseran tampak dx → panjang busur kain (kebalikan apparent). */
-export function arcOf(dx: number, psi: number, rho: number) {
-  if (!(rho > 0)) return dx / Math.max(Math.cos(psi), 0.2)
-  const s = clamp(Math.sin(psi) + dx / rho, -1, 1)
-  const phi = Math.abs(psi) > Math.PI / 2 ? Math.sign(psi) * Math.PI - Math.asin(s) : Math.asin(s)
-  return rho * (phi - psi)
-}
-
-const anchorX = (z: PrintZone) => (z.x + (z.anchorDx ?? 0)) / 100
-
-// ---------------------------------------------------------------
-// 4. Hubungkan titik
-// ---------------------------------------------------------------
-const baseName = (name: string) => name.replace(/\s*·\s*dari .*$/i, '').trim()
-
-/**
- * Hubungkan titik-titik ke sisi lain. `ids` kosong = semua titik.
- * Titik buatan owner yang letaknya dekat dengan hasil hitungan dipakai ulang
- * (nama & harga tetap); sisanya dibuat otomatis (derived).
- */
-export function linkZones(zones: PrintZone[], rig: GarmentRig, ids?: string[]): PrintZone[] {
-  const sides = LINK_SIDES.filter((s) => rig.views[s])
-  const chosen = new Set(zones.filter((z) => !z.derived && (!ids || ids.includes(z.id))).map((z) => z.id))
-  const regroup = new Set(zones.filter((z) => chosen.has(z.id) && z.linkId).map((z) => z.linkId!))
-  // Buang hasil hitungan lama dari grup yang dihitung ulang.
-  let list = zones
-    .filter((z) => !(z.derived && (!ids || (z.linkId && regroup.has(z.linkId)))))
-    .map((z) => ({ ...z }))
-  for (const z of list) {
-    if (z.linkId && (!ids || regroup.has(z.linkId))) {
-      delete z.linkId
-      delete z.anchorDx
-    }
+const RING_N = 360
+function ringOf(sec: Section): Ring {
+  const pts: Vec[] = []
+  const nrm: Vec[] = []
+  const len: number[] = []
+  let acc = 0
+  for (let i = 0; i <= RING_N; i++) {
+    const { p, n } = pointOn(sec, -Math.PI + (i * 2 * Math.PI) / RING_N)
+    if (i > 0) acc += Math.hypot(p[0] - pts[i - 1]![0], p[1] - pts[i - 1]![1])
+    pts.push(p)
+    nrm.push(n)
+    len.push(acc)
   }
-
-  // Titik yang paling menghadap kamera jadi induk.
-  const facing = (z: PrintZone) => {
-    const an = anchorAt(rig, z.side, anchorX(z), z.y / 100)
-    const me = an && seen(rig, z.side, an)
-    return me ? Math.abs(me.psi) : Math.PI
+  return { pts, nrm, len, total: acc }
+}
+function arcAt(r: Ring, t: number) {
+  const f = (((t + Math.PI) / (2 * Math.PI)) % 1) * RING_N
+  const i = Math.floor(f)
+  return r.len[i]! + (r.len[i + 1]! - r.len[i]!) * (f - i)
+}
+function atArc(r: Ring, s: number) {
+  const x = ((s % r.total) + r.total) % r.total
+  let lo = 0
+  let hi = RING_N
+  while (hi - lo > 1) {
+    const mid = (lo + hi) >> 1
+    if (r.len[mid]! <= x) lo = mid
+    else hi = mid
   }
-  const order = list.filter((z) => chosen.has(z.id)).sort((p, q) => facing(p) - facing(q))
-  const used = new Set<string>()
-  const extra: PrintZone[] = []
-
-  for (const m of order) {
-    if (used.has(m.id)) continue
-    const anchor = anchorAt(rig, m.side, anchorX(m), m.y / 100)
-    const me = anchor && seen(rig, m.side, anchor)
-    if (!anchor || !me) continue
-    // Lebar titik sebagai busur kain (satuan model) & tingginya.
-    const hw = m.width / 200
-    const s0 = arcOf(-hw, me.psi, me.rho * me.view.k) / me.view.k
-    const s1 = arcOf(hw, me.psi, me.rho * me.view.k) / me.view.k
-    const hModel = ((m.height / 100) * me.view.aspect) / me.view.k
-    const linkId = `lk_${m.id}`
-    let members = 0
-
-    for (const side of sides) {
-      if (side === m.side) continue
-      const tv = seen(rig, side, anchor)
-      if (!tv) continue
-      const cam = CAMERA[side]
-      const armBand = side === 'left' || side === 'right'
-      const inArmRows = anchor.y >= rig.sleeve.top && anchor.y <= rig.sleeve.bottom
-      const uAnchor = toModel(tv.view, tv.X, tv.Y).u
-      const xs: number[] = []
-      for (let i = 0; i <= 32; i++) {
-        const a = s0 + ((s1 - s0) * i) / 32
-        if (Math.cos(tv.psi + a / tv.rho) < 0.12) continue
-        const dx = apparent(a, tv.psi, tv.rho)
-        // Badan yang tertutup lengan pada foto samping tidak dihitung.
-        if (anchor.part === 'torso' && armBand && inArmRows && Math.abs(uAnchor + dx - rig.sleeve.z * cam.r[1]) < rig.sleeve.rz * 0.9) continue
-        xs.push(dx * tv.view.k)
-      }
-      if (xs.length < 2) continue
-      const lo = Math.min(...xs)
-      const hi = Math.max(...xs)
-      if (hi - lo < 0.015) continue
-
-      const patch: Partial<PrintZone> = {
-        linkId,
-        side,
-        x: round((tv.X + (lo + hi) / 2) * 100),
-        y: round(tv.Y * 100),
-        width: round(clamp((hi - lo) * 100 + 1, 3, 90)),
-        height: round(clamp(((hModel * tv.view.k) / tv.view.aspect) * 100, 3, 90)),
-        anchorDx: round(-((lo + hi) / 2) * 100, 2),
-        rotationY: Math.round(tv.psi / DEG),
-        radius: round(tv.rho * tv.view.k * 100, 2),
-        rotationX: m.rotationX ?? 0,
-      }
-      const near = list
-        .filter((z) => z.side === side && !z.derived && z.id !== m.id && !used.has(z.id) && !z.linkId)
-        .map((z) => ({ z, d: Math.hypot(z.x - patch.x!, (z.y - patch.y!) * tv.view.aspect) }))
-        .filter((o) => o.d < 12)
-        .sort((p, q) => p.d - q.d)[0]
-      if (near) {
-        Object.assign(near.z, patch, { rotationZ: 0 })
-        used.add(near.z.id)
-      } else {
-        extra.push({
-          id: `pz_${m.id}_${side}`,
-          name: `${baseName(m.name)} · dari ${SIDE_NAME[side]}`,
-          price: m.price,
-          maxSizeCm: m.maxSizeCm,
-          description: m.description,
-          enableAutoClipping: true,
-          rotationZ: 0,
-          derived: true,
-          ...(patch as Omit<PrintZone, 'id' | 'name' | 'price' | 'derived'>),
-        } as PrintZone)
-      }
-      members++
-    }
-
-    // Titik tanpa pasangan dibiarkan apa adanya (kemiringan buatan owner tetap).
-    if (members > 0) {
-      m.linkId = linkId
-      m.rotationY = Math.round(me.psi / DEG)
-      m.radius = round(me.rho * me.view.k * 100, 2)
-    }
-    used.add(m.id)
-  }
-  list = [...list, ...extra]
-  return list
+  const f = (x - r.len[lo]!) / (r.len[hi]! - r.len[lo]! || 1)
+  const a = r.pts[lo]!
+  const b = r.pts[hi]!
+  const p: Vec = [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f]
+  const n = unit([r.nrm[lo]![0] + (r.nrm[hi]![0] - r.nrm[lo]![0]) * f, r.nrm[lo]![1] + (r.nrm[hi]![1] - r.nrm[lo]![1]) * f])
+  return { p, n }
 }
 
-/** Lepas tautan satu grup: titik turunan dihapus, titik owner tetap. */
-export function unlinkZones(zones: PrintZone[], linkId: string): PrintZone[] {
-  return zones
-    .filter((z) => !(z.derived && z.linkId === linkId))
-    .map((z) => {
-      if (z.linkId !== linkId) return z
-      const rest = { ...z }
-      delete rest.linkId
-      delete rest.anchorDx
-      return rest
-    })
-}
-
-/** Titik pasangan (di sisi lain) dari satu titik. */
-export const linkedZones = (zones: PrintZone[], zone: PrintZone) =>
-  zone.linkId ? zones.filter((z) => z.linkId === zone.linkId && z.id !== zone.id) : []
-
-/** Induk grup: titik buatan owner yang paling menghadap kamera. */
-export function groupSource(zones: PrintZone[], linkId: string) {
-  const group = zones.filter((z) => z.linkId === linkId)
-  const pool = group.some((z) => !z.derived) ? group.filter((z) => !z.derived) : group
-  return pool.reduce<PrintZone | undefined>((b, z) => (!b || Math.abs(z.rotationY ?? 0) < Math.abs(b.rotationY ?? 0) ? z : b), undefined)
+/** Apakah titik p (bagian `part`) tertutup bagian lain bila dilihat dari kamera `cam`. */
+function covered(rig: GarmentRig, part: Part, p: Vec, y: number, cam: { d: Vec }) {
+  const others: Part[] = part === 'torso' ? ['sleeveL', 'sleeveR'] : ['torso', part === 'sleeveL' ? 'sleeveR' : 'sleeveL']
+  const along = cam.d[0] !== 0 ? 0 : 1
+  const across = 1 - along
+  const dir = cam.d[along]!
+  for (const q of others) {
+    if (q !== 'torso' && !inSleeveRows(rig, y)) continue
+    const sec = section(rig, q, y)
+    const c: Vec = [sec.cx, sec.cz]
+    const r: Vec = [sec.rx, sec.rz]
+    const off = Math.abs(p[across] - c[across]) / r[across]
+    if (off >= 1) continue
+    const ext = r[along] * (1 - off ** sec.n) ** (1 / sec.n)
+    if ((c[along] + dir * ext - p[along]) * dir > 0.004) return true
+  }
+  return false
 }
 
 // ---------------------------------------------------------------
-// 5. Gambar karya di titik pasangan
+// 3. Bungkus logo ke kain & gambar di sisi lain
 // ---------------------------------------------------------------
-/** Titik bertaut paling kecil yang memuat posisi (x, y) di satu sisi. */
-export function linkedZoneAt(zones: PrintZone[], side: ViewSide, x: number, y: number) {
-  return zones
-    .filter((z) => z.side === side && z.linkId && Math.abs(x * 100 - z.x) <= z.width / 2 && Math.abs(y * 100 - z.y) <= z.height / 2)
-    .sort((p, q) => p.width * p.height - q.width * q.height)[0]
-}
-
-export interface LinkedPlacement {
-  /** Pusat karya di sisi asal (0–1). */
+export interface WrapSource {
+  /** Sisi tempat logo ditaruh & pusatnya (pecahan foto 0–1). */
+  side: ViewSide
   x: number
   y: number
+  /** Lebar & tinggi kotak logo (pecahan LEBAR foto sisi asal). */
+  w: number
+  h: number
+}
+
+/** Satu potongan logo: kotak sumber (pecahan 0–1 logo) → kotak tujuan (pecahan foto sisi tujuan). */
+export interface WrapCell {
+  sx0: number
+  sx1: number
+  sy0: number
+  sy1: number
+  X0: number
+  X1: number
+  Y0: number
+  Y1: number
+  alpha: number
 }
 
 /**
- * Gambar ulang karya dari titik `from` ke titik pasangannya `to` (di sisi kanvas ini).
- * `makeArt(pxPerUnit)` harus mengembalikan kanvas berisi karya datar (sudah diputar)
- * di tengahnya, dengan skala pxPerUnit piksel per satu lebar foto sisi asal.
+ * Potongan-potongan logo yang terlihat dari sisi `to`. Kosong bila logo tidak
+ * terlihat dari sana (membelakangi kamera, tertutup, atau di luar baju).
  */
-export function drawOnLinkedZone(
-  ctx: CanvasRenderingContext2D,
-  W: number,
-  H: number,
-  from: PrintZone,
-  to: PrintZone,
-  rig: GarmentRig | undefined,
-  place: LinkedPlacement,
-  makeArt: (pxPerUnit: number) => HTMLCanvasElement | null,
-) {
-  const vs = rig?.views[from.side]
-  const vt = rig?.views[to.side]
-  const kr = (vt?.k ?? 1) / (vs?.k ?? 1)
-  const aspectS = vs?.aspect ?? H / W
-  // Letak karya relatif terhadap jangkar titik asal → panjang busur kain.
-  const dx = place.x - anchorX(from)
-  const dy = (place.y - from.y / 100) * aspectS
-  const s = arcOf(dx, (from.rotationY ?? 0) * DEG, (from.radius ?? 0) / 100) * kr
-  const art = makeArt(W * kr)
-  if (!art || !art.width || !art.height) return
-
-  const psi = (to.rotationY ?? 0) * DEG
-  const rho = (to.radius ?? 0) / 100
-  const pitch = Math.cos(clamp(to.rotationX ?? 0, -80, 80) * DEG)
-  const bw = art.width
-  const bh = art.height
-  const alpha = ctx.globalAlpha
-
-  ctx.save()
-  ctx.translate((to.x / 100) * W, (to.y / 100) * H)
-  ctx.rotate((to.rotationZ ?? 0) * DEG)
-  // Hanya di dalam kotak titik (bagian yang tertutup lengan / di balik tepi tidak tampil).
-  ctx.beginPath()
-  ctx.rect((-to.width / 200) * W, (-to.height / 200) * H, (to.width / 100) * W, (to.height / 100) * H)
-  ctx.clip()
-  ctx.translate(((to.anchorDx ?? 0) / 100) * W, 0)
-  const top = dy * kr * pitch * W - (bh * pitch) / 2
-  const N = clamp(Math.round(bw / 3), 12, 96)
-  for (let i = 0; i < N; i++) {
-    const p0 = (bw * i) / N
-    const p1 = (bw * (i + 1)) / N
-    const a0 = s + (p0 - bw / 2) / W
-    const a1 = s + (p1 - bw / 2) / W
-    const c = Math.cos(rho > 0 ? psi + (a0 + a1) / 2 / rho : psi)
-    if (c <= 0.02) continue
-    const x0 = apparent(a0, psi, rho) * W
-    const x1 = apparent(a1, psi, rho) * W
-    if (x1 <= x0) continue
-    ctx.globalAlpha = alpha * Math.min(1, c * 5)
-    ctx.drawImage(art, p0, 0, p1 - p0, bh, x0, top, x1 - x0 + 0.6, bh * pitch)
+export function wrapCells(rig: GarmentRig, src: WrapSource, to: ViewSide): WrapCell[] {
+  const vs = rig.views[src.side]
+  const vt = rig.views[to]
+  if (!vs || !vt || src.side === to || !(src.w > 0) || !(src.h > 0)) return []
+  const an = anchorAt(rig, src.side, src.x, src.y)
+  if (!an || an.err > 0.06) return []
+  const cam = CAMERA[to]
+  const wM = src.w / vs.k
+  const hM = src.h / vs.k
+  const N = clamp(Math.round(wM / 0.004), 8, 64)
+  const M = clamp(Math.round(hM / 0.015), 1, 16)
+  const cells: WrapCell[] = []
+  for (let j = 0; j < M; j++) {
+    const y0 = an.y + (j / M - 0.5) * hM
+    const y1 = an.y + ((j + 1) / M - 0.5) * hM
+    const yc = (y0 + y1) / 2
+    const ring = ringOf(section(rig, an.part, yc))
+    const s0 = arcAt(ring, an.t)
+    // Kanan logo = kanan bila permukaan dilihat dari luar (normal diputar −90°).
+    const here = atArc(ring, s0)
+    const ahead = atArc(ring, s0 + 0.002)
+    const dir = dot([ahead.p[0] - here.p[0], ahead.p[1] - here.p[1]], [here.n[1], -here.n[0]]) >= 0 ? 1 : -1
+    const Y0 = toImage(vt, 0, y0).Y
+    const Y1 = toImage(vt, 0, y1).Y
+    let prev: { X: number; vis: number; hidden: boolean } | null = null
+    for (let i = 0; i <= N; i++) {
+      const q = atArc(ring, s0 + dir * (i / N - 0.5) * wM)
+      const cur = {
+        X: toImage(vt, dot(q.p, cam.r), yc).X,
+        vis: dot(q.n, cam.d),
+        hidden: covered(rig, an.part, q.p, yc, cam),
+      }
+      if (prev) {
+        const vis = (prev.vis + cur.vis) / 2
+        if (vis > 0.03 && !prev.hidden && !cur.hidden && cur.X > prev.X) {
+          cells.push({ sx0: (i - 1) / N, sx1: i / N, sy0: j / M, sy1: (j + 1) / M, X0: prev.X, X1: cur.X, Y0, Y1, alpha: Math.min(1, vis * 8) })
+        }
+      }
+      prev = cur
+    }
   }
-  ctx.restore()
+  return cells
+}
+
+/** Luas tampak (pecahan foto) — untuk memutuskan apakah logo "terlihat". */
+export const wrapArea = (cells: WrapCell[]) => cells.reduce((n, c) => n + (c.X1 - c.X0) * (c.Y1 - c.Y0), 0)
+
+/** Gambar logo (kanvas datar) yang sudah dibungkus ke kain di kanvas sisi tujuan (W×H piksel). */
+export function drawWrapped(ctx: CanvasRenderingContext2D, W: number, H: number, cells: WrapCell[], art: CanvasImageSource & { width: number; height: number }) {
+  const alpha = ctx.globalAlpha
+  for (const c of cells) {
+    // Tepi dibulatkan ke piksel agar potongan bersebelahan tidak menyisakan garis.
+    const x0 = Math.round(c.X0 * W)
+    const x1 = Math.round(c.X1 * W)
+    const y0 = Math.round(c.Y0 * H)
+    const y1 = Math.round(c.Y1 * H)
+    if (x1 <= x0 || y1 <= y0) continue
+    ctx.globalAlpha = alpha * c.alpha
+    ctx.drawImage(art, c.sx0 * art.width, c.sy0 * art.height, (c.sx1 - c.sx0) * art.width, (c.sy1 - c.sy0) * art.height, x0, y0, x1 - x0, y1 - y0)
+  }
   ctx.globalAlpha = alpha
 }

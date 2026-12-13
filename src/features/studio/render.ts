@@ -6,11 +6,12 @@
 // 2. Logo/teks digambar di lapisan terpisah (efek sablon / bordir).
 // 3. Lapisan dipotong mengikuti siluet baju (tidak keluar dari kain).
 // 4. Lapisan dikalikan dengan peta lipatan kain → logo ikut lekuk & bayangan baju.
+// Logo yang ditaruh di satu sisi ikut tampil (dibungkus ke kain) di sisi lain yang bisa melihatnya.
 // ==========================================================
-import type { ColorablePart, GarmentRig, PrintZone, ViewSide } from '@/types'
+import type { ColorablePart, GarmentRig, ViewSide } from '@/types'
 import type { Product } from '@/lib/catalog'
 import { layerAspect, type DesignLayer, type TextLayer } from '@/lib/design'
-import { drawOnLinkedZone, linkedZoneAt } from '@/lib/zoneLink'
+import { drawWrapped, rigFor, wrapArea, wrapCells } from '@/lib/garmentRig'
 import { garmentSvg, silhouetteSvg, svgDataUrl } from '@/features/garment-art/art-svg'
 import { VB_H, VB_W } from '@/features/garment-art/art-data'
 import { assetUrl, loadImage } from '@/lib/assets'
@@ -272,44 +273,46 @@ function drawLayer(ctx: CanvasRenderingContext2D, layer: DesignLayer, W: number,
   ctx.restore()
 }
 
-/** Lapisan digambar datar di kanvas tersendiri (untuk dilengkungkan ke sisi lain). */
-function layerArt(layer: DesignLayer, pxPerUnit: number, assets: LayerAssets) {
-  const w = layer.w * pxPerUnit
+/** Lebar & tinggi kotak lapisan setelah diputar (pecahan lebar foto). */
+function layerBox(layer: DesignLayer) {
+  const w = layer.w
   const h = w * layerAspect(layer)
-  if (!(w >= 1) || !(h >= 1)) return null
   const r = (layer.rotation * Math.PI) / 180
-  const bw = Math.abs(w * Math.cos(r)) + Math.abs(h * Math.sin(r))
-  const bh = Math.abs(w * Math.sin(r)) + Math.abs(h * Math.cos(r))
-  const c = canvas(bw + 2, bh + 2)
+  return { w: Math.abs(w * Math.cos(r)) + Math.abs(h * Math.sin(r)), h: Math.abs(w * Math.sin(r)) + Math.abs(h * Math.cos(r)) }
+}
+
+/** Lapisan digambar datar di kanvas tersendiri (untuk dibungkus ke sisi lain). */
+function layerArt(layer: DesignLayer, pxPerUnit: number, assets: LayerAssets) {
+  const box = layerBox(layer)
+  if (!(layer.w * pxPerUnit >= 1)) return null
+  const c = canvas(box.w * pxPerUnit, box.h * pxPerUnit)
   const g = ctx2d(c)
   g.translate(c.width / 2, c.height / 2)
-  paintLayer(g, layer, w, assets)
+  paintLayer(g, layer, layer.w * pxPerUnit, assets)
   return c
 }
 
-/** Titik cetak & model badan produk (untuk menautkan logo antar sisi). */
-export function productLinks(product: Product): { zones: PrintZone[]; rig?: GarmentRig } {
-  return { zones: product.printZones, rig: product.source.type === 'photo' ? product.source.mockup.rig : undefined }
+/** Model badan produk foto (diukur dari foto keempat sisi; null untuk ilustrasi). */
+export function productRig(product: Product): Promise<GarmentRig | null> {
+  if (product.source.type !== 'photo') return Promise.resolve(null)
+  const m = product.source.mockup
+  const url = (s?: string) => (s ? assetUrl(s) : undefined)
+  return rigFor({ front: url(m.frontImg), back: url(m.backImg), left: url(m.leftImg), right: url(m.rightImg) })
 }
 
-/** Lapisan dari sisi lain yang ikut terlihat di sisi ini (lewat titik bertaut). */
-function linkedJobs(layers: DesignLayer[], side: ViewSide, zones: PrintZone[] | undefined) {
-  if (!zones?.some((z) => z.linkId)) return new Map<string, { from: PrintZone; to: PrintZone }[]>()
-  const out = new Map<string, { from: PrintZone; to: PrintZone }[]>()
-  for (const l of layers) {
-    if (l.side === side || l.hidden) continue
-    const from = linkedZoneAt(zones, l.side, l.x, l.y)
-    if (!from) continue
-    const to = zones.filter((z) => z.side === side && z.linkId === from.linkId)
-    if (to.length) out.set(l.id, to.map((t) => ({ from, to: t })))
+const SIDES: ViewSide[] = ['front', 'back', 'left', 'right']
+
+/** Sisi mana saja yang menampilkan lapisan (langsung, atau terlihat dari samping/belakang). */
+export function sidesShowing(layers: DesignLayer[], rig?: GarmentRig | null) {
+  const shown = layers.filter((l) => !l.hidden)
+  const sides = new Set<ViewSide>(shown.map((l) => l.side))
+  if (rig) {
+    for (const l of shown) {
+      for (const s of SIDES) {
+        if (!sides.has(s) && wrapArea(wrapCells(rig, { side: l.side, x: l.x, y: l.y, ...layerBox(l) }, s)) > 0.0002) sides.add(s)
+      }
+    }
   }
-  return out
-}
-
-/** Sisi mana saja yang menampilkan lapisan (langsung atau lewat titik bertaut). */
-export function sidesShowing(layers: DesignLayer[], zones?: PrintZone[]) {
-  const sides = new Set<ViewSide>(layers.filter((l) => !l.hidden).map((l) => l.side))
-  for (const side of ['front', 'back', 'left', 'right'] as ViewSide[]) if (linkedJobs(layers, side, zones).size) sides.add(side)
   return sides
 }
 
@@ -325,9 +328,8 @@ export interface RenderOptions {
   fold?: number
   /** Saat diseret: lewati efek berat agar tetap mulus. */
   fast?: boolean
-  /** Titik cetak produk: logo di titik bertaut ikut tampil di sisi lain. */
-  zones?: PrintZone[]
-  rig?: GarmentRig
+  /** Model badan: logo dari sisi lain ikut tampil bila terlihat dari sisi ini. */
+  rig?: GarmentRig | null
 }
 
 let scratchA: HTMLCanvasElement | null = null
@@ -347,24 +349,29 @@ const scratch = (which: 'a' | 'b', w: number, h: number) => {
   return c
 }
 
-export function renderSide(target: CanvasRenderingContext2D, { base, layers, side, assets, width: W, height: H, fold = 0.8, fast, zones, rig }: RenderOptions) {
+export function renderSide(target: CanvasRenderingContext2D, { base, layers, side, assets, width: W, height: H, fold = 0.8, fast, rig }: RenderOptions) {
   target.save()
   target.setTransform(1, 0, 0, 1, 0, 0)
   target.clearRect(0, 0, W, H)
   target.drawImage(base.colored, 0, 0, W, H)
 
-  // Lapisan sisi ini + lapisan sisi lain yang terlihat lewat titik bertaut (urutan tumpuk tetap).
-  const linked = linkedJobs(layers, side, zones)
+  // Lapisan sisi ini (datar) + lapisan sisi lain yang terlihat dari sini (dibungkus ke kain).
   const jobs: { layer: DesignLayer; paint: (c: CanvasRenderingContext2D) => void }[] = []
   for (const layer of layers) {
     if (layer.hidden) continue
-    if (layer.side === side) jobs.push({ layer, paint: (c) => drawLayer(c, layer, W, H, assets) })
-    for (const { from, to } of linked.get(layer.id) ?? []) {
-      jobs.push({
-        layer,
-        paint: (c) => drawOnLinkedZone(c, W, H, from, to, rig, layer, (px) => layerArt(layer, px, assets)),
-      })
+    if (layer.side === side) {
+      jobs.push({ layer, paint: (c) => drawLayer(c, layer, W, H, assets) })
+      continue
     }
+    const from = rig?.views[layer.side]
+    const to = rig?.views[side]
+    if (!rig || !from || !to) continue
+    // Skala logo mengikuti skala foto sisi tujuan.
+    const px = (W * to.k) / from.k
+    const art = layerArt(layer, px, assets)
+    if (!art) continue
+    const cells = wrapCells(rig, { side: layer.side, x: layer.x, y: layer.y, w: art.width / px, h: art.height / px }, side)
+    if (cells.length) jobs.push({ layer, paint: (c) => drawWrapped(c, W, H, cells, art) })
   }
   if (jobs.length) {
     const L = scratch('a', W, H)
@@ -418,8 +425,9 @@ export function renderSide(target: CanvasRenderingContext2D, { base, layers, sid
 export async function renderToCanvas(product: Product, side: ViewSide, colors: Record<string, string>, layers: DesignLayer[], height: number) {
   const base = await garmentBase(product, side, colors, Math.max(height, 900))
   const assets = await loadLayerAssets(layers.filter((l) => !l.hidden))
+  const rig = await productRig(product)
   const width = Math.round((height * base.w) / base.h)
   const c = canvas(width, height)
-  renderSide(ctx2d(c), { base, layers, side, assets, width, height, ...productLinks(product) })
+  renderSide(ctx2d(c), { base, layers, side, assets, width, height, rig })
   return c
 }

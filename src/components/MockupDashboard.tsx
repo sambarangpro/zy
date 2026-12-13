@@ -1,8 +1,8 @@
 import React, { useState, useRef, useEffect, useMemo } from 'react'
-import type { MockupTemplate, ViewSide, ColorablePart, PrintZone } from '../types'
+import type { MockupTemplate, ViewSide, ColorablePart, PrintZone, GarmentRig } from '../types'
 import { PRINT_ZONES } from '../data/garments'
-import { groupSource, linkZones, measureRig, unlinkZones } from '../lib/zoneLink'
-import { LinkedZonePreview } from './LinkedZonePreview'
+import { rigFor } from '../lib/garmentRig'
+import { ProjectionPreview } from './ProjectionPreview'
 import {
   saveMockup,
   deleteMockup,
@@ -53,8 +53,6 @@ import {
   Type,
   Grid3x3,
   SeparatorVertical,
-  Link2,
-  Unlink,
   ImagePlus,
 } from 'lucide-react'
 
@@ -582,11 +580,7 @@ export const MockupDashboard: React.FC<MockupDashboardProps> = ({
 
   const handleDeletePrintZone = (zoneId: string) => {
     pushDashboardSnapshot()
-    const gone = printZones.find((z) => z.id === zoneId)
-    // Titik owner dihapus → titik hasil hitungan dari grupnya ikut dihapus.
-    const updated = printZones.filter(
-      (z) => z.id !== zoneId && !(gone && !gone.derived && gone.linkId && z.derived && z.linkId === gone.linkId),
-    )
+    const updated = printZones.filter((z) => z.id !== zoneId)
     setPrintZones(updated)
     setEditFormData((f) => ({ ...f, printZones: updated }))
     if (selectedPrintZoneId === zoneId) {
@@ -612,53 +606,20 @@ export const MockupDashboard: React.FC<MockupDashboardProps> = ({
     setSelectedPrintZoneId(newId)
   }
 
-  // ---------- Titik bertaut antar sisi ----------
-  const [linkBusy, setLinkBusy] = useState(false)
-  const [linkNote, setLinkNote] = useState<string | null>(null)
+  // ---------- Gambar uji: ikut tampil di sisi lain (dibungkus ke kain) ----------
   const [testArt, setTestArt] = useState<{ src: string; zoneId: string } | null>(null)
+  const [garmentRig, setGarmentRig] = useState<GarmentRig | null>(null)
   const testArtInputRef = useRef<HTMLInputElement>(null)
-
-  /** Hubungkan titik (atau semua titik) ke sisi lain memakai model badan dari 4 foto. */
-  const handleLinkZones = async (ids?: string[]) => {
-    setLinkBusy(true)
-    setLinkNote(null)
-    try {
-      const rig = await measureRig({
-        front: editFormData.frontImg,
-        back: editFormData.backImg,
-        left: editFormData.leftImg,
-        right: editFormData.rightImg,
-      })
-      if (!rig) {
-        setLinkNote('Foto sisi belum bisa dibaca. Unggah foto depan dulu.')
-        return
-      }
-      pushDashboardSnapshot()
-      const updated = linkZones(printZones, rig, ids)
-      setPrintZones(updated)
-      setEditFormData((f) => ({ ...f, printZones: updated, rig }))
-      const groups = new Set(
-        (ids ? updated.filter((z) => ids.includes(z.id)) : updated).map((z) => z.linkId).filter(Boolean),
-      )
-      const pairs = updated.filter((z) => z.linkId && groups.has(z.linkId)).length - groups.size
-      setLinkNote(
-        groups.size
-          ? `${groups.size} titik kini ikut tampil di ${pairs} titik pasangan di sisi lain. Cek tiap sisi, geser bila kurang pas.`
-          : 'Titik ini tidak terlihat dari sisi lain.',
-      )
-    } finally {
-      setLinkBusy(false)
+  useEffect(() => {
+    if (!testArt) return
+    let alive = true
+    rigFor({ front: editFormData.frontImg, back: editFormData.backImg, left: editFormData.leftImg, right: editFormData.rightImg }).then(
+      (r) => alive && setGarmentRig(r),
+    )
+    return () => {
+      alive = false
     }
-  }
-
-  const handleUnlinkZone = (zone: PrintZone) => {
-    if (!zone.linkId) return
-    pushDashboardSnapshot()
-    const updated = unlinkZones(printZones, zone.linkId)
-    setPrintZones(updated)
-    setEditFormData((f) => ({ ...f, printZones: updated }))
-    setLinkNote(null)
-  }
+  }, [testArt, editFormData.frontImg, editFormData.backImg, editFormData.leftImg, editFormData.rightImg])
 
   const handleTestArtFile = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0]
@@ -669,14 +630,11 @@ export const MockupDashboard: React.FC<MockupDashboardProps> = ({
     reader.readAsDataURL(file)
   }
 
-  /** Titik bertaut digambar datar (kemiringannya sudah dihitung di pratinjau kanvas). */
   const zoneTransform = (zone: PrintZone) =>
-    zone.linkId
-      ? `translate(-50%, -50%) rotateZ(${zone.rotationZ || 0}deg)`
-      : `translate(-50%, -50%) perspective(500px) rotateX(${zone.rotationX || 0}deg) rotateY(${zone.rotationY || 0}deg) rotateZ(${zone.rotationZ || 0}deg)`
-  /** Lambang contoh CSS hanya di titik induk; titik pasangan memakai pratinjau kanvas. */
-  const showCssSample = (zone: PrintZone) =>
-    zone.id !== testArt?.zoneId && (!zone.linkId || groupSource(printZones, zone.linkId)?.id === zone.id)
+    `translate(-50%, -50%) perspective(500px) rotateX(${zone.rotationX || 0}deg) rotateY(${zone.rotationY || 0}deg) rotateZ(${zone.rotationZ || 0}deg)`
+  /** Titik yang sedang memakai gambar uji tidak perlu lambang contoh. */
+  const testZone = testArt ? printZones.find((z) => z.id === testArt.zoneId) : undefined
+  const showCssSample = (zone: PrintZone) => zone.id !== testZone?.id
 
   const handleGlobalDashboardUndo = () => {
     if (dashboardUndoStack.length === 0) return
@@ -1919,7 +1877,6 @@ export const MockupDashboard: React.FC<MockupDashboardProps> = ({
       defaultBaseColor: editFormData.defaultBaseColor || '#ffffff',
       colorParts: validColorParts,
       printZones: ensureAllSleeveZones(printZones.length > 0 ? printZones : (editFormData.printZones || [...PRINT_ZONES])),
-      rig: editFormData.rig,
       discount12: Number(editFormData.discount12) || 5000,
       discount50: Number(editFormData.discount50) || 10000,
       discount100: Number(editFormData.discount100) || 15000,
@@ -2946,15 +2903,20 @@ export const MockupDashboard: React.FC<MockupDashboardProps> = ({
                       </>
                     )}
 
-                    {/* Gambar uji & lambang contoh di titik pasangan (sisi lain) */}
-                    {showPrintZones && (testArt || (showZoneSamplePreview && printZones.some((z) => z.linkId))) && (
-                      <LinkedZonePreview
-                        zones={printZones}
+                    {/* Gambar uji: datar di sisinya, dibungkus ke kain di sisi lain */}
+                    {showPrintZones && testArt && testZone && (
+                      <ProjectionPreview
+                        rig={garmentRig}
                         side={selectedSide}
-                        rig={editFormData.rig}
-                        testArt={testArt}
-                        showSamples={showZoneSamplePreview}
-                        aspect={editFormData.rig?.views[selectedSide]?.aspect ?? 1 / stageAspectRatio}
+                        test={{
+                          src: testArt.src,
+                          side: testZone.side,
+                          x: testZone.x / 100,
+                          y: testZone.y / 100,
+                          zoneW: testZone.width / 100,
+                          zoneH: testZone.height / 100,
+                        }}
+                        aspect={garmentRig?.views[selectedSide]?.aspect ?? 1 / stageAspectRatio}
                         maskUrl={currentMockupImgUrl}
                       />
                     )}
@@ -3255,17 +3217,6 @@ export const MockupDashboard: React.FC<MockupDashboardProps> = ({
                           <Plus className="w-4 h-4 stroke-[2.5]" />
                           <span>Tambah titik cetak ({SIDE_NAME_ID[selectedSide]})</span>
                         </button>
-                        <button
-                          type="button"
-                          disabled={linkBusy}
-                          onClick={() => handleLinkZones()}
-                          className="mt-1.5 flex w-full cursor-pointer items-center justify-center gap-1.5 rounded-full border border-border bg-card px-3 py-2 text-xs font-medium transition-colors hover:bg-foreground/5 disabled:opacity-50"
-                          title="Hitung letak setiap titik di foto sisi lain (depan, belakang, kiri, kanan)"
-                        >
-                          <Link2 className="size-3.5" />
-                          {linkBusy ? 'Menghitung…' : 'Hubungkan semua titik ke 4 sisi'}
-                        </button>
-                        {linkNote && <p className="mt-1.5 text-[10px] leading-relaxed text-muted-foreground">{linkNote}</p>}
                       </div>
 
                       {/* Quick Presets untuk sisi saat ini */}
@@ -3497,83 +3448,32 @@ export const MockupDashboard: React.FC<MockupDashboardProps> = ({
                             </div>
                           </div>
 
-                          {/* Terlihat dari sisi lain */}
+                          {/* Coba gambar: logo ikut tampil di sisi lain */}
                           <div className="space-y-2 rounded-xl border border-border bg-card p-2.5">
-                            <div className="flex items-center justify-between gap-2">
-                              <span className="text-[11px] font-medium text-foreground">Terlihat dari sisi lain</span>
-                              {selectedPrintZone.linkId && (
-                                <button
-                                  type="button"
-                                  onClick={() => handleUnlinkZone(selectedPrintZone)}
-                                  className="flex cursor-pointer items-center gap-1 text-[10px] text-muted-foreground hover:text-destructive"
-                                  title="Lepas tautan: titik hasil hitungan otomatis dihapus"
-                                >
-                                  <Unlink className="size-3" />
-                                  Lepas
-                                </button>
-                              )}
-                            </div>
-                            {selectedPrintZone.linkId ? (
-                              <div className="flex flex-wrap gap-1">
-                                {printZones
-                                  .filter((z) => z.linkId === selectedPrintZone.linkId && z.id !== selectedPrintZone.id)
-                                  .map((z) => (
-                                    <button
-                                      key={z.id}
-                                      type="button"
-                                      onClick={() => {
-                                        handleSelectSide(z.side)
-                                        setSelectedPrintZoneId(z.id)
-                                      }}
-                                      className="cursor-pointer whitespace-nowrap rounded-full border border-border bg-secondary px-2.5 py-1 text-[10px] font-medium transition-colors hover:bg-foreground/5"
-                                      title="Buka sisi ini untuk mengecek posisinya"
-                                    >
-                                      {SIDE_NAME_ID[z.side]} · miring {Math.abs(z.rotationY ?? 0)}°
-                                    </button>
-                                  ))}
-                              </div>
-                            ) : (
-                              <p className="text-[10px] leading-relaxed text-muted-foreground">
-                                Logo di titik ini belum ikut tampil di foto sisi lain.
-                              </p>
-                            )}
-                            {selectedPrintZone.derived && (
-                              <p className="text-[10px] leading-relaxed text-muted-foreground">
-                                Titik ini dihitung otomatis. Geser kotaknya bila kurang pas dengan bajunya.
-                              </p>
-                            )}
-                            <div className="grid grid-cols-2 gap-1.5">
-                              <button
-                                type="button"
-                                disabled={linkBusy}
-                                onClick={() => {
-                                  const source = selectedPrintZone.linkId ? groupSource(printZones, selectedPrintZone.linkId) : selectedPrintZone
-                                  if (source && !source.derived) handleLinkZones([source.id])
-                                }}
-                                className="flex h-8 cursor-pointer items-center justify-center gap-1.5 rounded-full bg-foreground text-[11px] font-medium text-background transition-colors hover:bg-foreground/85 disabled:opacity-40"
-                              >
-                                <Link2 className="size-3.5" />
-                                {linkBusy ? 'Menghitung…' : selectedPrintZone.linkId ? 'Hitung ulang' : 'Hubungkan'}
-                              </button>
+                            <span className="block text-[11px] font-medium text-foreground">Coba gambar di titik ini</span>
+                            <p className="text-[10px] leading-relaxed text-muted-foreground">
+                              Logo otomatis ikut tampil di sisi lain yang bisa melihatnya, mengikuti lengkung kain. Buka sisi lain untuk mengecek.
+                            </p>
+                            <div className="flex gap-1.5">
                               <button
                                 type="button"
                                 onClick={() => testArtInputRef.current?.click()}
-                                className="flex h-8 cursor-pointer items-center justify-center gap-1.5 rounded-full border border-border bg-card text-[11px] font-medium transition-colors hover:bg-foreground/5"
-                                title="Pilih gambar untuk dicoba di titik ini dan di sisi lain (tidak disimpan)"
+                                className="flex h-8 flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-full bg-foreground text-[11px] font-medium text-background transition-colors hover:bg-foreground/85"
+                                title="Pilih gambar untuk dicoba (tidak disimpan)"
                               >
                                 <ImagePlus className="size-3.5" />
-                                Coba gambar
+                                {testArt?.zoneId === selectedPrintZone.id ? 'Ganti gambar' : 'Coba gambar'}
                               </button>
+                              {testArt?.zoneId === selectedPrintZone.id && (
+                                <button
+                                  type="button"
+                                  onClick={() => setTestArt(null)}
+                                  className="h-8 cursor-pointer rounded-full border border-border px-3 text-[11px] font-medium text-muted-foreground transition-colors hover:bg-foreground/5 hover:text-foreground"
+                                >
+                                  Hapus
+                                </button>
+                              )}
                             </div>
-                            {testArt?.zoneId === selectedPrintZone.id && (
-                              <button
-                                type="button"
-                                onClick={() => setTestArt(null)}
-                                className="cursor-pointer text-[10px] text-muted-foreground underline underline-offset-2 hover:text-foreground"
-                              >
-                                Hapus gambar uji
-                              </button>
-                            )}
                             <input ref={testArtInputRef} type="file" accept="image/*" className="hidden" onChange={handleTestArtFile} />
                           </div>
 
@@ -3931,14 +3831,8 @@ export const MockupDashboard: React.FC<MockupDashboardProps> = ({
                                         ⟳{zone.rotationY > 0 ? '+' : ''}{zone.rotationY}°
                                       </span>
                                     ) : null}
-                                    {zone.linkId ? (
-                                      <span
-                                        className="flex items-center gap-0.5 rounded bg-secondary px-1 text-[8px] font-bold text-foreground"
-                                        title="Tampil juga di sisi lain"
-                                      >
-                                        <Link2 className="size-2.5" />
-                                        {zone.derived ? 'otomatis' : `${printZones.filter((z) => z.linkId === zone.linkId).length - 1} sisi`}
-                                      </span>
+                                    {zone.enableAutoClipping ?? true ? (
+                                      <span className="rounded bg-secondary px-1 text-[8px] font-bold text-foreground">✂ Clip</span>
                                     ) : null}
                                   </div>
                                   <div className="text-[10px] text-muted-foreground flex items-center gap-1.5 tabular-nums">
