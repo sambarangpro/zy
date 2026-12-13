@@ -47,15 +47,25 @@ export interface Design {
   updatedAt: number
 }
 
+/** Pilihan font untuk tulisan di baju — semuanya sans-serif. */
 export const TEXT_FONTS: { family: string; label: string }[] = [
   { family: 'Montserrat', label: 'Montserrat' },
+  { family: 'Outfit', label: 'Outfit' },
   { family: 'Inter', label: 'Inter' },
+  { family: 'Plus Jakarta Sans', label: 'Plus Jakarta' },
   { family: 'Oswald', label: 'Oswald' },
   { family: 'Bebas Neue', label: 'Bebas Neue' },
   { family: 'Anton', label: 'Anton' },
-  { family: 'Playfair Display', label: 'Playfair' },
-  { family: 'Great Vibes', label: 'Tulisan tangan' },
 ]
+
+/** Desain lama yang memakai font yang sudah tidak tersedia → Montserrat. */
+export function withKnownFonts(design: Design): Design {
+  if (!design.layers.some((l) => l.type === 'text' && !TEXT_FONTS.some((f) => f.family === l.font))) return design
+  return {
+    ...design,
+    layers: design.layers.map((l) => (l.type === 'text' && !TEXT_FONTS.some((f) => f.family === l.font) ? { ...l, font: 'Montserrat' } : l)),
+  }
+}
 
 /** Rasio tinggi/lebar teks, diukur dengan canvas (dipakai untuk kotak seleksi). */
 const measureCanvas = typeof document !== 'undefined' ? document.createElement('canvas').getContext('2d') : null

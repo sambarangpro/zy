@@ -10,7 +10,7 @@ import { layerAspect, type DesignLayer } from '@/lib/design'
 import { rupiahShort, clamp } from '@/lib/format'
 import { zoneAt } from '@/lib/pricing'
 import { cn } from '@/lib/utils'
-import { garmentBase, loadLayerAssets, renderSide, type GarmentBase, type LayerAssets } from './render'
+import { garmentBase, loadLayerAssets, productLinks, renderSide, type GarmentBase, type LayerAssets } from './render'
 
 interface StageProps {
   product: Product
@@ -92,14 +92,14 @@ export function Stage({ product, side, colors, layers, selectedId, onSelect, onP
       c.height = H
     }
     const id = requestAnimationFrame(() => {
-      renderSide(c.getContext('2d')!, { base, layers, side, assets, width: W, height: H, fast: mode !== null && mode.kind !== 'rotate' })
+      renderSide(c.getContext('2d')!, { base, layers, side, assets, width: W, height: H, fast: mode !== null && mode.kind !== 'rotate', ...productLinks(product) })
     })
     return () => cancelAnimationFrame(id)
-  }, [base, layers, side, assets, dw, dh, mode])
+  }, [base, layers, side, assets, dw, dh, mode, product])
 
   const sideLayers = useMemo(() => layers.filter((l) => l.side === side), [layers, side])
   const selected = sideLayers.find((l) => l.id === selectedId) ?? null
-  const zones = product.printZones.filter((z) => z.side === side)
+  const zones = product.printZones.filter((z) => z.side === side && !z.derived)
 
   // ---- Koordinat ----
   const local = (e: { clientX: number; clientY: number }) => {

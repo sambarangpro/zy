@@ -63,7 +63,8 @@ function Studio({ product, initial }: { product: Product; initial: Design }) {
   }, [d, saveDesign])
 
   const selected = d.layers.find((l) => l.id === selectedId) ?? null
-  const sideZones = product.printZones.filter((z) => z.side === side)
+  // Titik hasil hitungan otomatis (derived) hanya dipakai untuk menampilkan logo dari sisi lain.
+  const sideZones = product.printZones.filter((z) => z.side === side && !z.derived)
   const boxAspect = product.source.type === 'art' ? 310 / 200 : 1.34
 
   // ---------- Operasi lapisan ----------
@@ -152,8 +153,15 @@ function Studio({ product, initial }: { product: Product; initial: Design }) {
 
   const onPlace = (zone: PrintZone) => {
     if (!selected) return
-    if (zone.side !== side) setSide(zone.side)
-    patch(selected.id, { side: zone.side, x: zone.x / 100, y: zone.y / 100, w: fitInZone(zone, layerAspect(selected), selected.w) })
+    // Titik yang tampak miring dari sisi ini (mis. lengan dilihat dari depan): taruh di sisi
+    // yang paling menghadap kamera; sisi ini ikut menampilkannya lewat titik bertaut.
+    const tilt = (z: PrintZone) => Math.abs(z.rotationY ?? 0)
+    const best = zone.linkId
+      ? product.printZones.filter((z) => z.linkId === zone.linkId).reduce((b, z) => (tilt(z) < tilt(b) ? z : b), zone)
+      : zone
+    const target = tilt(zone) > 50 && tilt(best) + 15 < tilt(zone) ? best : zone
+    if (target.side !== side) setSide(target.side)
+    patch(selected.id, { side: target.side, x: target.x / 100, y: target.y / 100, w: fitInZone(target, layerAspect(selected), selected.w) })
   }
 
   const remove = useCallback((id: string) => {

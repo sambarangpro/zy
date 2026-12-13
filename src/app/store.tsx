@@ -8,6 +8,7 @@ import { buildCatalog, defaultColors, type Product } from '@/lib/catalog'
 import type { Design } from '@/lib/design'
 import type { Size } from '@/lib/pricing'
 import { kvGet, kvSet, local } from '@/lib/kv'
+import { withKnownFonts } from '@/lib/design'
 
 export interface NameRow {
   id: string
@@ -68,7 +69,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     Promise.all([syncMockupsWithDisk().catch(() => []), kvGet<Record<string, Design>>(DESIGNS_KEY)]).then(([synced, saved]) => {
       if (!alive) return
       if (synced.length) setMockups(synced)
-      if (saved) setDesigns(saved)
+      if (saved) setDesigns(Object.fromEntries(Object.entries(saved).map(([id, d]) => [id, withKnownFonts(d)])))
       setReady(true)
     })
     return () => {

@@ -2,11 +2,11 @@
 import type { ViewSide } from '@/types'
 import { SIDE_LABEL, type Product } from '@/lib/catalog'
 import type { Design } from '@/lib/design'
-import { renderToCanvas } from './render'
+import { productLinks, renderToCanvas, sidesShowing } from './render'
 
 /** Gambar setiap sisi yang dipakai (sisi tanpa desain tetap disertakan bila depan/belakang). */
 export async function renderSides(product: Product, design: Design, height: number) {
-  const used = new Set(design.layers.filter((l) => !l.hidden).map((l) => l.side))
+  const used = sidesShowing(design.layers, productLinks(product).zones)
   const sides = product.sides.filter((s) => s === 'front' || s === 'back' || used.has(s))
   const canvases = await Promise.all(sides.map((s) => renderToCanvas(product, s, design.colors, design.layers, height)))
   return sides.map((side, i) => ({ side, canvas: canvases[i]! }))

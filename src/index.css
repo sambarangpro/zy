@@ -55,7 +55,6 @@
   /* Judul & angka besar: Outfit — geometris dengan sudut lembut, senada dengan tanda Z. */
   --font-display: 'Outfit', 'Inter', ui-sans-serif, sans-serif;
   --font-logo: 'Outfit', 'Inter', sans-serif;
-  --font-mono: 'JetBrains Mono', ui-monospace, monospace;
   --ease-boutique: cubic-bezier(0.22, 1, 0.36, 1);
 }
 
@@ -117,6 +116,13 @@
 /* Judul memakai Outfit tipis (300), senada dengan tulisan ZYCLOTHES di logo.
    Ketebalan bisa ditimpa per elemen, mis. font-medium. */
 @layer base {
+  /* Seluruh situs memakai sans-serif saja (termasuk kode & angka). */
+  code,
+  kbd,
+  pre,
+  samp {
+    font-family: inherit;
+  }
   .font-display {
     font-weight: 300;
     letter-spacing: -0.02em;
@@ -137,10 +143,11 @@
 }
 
 .font-tech-data {
-  font-family: 'JetBrains Mono', monospace;
+  font-family: var(--font-sans);
+  font-variant-numeric: tabular-nums;
 }
 .font-title-md {
-  font-family: 'Plus Jakarta Sans', sans-serif;
+  font-family: var(--font-display);
 }
 .material-symbols-outlined {
   font-family: 'Material Symbols Outlined';

@@ -1,6 +1,8 @@
 import React, { useState, useRef, useEffect, useMemo } from 'react'
 import type { MockupTemplate, ViewSide, ColorablePart, PrintZone } from '../types'
 import { PRINT_ZONES } from '../data/garments'
+import { groupSource, linkZones, measureRig, unlinkZones } from '../lib/zoneLink'
+import { LinkedZonePreview } from './LinkedZonePreview'
 import {
   saveMockup,
   deleteMockup,
@@ -38,12 +40,26 @@ import {
   EyeOff,
   Copy,
   X,
-  Sliders,
   RotateCcw,
   RotateCw,
   Grid,
   Maximize2,
+  Save,
+  Minus,
+  Hand,
+  PenTool,
+  Frame,
+  Rows3,
+  Type,
+  Grid3x3,
+  SeparatorVertical,
+  Link2,
+  Unlink,
+  ImagePlus,
 } from 'lucide-react'
+
+/** Nama sisi dalam bahasa Indonesia untuk label di editor. */
+const SIDE_NAME_ID: Record<ViewSide, string> = { front: 'Depan', back: 'Belakang', left: 'Kiri', right: 'Kanan' }
 
 // CorelDRAW Style Spline & Curve Helpers (Cubic Catmull-Rom & Bézier Curves)
 function getSplineSvgPath(
@@ -566,7 +582,11 @@ export const MockupDashboard: React.FC<MockupDashboardProps> = ({
 
   const handleDeletePrintZone = (zoneId: string) => {
     pushDashboardSnapshot()
-    const updated = printZones.filter((z) => z.id !== zoneId)
+    const gone = printZones.find((z) => z.id === zoneId)
+    // Titik owner dihapus → titik hasil hitungan dari grupnya ikut dihapus.
+    const updated = printZones.filter(
+      (z) => z.id !== zoneId && !(gone && !gone.derived && gone.linkId && z.derived && z.linkId === gone.linkId),
+    )
     setPrintZones(updated)
     setEditFormData((f) => ({ ...f, printZones: updated }))
     if (selectedPrintZoneId === zoneId) {
@@ -591,6 +611,72 @@ export const MockupDashboard: React.FC<MockupDashboardProps> = ({
     setEditFormData((f) => ({ ...f, printZones: updated }))
     setSelectedPrintZoneId(newId)
   }
+
+  // ---------- Titik bertaut antar sisi ----------
+  const [linkBusy, setLinkBusy] = useState(false)
+  const [linkNote, setLinkNote] = useState<string | null>(null)
+  const [testArt, setTestArt] = useState<{ src: string; zoneId: string } | null>(null)
+  const testArtInputRef = useRef<HTMLInputElement>(null)
+
+  /** Hubungkan titik (atau semua titik) ke sisi lain memakai model badan dari 4 foto. */
+  const handleLinkZones = async (ids?: string[]) => {
+    setLinkBusy(true)
+    setLinkNote(null)
+    try {
+      const rig = await measureRig({
+        front: editFormData.frontImg,
+        back: editFormData.backImg,
+        left: editFormData.leftImg,
+        right: editFormData.rightImg,
+      })
+      if (!rig) {
+        setLinkNote('Foto sisi belum bisa dibaca. Unggah foto depan dulu.')
+        return
+      }
+      pushDashboardSnapshot()
+      const updated = linkZones(printZones, rig, ids)
+      setPrintZones(updated)
+      setEditFormData((f) => ({ ...f, printZones: updated, rig }))
+      const groups = new Set(
+        (ids ? updated.filter((z) => ids.includes(z.id)) : updated).map((z) => z.linkId).filter(Boolean),
+      )
+      const pairs = updated.filter((z) => z.linkId && groups.has(z.linkId)).length - groups.size
+      setLinkNote(
+        groups.size
+          ? `${groups.size} titik kini ikut tampil di ${pairs} titik pasangan di sisi lain. Cek tiap sisi, geser bila kurang pas.`
+          : 'Titik ini tidak terlihat dari sisi lain.',
+      )
+    } finally {
+      setLinkBusy(false)
+    }
+  }
+
+  const handleUnlinkZone = (zone: PrintZone) => {
+    if (!zone.linkId) return
+    pushDashboardSnapshot()
+    const updated = unlinkZones(printZones, zone.linkId)
+    setPrintZones(updated)
+    setEditFormData((f) => ({ ...f, printZones: updated }))
+    setLinkNote(null)
+  }
+
+  const handleTestArtFile = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0]
+    e.target.value = ''
+    if (!file || !selectedPrintZoneId) return
+    const reader = new FileReader()
+    reader.onload = () => setTestArt({ src: String(reader.result), zoneId: selectedPrintZoneId })
+    reader.readAsDataURL(file)
+  }
+
+  /** Titik bertaut digambar datar (kemiringannya sudah dihitung di pratinjau kanvas). */
+  const zoneTransform = (zone: PrintZone) =>
+    zone.linkId
+      ? `translate(-50%, -50%) rotateZ(${zone.rotationZ || 0}deg)`
+      : `translate(-50%, -50%) perspective(500px) rotateX(${zone.rotationX || 0}deg) rotateY(${zone.rotationY || 0}deg) rotateZ(${zone.rotationZ || 0}deg)`
+  /** Lambang contoh CSS hanya di titik induk; titik pasangan memakai pratinjau kanvas. */
+  const showCssSample = (zone: PrintZone) =>
+    zone.id !== testArt?.zoneId && (!zone.linkId || groupSource(printZones, zone.linkId)?.id === zone.id)
 
   const handleGlobalDashboardUndo = () => {
     if (dashboardUndoStack.length === 0) return
@@ -1833,6 +1919,7 @@ export const MockupDashboard: React.FC<MockupDashboardProps> = ({
       defaultBaseColor: editFormData.defaultBaseColor || '#ffffff',
       colorParts: validColorParts,
       printZones: ensureAllSleeveZones(printZones.length > 0 ? printZones : (editFormData.printZones || [...PRINT_ZONES])),
+      rig: editFormData.rig,
       discount12: Number(editFormData.discount12) || 5000,
       discount50: Number(editFormData.discount50) || 10000,
       discount100: Number(editFormData.discount100) || 15000,
@@ -2216,23 +2303,23 @@ export const MockupDashboard: React.FC<MockupDashboardProps> = ({
       />
 
       {/* Header Banner Dashboard */}
-      <div className="bg-black text-white rounded-3xl p-6 sm:p-8 border border-slate-900 shadow-xl flex flex-col md:flex-row md:items-center justify-between gap-4">
+      <div className="bg-foreground text-white rounded-3xl p-6 sm:p-8 border border-foreground shadow-xl flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
-          <div className="flex items-center gap-2 text-xs font-extrabold text-[#ff5e00] uppercase tracking-wider mb-1">
+          <div className="flex items-center gap-2 text-xs font-semibold text-foreground uppercase tracking-wider mb-1">
             <Layers className="w-4 h-4" />
             Dashboard Mockup Studio
           </div>
-          <h2 className="text-2xl sm:text-3xl font-black tracking-tight font-display text-white">
+          <h2 className="text-2xl sm:text-3xl font-semibold tracking-tight font-display text-white">
             Kelola & Editor Mockup Seragam
           </h2>
-          <p className="text-xs sm:text-sm text-slate-400 mt-1 max-w-2xl leading-relaxed">
+          <p className="text-xs sm:text-sm text-muted-foreground mt-1 max-w-2xl leading-relaxed">
             Buat katalog seragam Anda sendiri dengan meng-upload foto realistis tampak Depan, Belakang, Sisi Kiri, dan Sisi Kanan. Atur harga dasar serta diskon lusinan.
           </p>
         </div>
 
         <button
           onClick={handleOpenCreateNew}
-          className="px-6 py-3.5 bg-[#ff5e00] hover:bg-[#e05300] text-white font-extrabold rounded-2xl text-xs sm:text-sm transition-all shadow-md shadow-[#ff5e00]/25 flex items-center justify-center gap-2 shrink-0 cursor-pointer"
+          className="px-6 py-3.5 bg-foreground hover:bg-foreground/85 text-white font-semibold rounded-full text-xs sm:text-sm transition-all shadow-md shadow-black/5 flex items-center justify-center gap-2 shrink-0 cursor-pointer"
         >
           <Plus className="w-4 h-4" />
           + Tambah Model Seragam Baru
@@ -2241,426 +2328,238 @@ export const MockupDashboard: React.FC<MockupDashboardProps> = ({
 
       {/* FULLSCREEN EDITOR BLANGKO MASTER - SERAGAM ATELIER (OWNER MODE) */}
       {isEditing && (
-        <div className="fixed inset-0 z-50 bg-[#fafbfe] text-[#0f172a] font-body flex flex-col h-screen w-screen overflow-hidden select-none text-[13px] antialiased">
-          {/* 1. TOP HEADER (CLEAN WHITE THEME) */}
-          <header className="h-14 bg-white border-b border-[#e2e8f0] flex items-center justify-between px-4 text-[#0f172a] select-none z-50 flex-shrink-0 shadow-[0_1px_2px_rgba(0,0,0,0.03)]">
-            {/* Left: Branding & Nama Template Blangko */}
-            <div className="flex items-center gap-3">
-              <div className="w-8 h-8 rounded-lg bg-indigo-600 flex items-center justify-center text-white font-bold text-sm shadow-sm">
-                <span className="material-symbols-outlined text-[18px]">design_services</span>
-              </div>
-              <div className="flex flex-col">
-                <div className="flex items-center gap-2">
-                  <h1 className="font-title-md font-bold text-sm text-[#0f172a] leading-tight">
-                    Blangko Master: {editFormData.name || 'Kemeja PDH'}
-                  </h1>
-                  <span className="px-2 py-0.5 rounded-full bg-amber-50 border border-amber-200 text-amber-700 font-semibold text-[10px] tracking-wide flex items-center gap-1">
-                    <span className="w-1.5 h-1.5 rounded-full bg-amber-500 animate-pulse"></span>
-                    OWNER MODE
-                  </span>
-                </div>
-                <p className="text-[11px] text-[#64748b]">
-                  {editFormData.category || 'Kemeja PDH/PDL'} • {(editFormData.colorParts || []).length} Zona Masking Aktif
-                </p>
-              </div>
+        <div className="fixed inset-0 z-50 bg-background text-foreground font-body flex flex-col h-screen w-screen overflow-hidden select-none text-[13px] antialiased">
+          {/* 1. BILAH ATAS — gaya sama dengan Studio: tutup · nama · sisi · aksi */}
+          <header className="z-50 flex h-16 shrink-0 select-none items-center gap-3 border-b border-border bg-background/90 px-3 backdrop-blur-xl lg:px-4">
+            <button
+              type="button"
+              onClick={() => setIsEditing(false)}
+              className="grid size-9 shrink-0 cursor-pointer place-items-center rounded-full text-muted-foreground transition-colors hover:bg-foreground/5 hover:text-foreground"
+              title="Tutup editor"
+            >
+              <X className="size-4" />
+            </button>
+            <div className="min-w-0 shrink">
+              <p className="truncate text-[10px] font-medium tracking-[0.2em] text-muted-foreground uppercase">
+                Editor mockup · {editFormData.category || 'PDH / PDL'} · {(editFormData.colorParts || []).length} bagian warna
+              </p>
+              <h1 className="truncate font-display text-lg leading-tight">{editFormData.name || 'Kemeja PDH'}</h1>
             </div>
 
-            {/* Center: Sudut Pandang Switcher (Depan, Belakang, Lengan Kiri, Lengan Kanan) */}
-            <div className="flex items-center gap-1 bg-[#f8fafc] p-1 rounded-lg border border-[#e2e8f0]">
+            {/* Tengah: pilih sisi */}
+            <div className="mx-auto flex shrink-0 items-center gap-0.5 rounded-full border border-border bg-card p-1">
               {(
                 [
-                  { id: 'front', label: 'Tampak Depan' },
-                  { id: 'back', label: 'Tampak Belakang' },
-                  { id: 'left', label: 'Lengan Kiri' },
-                  { id: 'right', label: 'Lengan Kanan' },
+                  { id: 'front', label: 'Depan' },
+                  { id: 'back', label: 'Belakang' },
+                  { id: 'left', label: 'Kiri' },
+                  { id: 'right', label: 'Kanan' },
                 ] as const
               ).map((angle) => {
                 const isActive = selectedSide === angle.id
-                const hasPhoto =
-                  angle.id === 'front'
-                    ? !!editFormData.frontImg
-                    : angle.id === 'back'
-                    ? !!editFormData.backImg
-                    : angle.id === 'left'
-                    ? !!editFormData.leftImg
-                    : !!editFormData.rightImg
+                const hasPhoto = !!editFormData[`${angle.id}Img` as const]
                 return (
                   <button
                     key={angle.id}
                     type="button"
                     onClick={() => handleSelectSide(angle.id)}
-                    className={`px-3 py-1 rounded-md text-[12px] transition-colors flex items-center gap-1.5 cursor-pointer ${
-                      isActive
-                        ? 'bg-white text-indigo-600 font-semibold shadow-xs border border-slate-200'
-                        : 'text-[#64748b] hover:text-[#0f172a] hover:bg-white/70 font-medium'
+                    className={`flex cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-full px-3.5 py-1.5 text-[12px] font-medium transition-colors ${
+                      isActive ? 'bg-foreground text-background' : 'text-muted-foreground hover:text-foreground'
                     }`}
                   >
-                    {isActive && <span className="w-1.5 h-1.5 rounded-full bg-indigo-600"></span>}
                     {angle.label}
-                    {hasPhoto && !isActive && (
-                      <span className="w-1 h-1 rounded-full bg-emerald-500" title="Foto Terunggah"></span>
+                    {hasPhoto && (
+                      <span className={`size-1.5 rounded-full ${isActive ? 'bg-background/70' : 'bg-foreground/35'}`} title="Foto sudah diunggah" />
                     )}
                   </button>
                 )
               })}
             </div>
 
-            {/* Right: Undo/Redo, Kontrol Zoom Minimalis & Aksi Utama */}
-            <div className="flex items-center gap-2">
-              {/* Global Undo & Redo (Batalkan / Kembalikan SEMUA Tindakan) */}
-              <div className="flex items-center bg-[#f8fafc] border border-[#e2e8f0] rounded-lg p-0.5 gap-0.5 mr-1">
+            {/* Kanan: urungkan, zoom, aksi */}
+            <div className="flex shrink-0 items-center gap-1.5">
+              <div className="flex items-center rounded-full border border-border bg-card p-0.5">
                 <button
                   type="button"
                   onClick={handleGlobalDashboardUndo}
                   disabled={dashboardUndoStack.length === 0}
-                  className="h-7 px-2 text-[11px] font-bold text-slate-700 hover:text-indigo-600 hover:bg-white rounded disabled:opacity-30 disabled:hover:bg-transparent disabled:hover:text-slate-700 flex items-center gap-1 transition-colors cursor-pointer"
-                  title="Batalkan Tindakan Apapun (Undo / Ctrl+Z)"
+                  className="grid size-8 cursor-pointer place-items-center rounded-full text-foreground transition-colors hover:bg-foreground/5 disabled:cursor-default disabled:opacity-30 disabled:hover:bg-transparent"
+                  title="Urungkan (Ctrl+Z)"
                 >
-                  <RotateCcw className="w-3.5 h-3.5 text-slate-600" />
-                  <span className="hidden sm:inline">Undo</span>
+                  <RotateCcw className="size-3.5" />
                 </button>
-                <div className="h-4 w-px bg-slate-200" />
                 <button
                   type="button"
                   onClick={handleGlobalDashboardRedo}
                   disabled={dashboardRedoStack.length === 0}
-                  className="h-7 px-2 text-[11px] font-bold text-slate-700 hover:text-indigo-600 hover:bg-white rounded disabled:opacity-30 disabled:hover:bg-transparent disabled:hover:text-slate-700 flex items-center gap-1 transition-colors cursor-pointer"
-                  title="Kembalikan Tindakan Apapun (Redo / Ctrl+Y)"
+                  className="grid size-8 cursor-pointer place-items-center rounded-full text-foreground transition-colors hover:bg-foreground/5 disabled:cursor-default disabled:opacity-30 disabled:hover:bg-transparent"
+                  title="Ulangi (Ctrl+Y)"
                 >
-                  <RotateCw className="w-3.5 h-3.5 text-slate-600" />
-                  <span className="hidden sm:inline">Redo</span>
+                  <RotateCw className="size-3.5" />
                 </button>
               </div>
 
-              {/* Zoom Control Minimalis (Hingga 2000%) */}
-              <div className="flex items-center bg-[#f8fafc] border border-[#e2e8f0] rounded-lg px-2 py-1 text-[#64748b] text-[11px] font-tech-data mr-1">
+              <div className="hidden items-center rounded-full border border-border bg-card p-0.5 tabular-nums md:flex">
                 <button
                   type="button"
                   onClick={() => handleZoomStep(-1)}
-                  className="hover:text-[#0f172a] px-1 text-[13px] font-bold cursor-pointer disabled:opacity-30"
                   disabled={zoomScale <= 0.5}
-                  title="Zoom Out (-)"
+                  className="grid size-8 cursor-pointer place-items-center rounded-full transition-colors hover:bg-foreground/5 disabled:opacity-30"
+                  title="Perkecil"
                 >
-                  -
+                  <Minus className="size-3.5" />
                 </button>
                 <button
                   type="button"
                   onClick={() => {
-                    // Siklus zoom praktis: 100% -> 200% -> 500% -> 1000% -> 2000% -> 100%
+                    // Siklus zoom cepat: 100% → 200% → 500% → 1000% → 2000% → 100%
                     if (zoomScale < 2) handleSetZoom(2)
                     else if (zoomScale < 5) handleSetZoom(5)
                     else if (zoomScale < 10) handleSetZoom(10)
                     else if (zoomScale < 20) handleSetZoom(20)
                     else handleSetZoom(1)
                   }}
-                  className="px-1.5 text-[#0f172a] font-bold cursor-pointer hover:underline"
-                  title="Klik untuk ganti tingkat zoom cepat (100% → 200% → 500% → 1000% → 2000% / Reset)"
+                  className="min-w-12 cursor-pointer px-1 text-[12px] font-medium"
+                  title="Klik untuk zoom cepat (100% → 200% → 500% → 1000% → 2000%)"
                 >
                   {Math.round(zoomScale * 100)}%
                 </button>
                 <button
                   type="button"
                   onClick={() => handleZoomStep(1)}
-                  className="hover:text-[#0f172a] px-1 text-[13px] font-bold cursor-pointer disabled:opacity-30"
                   disabled={zoomScale >= 20}
-                  title="Zoom In (+) hingga 2000%"
+                  className="grid size-8 cursor-pointer place-items-center rounded-full transition-colors hover:bg-foreground/5 disabled:opacity-30"
+                  title="Perbesar (hingga 2000%)"
                 >
-                  +
+                  <Plus className="size-3.5" />
                 </button>
-                {zoomScale >= 10 && (
-                  <span className="text-[9px] font-black px-1 py-0.2 rounded bg-indigo-100 text-indigo-700 ml-0.5 border border-indigo-200">
-                    {zoomScale >= 20 ? '2000% MAX' : 'ULTRA'}
-                  </span>
-                )}
               </div>
 
-              {/* Upload Foto Sisi Mockup */}
+              <span className="mx-1 hidden h-6 w-px bg-border md:block" />
+
               <button
                 type="button"
                 onClick={() => triggerUploadForSide(selectedSide)}
-                className="h-8 px-2.5 text-[12px] font-medium text-slate-700 bg-white hover:bg-slate-50 border border-slate-200 rounded-lg flex items-center gap-1.5 shadow-xs transition-colors cursor-pointer"
-                title={`Upload foto asli untuk ${selectedSide === 'front' ? 'Tampak Depan' : selectedSide === 'back' ? 'Tampak Belakang' : selectedSide === 'left' ? 'Lengan Kiri' : 'Lengan Kanan'}`}
+                className="flex h-9 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-full border border-border bg-card px-3 text-[12px] font-medium transition-colors hover:bg-foreground/5"
+                title="Unggah foto asli untuk sisi ini"
               >
-                <Upload className="w-3.5 h-3.5 text-slate-500" />
-                <span>Foto Sisi Ini</span>
+                <Upload className="size-3.5" />
+                <span className="hidden xl:inline">Foto sisi ini</span>
               </button>
-              {!!editFormData[selectedSide === 'front' ? 'frontImg' : selectedSide === 'back' ? 'backImg' : selectedSide === 'left' ? 'leftImg' : 'rightImg'] && (
+              {!!editFormData[`${selectedSide}Img` as const] && (
                 <button
                   type="button"
                   onClick={() => removePhotoSide(selectedSide)}
-                  className="h-8 w-8 text-red-500 hover:bg-red-50 border border-red-200 rounded-lg flex items-center justify-center transition-colors cursor-pointer"
-                  title="Hapus foto sisi ini (kembalikan ke vector PDH)"
+                  className="grid size-9 cursor-pointer place-items-center rounded-full border border-border bg-card text-muted-foreground transition-colors hover:border-destructive/30 hover:text-destructive"
+                  title="Hapus foto sisi ini"
                 >
-                  <Trash2 className="w-3.5 h-3.5" />
+                  <Trash2 className="size-3.5" />
                 </button>
               )}
-
-              {/* Tombol Info & Harga */}
               <button
                 type="button"
                 onClick={() => setShowInfoModal(true)}
-                className="h-8 px-2.5 text-[12px] font-medium text-slate-700 bg-white hover:bg-slate-50 border border-slate-200 rounded-lg flex items-center gap-1.5 shadow-xs transition-colors cursor-pointer"
-                title="Atur Nama, Kategori, Harga Dasar, dan Diskon Lusinan"
+                className="flex h-9 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-full border border-border bg-card px-3 text-[12px] font-medium transition-colors hover:bg-foreground/5"
+                title="Nama, kategori, harga dasar, dan diskon lusinan"
               >
-                <Tag className="w-3.5 h-3.5 text-indigo-600" />
-                <span>Info & Harga</span>
+                <Tag className="size-3.5" />
+                <span className="hidden xl:inline">Info & harga</span>
               </button>
-
-              {/* Tombol Pratinjau Pengguna */}
               <button
                 type="button"
                 onClick={() => handleSaveForm(true)}
-                className="h-8 px-3 text-[12px] font-medium text-slate-700 bg-white hover:bg-slate-50 border border-slate-300 rounded-lg flex items-center gap-1.5 shadow-xs transition-colors cursor-pointer"
-                title="Simulasi tampilan kanvas di sisi customer"
+                className="flex h-9 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-full border border-border bg-card px-3 text-[12px] font-medium transition-colors hover:bg-foreground/5"
+                title="Lihat seperti yang dilihat pelanggan"
               >
-                <span className="material-symbols-outlined text-[16px] text-slate-500">visibility</span>
-                <span>Pratinjau Pengguna</span>
+                <Eye className="size-3.5" />
+                <span className="hidden xl:inline">Pratinjau</span>
               </button>
-
-              {/* Tombol Simpan Blangko */}
               <button
                 type="button"
                 onClick={() => handleSaveForm(false)}
-                className="h-8 px-3.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white font-medium text-[12px] flex items-center gap-1.5 shadow-xs transition-colors cursor-pointer"
+                className="flex h-9 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-full bg-foreground px-4 text-[12px] font-medium text-background transition-colors hover:bg-foreground/85"
               >
-                <span className="material-symbols-outlined text-[16px]">save</span>
-                <span>Simpan Blangko</span>
-              </button>
-
-              {/* Tombol Tutup / Batal */}
-              <button
-                type="button"
-                onClick={() => setIsEditing(false)}
-                className="h-8 w-8 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 flex items-center justify-center transition-colors cursor-pointer ml-1"
-                title="Tutup Editor"
-              >
-                <X className="w-4 h-4" />
+                <Save className="size-3.5" />
+                Simpan
               </button>
             </div>
           </header>
 
           {/* 2. WORKSPACE BODY: 3-ZONE (TOOLBAR KIRI, CANVAS LAPANG, INSPECTOR KANAN) */}
           <div className="flex-1 flex flex-row overflow-hidden relative">
-            {/* TOOLBAR KIRI: MINIMALIS & ESENSIAL */}
-            <aside className="w-14 bg-white border-r border-[#e2e8f0] flex flex-col items-center py-3 justify-between flex-shrink-0 z-30 select-none shadow-[1px_0_2px_rgba(0,0,0,0.02)]">
-              <div className="flex flex-col items-center gap-2 w-full px-2">
-                {/* 1. Select / Pointer */}
-                <button
-                  type="button"
-                  onClick={() => setDrawingTool('hand')}
-                  className={`w-10 h-10 rounded-lg flex items-center justify-center relative group transition-colors cursor-pointer ${
-                    drawingTool === 'hand'
-                      ? 'bg-indigo-50 text-indigo-600 border border-indigo-200'
-                      : 'text-slate-600 hover:text-indigo-600 hover:bg-indigo-50/80'
-                  }`}
-                  title="Pilih / Geser (V)"
-                >
-                  <span className="material-symbols-outlined text-[20px]">near_me</span>
-                  <span className="absolute left-14 px-2 py-1 bg-slate-800 text-white text-[11px] rounded shadow-md whitespace-nowrap opacity-0 group-hover:opacity-100 pointer-events-none z-50 transition-opacity">
-                    Pilih / Pointer (V)
-                  </span>
-                </button>
+            {/* BILAH ALAT KIRI — gaya sama dengan Studio: ikon + label */}
+            <aside className="no-scrollbar z-30 flex w-[76px] shrink-0 select-none flex-col items-stretch gap-1 overflow-y-auto border-r border-border bg-background px-2 py-3">
+              {(
+                [
+                  { key: 'hand', label: 'Geser', icon: Hand, title: 'Geser kanvas (atau tahan Spasi)' },
+                  { key: 'pen', label: 'Pen', icon: PenTool, title: 'Pen: gambar batas bagian kain titik demi titik' },
+                  { key: 'brush', label: 'Kuas', icon: Paintbrush, title: 'Kuas: usap untuk menandai bagian kain (B)' },
+                  { key: 'eraser', label: 'Hapus', icon: Eraser, title: 'Penghapus tanda bagian (E)' },
+                ] as const
+              ).map((t) => {
+                const on = drawingTool === t.key
+                const Icon = t.icon
+                return (
+                  <button
+                    key={t.key}
+                    type="button"
+                    onClick={() => setDrawingTool(t.key)}
+                    title={t.title}
+                    aria-pressed={on}
+                    className={`flex cursor-pointer flex-col items-center gap-1 rounded-2xl py-2.5 text-[10px] font-medium transition-colors ${
+                      on ? 'bg-foreground text-background' : 'text-muted-foreground hover:bg-foreground/5 hover:text-foreground'
+                    }`}
+                  >
+                    <Icon className="size-[18px]" strokeWidth={1.6} />
+                    {t.label}
+                  </button>
+                )
+              })}
 
-                {/* 2. Pen Tool Jahitan (Aktif) */}
-                <button
-                  type="button"
-                  onClick={() => setDrawingTool('pen')}
-                  className={`w-10 h-10 rounded-lg flex items-center justify-center relative group shadow-xs transition-colors cursor-pointer ${
-                    drawingTool === 'pen'
-                      ? 'bg-indigo-600 text-white'
-                      : 'text-slate-600 hover:text-indigo-600 hover:bg-indigo-50/80'
-                  }`}
-                  title="Pen Tool: Gambar Masking Bagian/Pola Kain"
-                >
-                  <span className="material-symbols-outlined text-[20px]">polyline</span>
-                  {drawingTool === 'pen' && (
-                    <span className="absolute -top-1 -right-1 w-2.5 h-2.5 rounded-full bg-cyan-400 border-2 border-white ring-1 ring-indigo-400"></span>
-                  )}
-                  <span className="absolute left-14 px-2.5 py-1.5 bg-slate-900 text-white text-[11px] rounded-lg shadow-md whitespace-nowrap opacity-0 group-hover:opacity-100 pointer-events-none z-50 transition-opacity flex flex-col items-start gap-0.5">
-                    <span className="font-semibold text-cyan-300">Pen Tool: Color Mask Part</span>
-                    <span className="text-[10px] text-slate-300">Buat Zona Pewarnaan Presisi</span>
-                  </span>
-                </button>
+              <span className="mx-auto my-2 h-px w-8 bg-border" />
 
-                {/* 3. Kuas / Brush */}
-                <button
-                  type="button"
-                  onClick={() => setDrawingTool('brush')}
-                  className={`w-10 h-10 rounded-lg flex items-center justify-center relative group transition-colors cursor-pointer ${
-                    drawingTool === 'brush'
-                      ? 'bg-indigo-600 text-white shadow-xs'
-                      : 'text-slate-600 hover:text-indigo-600 hover:bg-indigo-50/80'
-                  }`}
-                  title="Kuas Masker Manual"
-                >
-                  <Paintbrush className="w-4 h-4" />
-                  <span className="absolute left-14 px-2 py-1 bg-slate-800 text-white text-[11px] rounded shadow-md whitespace-nowrap opacity-0 group-hover:opacity-100 pointer-events-none z-50 transition-opacity">
-                    Kuas Masker (B)
-                  </span>
-                </button>
-
-                {/* 4. Penghapus */}
-                <button
-                  type="button"
-                  onClick={() => setDrawingTool('eraser')}
-                  className={`w-10 h-10 rounded-lg flex items-center justify-center relative group transition-colors cursor-pointer ${
-                    drawingTool === 'eraser'
-                      ? 'bg-indigo-600 text-white shadow-xs'
-                      : 'text-slate-600 hover:text-indigo-600 hover:bg-indigo-50/80'
-                  }`}
-                  title="Penghapus Masker"
-                >
-                  <Eraser className="w-4 h-4" />
-                  <span className="absolute left-14 px-2 py-1 bg-slate-800 text-white text-[11px] rounded shadow-md whitespace-nowrap opacity-0 group-hover:opacity-100 pointer-events-none z-50 transition-opacity">
-                    Penghapus (E)
-                  </span>
-                </button>
-
-                {/* Batalkan / Undo */}
-                <button
-                  type="button"
-                  onClick={handleGlobalDashboardUndo}
-                  disabled={dashboardUndoStack.length === 0}
-                  className={`w-10 h-10 rounded-lg flex items-center justify-center relative group transition-colors cursor-pointer ${
-                    dashboardUndoStack.length === 0
-                      ? 'text-slate-300 opacity-40 cursor-not-allowed'
-                      : 'text-slate-600 hover:text-indigo-600 hover:bg-indigo-50/80'
-                  }`}
-                  title="Batalkan Tindakan Apapun (Undo / Ctrl+Z)"
-                >
-                  <span className="material-symbols-outlined text-[20px]">undo</span>
-                  <span className="absolute left-14 px-2 py-1 bg-slate-800 text-white text-[11px] rounded shadow-md whitespace-nowrap opacity-0 group-hover:opacity-100 pointer-events-none z-50 transition-opacity">
-                    Batalkan / Undo (Ctrl+Z)
-                  </span>
-                </button>
-
-                {/* Kembalikan / Redo */}
-                <button
-                  type="button"
-                  onClick={handleGlobalDashboardRedo}
-                  disabled={dashboardRedoStack.length === 0}
-                  className={`w-10 h-10 rounded-lg flex items-center justify-center relative group transition-colors cursor-pointer ${
-                    dashboardRedoStack.length === 0
-                      ? 'text-slate-300 opacity-40 cursor-not-allowed'
-                      : 'text-slate-600 hover:text-indigo-600 hover:bg-indigo-50/80'
-                  }`}
-                  title="Kembalikan Tindakan Apapun (Redo / Ctrl+Y)"
-                >
-                  <span className="material-symbols-outlined text-[20px]">redo</span>
-                  <span className="absolute left-14 px-2 py-1 bg-slate-800 text-white text-[11px] rounded shadow-md whitespace-nowrap opacity-0 group-hover:opacity-100 pointer-events-none z-50 transition-opacity">
-                    Kembalikan / Redo (Ctrl+Y)
-                  </span>
-                </button>
-
-                <div className="w-8 h-px bg-[#e2e8f0] my-1"></div>
-
-                {/* 5. Titik Garis Panduan Sablon (Print Safe Zones) */}
-                <button
-                  type="button"
-                  onClick={() => {
-                    setShowPrintZones((prev) => !prev)
-                    if (!showPrintZones) {
-                      setActiveInspectorTab('printZones')
-                    }
-                  }}
-                  className={`w-10 h-10 rounded-lg flex items-center justify-center relative group transition-colors cursor-pointer ${
-                    showPrintZones && activeInspectorTab === 'printZones'
-                      ? 'bg-orange-50 text-[#ff5e00] border border-orange-200'
-                      : showPrintZones
-                      ? 'bg-indigo-50 text-indigo-600 border border-indigo-200'
-                      : 'text-slate-600 hover:text-indigo-600 hover:bg-indigo-50/80'
-                  }`}
-                  title="Atur Titik Garis Panduan Sablon, Posisi, Ukuran & Harga"
-                >
-                  <Grid className="w-5 h-5" />
-                  <span className="absolute left-14 px-2 py-1 bg-slate-800 text-white text-[11px] rounded shadow-md whitespace-nowrap opacity-0 group-hover:opacity-100 pointer-events-none z-50 transition-opacity">
-                    Titik Panduan Sablon ({showPrintZones ? 'Aktif' : 'Nonaktif'})
-                  </span>
-                </button>
-
-                {/* 6. Tambah Scotlight */}
-                <button
-                  type="button"
-                  onClick={() => setShowScotlight((prev) => !prev)}
-                  className={`w-10 h-10 rounded-lg flex items-center justify-center relative group transition-colors cursor-pointer ${
-                    showScotlight
-                      ? 'bg-indigo-50 text-indigo-600 border border-indigo-200'
-                      : 'text-slate-600 hover:text-indigo-600 hover:bg-indigo-50/80'
-                  }`}
-                  title="Tambah / Toggle Scotlight Reflektor K3"
-                >
-                  <span className="material-symbols-outlined text-[20px]">view_stream</span>
-                  <span className="absolute left-14 px-2 py-1 bg-slate-800 text-white text-[11px] rounded shadow-md whitespace-nowrap opacity-0 group-hover:opacity-100 pointer-events-none z-50 transition-opacity">
-                    {showScotlight ? 'Sembunyikan Scotlight' : 'Tambah Scotlight K3'}
-                  </span>
-                </button>
-
-                {/* 7. Slot Teks Monogram */}
-                <button
-                  type="button"
-                  onClick={() => setShowMonogramSlot((prev) => !prev)}
-                  className={`w-10 h-10 rounded-lg flex items-center justify-center relative group transition-colors cursor-pointer ${
-                    showMonogramSlot
-                      ? 'bg-indigo-50 text-indigo-600 border border-indigo-200'
-                      : 'text-slate-600 hover:text-indigo-600 hover:bg-indigo-50/80'
-                  }`}
-                  title="Slot Teks / Nama Dada"
-                >
-                  <span className="material-symbols-outlined text-[20px]">title</span>
-                  <span className="absolute left-14 px-2 py-1 bg-slate-800 text-white text-[11px] rounded shadow-md whitespace-nowrap opacity-0 group-hover:opacity-100 pointer-events-none z-50 transition-opacity">
-                    {showMonogramSlot ? 'Sembunyikan Monogram' : 'Slot Teks Monogram'}
-                  </span>
-                </button>
-
-                <div className="w-8 h-px bg-[#e2e8f0] my-1"></div>
-
-                {/* Panduan Grid Toggle */}
-                <button
-                  type="button"
-                  onClick={() => setShowGrid((prev) => !prev)}
-                  className={`w-10 h-10 rounded-lg flex items-center justify-center relative group transition-colors cursor-pointer ${
-                    showGrid
-                      ? 'text-indigo-600 bg-indigo-50'
-                      : 'text-slate-400 hover:text-slate-700 hover:bg-slate-100'
-                  }`}
-                  title="Toggle Panduan Grid"
-                >
-                  <span className="material-symbols-outlined text-[20px]">grid_4x4</span>
-                  <span className="absolute left-14 px-2 py-1 bg-slate-800 text-white text-[11px] rounded shadow-md whitespace-nowrap opacity-0 group-hover:opacity-100 pointer-events-none z-50 transition-opacity">
-                    Grid Garis Bantu ({showGrid ? 'Aktif' : 'Nonaktif'})
-                  </span>
-                </button>
-
-                {/* Center Guide Line Toggle */}
-                <button
-                  type="button"
-                  onClick={() => setShowCenterGuide((prev) => !prev)}
-                  className={`w-10 h-10 rounded-lg flex items-center justify-center relative group transition-colors cursor-pointer ${
-                    showCenterGuide
-                      ? 'text-indigo-600 bg-indigo-50'
-                      : 'text-slate-400 hover:text-slate-700 hover:bg-slate-100'
-                  }`}
-                  title="Toggle Garis Tengah Baju"
-                >
-                  <Sliders className="w-4 h-4" />
-                  <span className="absolute left-14 px-2 py-1 bg-slate-800 text-white text-[11px] rounded shadow-md whitespace-nowrap opacity-0 group-hover:opacity-100 pointer-events-none z-50 transition-opacity">
-                    Garis Tengah ({showCenterGuide ? 'Aktif' : 'Nonaktif'})
-                  </span>
-                </button>
-              </div>
-
-              {/* Status Indikator Bawah */}
-              <div className="flex flex-col items-center gap-2">
-                <div
-                  className="w-3 h-3 rounded-full bg-emerald-500 ring-4 ring-emerald-100 cursor-pointer"
-                  title="Blangko Siap: Masking Engine Aktif"
-                ></div>
-              </div>
+              {(
+                [
+                  {
+                    key: 'zones',
+                    label: 'Titik cetak',
+                    icon: Frame,
+                    on: showPrintZones,
+                    title: 'Tampilkan & atur titik sablon/bordir',
+                    toggle: () => {
+                      setShowPrintZones((prev) => !prev)
+                      if (!showPrintZones) setActiveInspectorTab('printZones')
+                    },
+                  },
+                  { key: 'scot', label: 'Scotlite', icon: Rows3, on: showScotlight, title: 'Tampilkan pita scotlite K3', toggle: () => setShowScotlight((prev) => !prev) },
+                  { key: 'mono', label: 'Nama dada', icon: Type, on: showMonogramSlot, title: 'Tampilkan slot teks / nama dada', toggle: () => setShowMonogramSlot((prev) => !prev) },
+                  { key: 'grid', label: 'Grid', icon: Grid3x3, on: showGrid, title: 'Titik bantu di latar kanvas', toggle: () => setShowGrid((prev) => !prev) },
+                  { key: 'center', label: 'Garis tengah', icon: SeparatorVertical, on: showCenterGuide, title: 'Garis tengah baju', toggle: () => setShowCenterGuide((prev) => !prev) },
+                ] as const
+              ).map((t) => {
+                const Icon = t.icon
+                return (
+                  <button
+                    key={t.key}
+                    type="button"
+                    onClick={t.toggle}
+                    title={t.title}
+                    aria-pressed={t.on}
+                    className={`relative flex cursor-pointer flex-col items-center gap-1 rounded-2xl py-2.5 text-center text-[10px] leading-tight font-medium transition-colors ${
+                      t.on ? 'bg-foreground/[0.07] text-foreground' : 'text-muted-foreground hover:bg-foreground/5 hover:text-foreground'
+                    }`}
+                  >
+                    <Icon className="size-[18px]" strokeWidth={1.6} />
+                    {t.label}
+                    {t.on && <span className="absolute top-1.5 right-2 size-1.5 rounded-full bg-foreground" />}
+                  </button>
+                )
+              })}
             </aside>
 
             {/* KANVAS TENGAH: LAPANG DENGAN DOT GRID LEMBUT */}
             <main
-              className="flex-1 flex flex-col relative overflow-hidden bg-[#fafbfe] select-none"
+              className="flex-1 flex flex-col relative overflow-hidden bg-background select-none"
               style={
                 showGrid
                   ? {
@@ -2673,38 +2572,38 @@ export const MockupDashboard: React.FC<MockupDashboardProps> = ({
             >
               {/* Garis Pandu Tengah Bersih */}
               {showCenterGuide && (
-                <div className="absolute top-0 bottom-0 left-1/2 -translate-x-1/2 w-px bg-indigo-300/40 pointer-events-none z-10"></div>
+                <div className="absolute top-0 bottom-0 left-1/2 -translate-x-1/2 w-px bg-foreground/20 pointer-events-none z-10"></div>
               )}
 
               {/* FLOATING TOP BANNER: MODE EDIT MASKER BERJALAN ATAU PEN TOOL */}
               {editingExistingPartId ? (
-                <div className="absolute top-4 left-1/2 -translate-x-1/2 bg-slate-900/95 backdrop-blur-md text-white px-4 py-2 rounded-2xl text-[11px] font-medium shadow-2xl flex flex-wrap items-center justify-between gap-3 border border-cyan-400/50 pointer-events-auto z-40 animate-in fade-in slide-in-from-top-2 duration-200 max-w-[95vw]">
+                <div className="absolute top-4 left-1/2 -translate-x-1/2 bg-card/95 backdrop-blur-md text-foreground px-4 py-2 rounded-full text-[11px] font-medium shadow-[0_12px_32px_-16px_rgb(0_0_0/0.35)] flex flex-wrap items-center justify-between gap-3 border border-border pointer-events-auto z-40 animate-in fade-in slide-in-from-top-2 duration-200 max-w-[95vw]">
                   {/* Part Name & Active Badge */}
                   <div className="flex items-center gap-2">
-                    <span className="w-2.5 h-2.5 rounded-full bg-cyan-400 animate-pulse"></span>
-                    <span className="text-slate-300">
+                    <span className="w-2.5 h-2.5 rounded-full bg-foreground animate-pulse"></span>
+                    <span className="text-muted-foreground">
                       Mengedit:{' '}
-                      <strong className="text-cyan-200 font-black text-xs uppercase tracking-wide">
+                      <strong className="text-foreground font-semibold text-xs uppercase tracking-wide">
                         {(editFormData.colorParts || []).find((p) => p.id === editingExistingPartId)?.name ||
                           'Masker Bagian'}
                       </strong>
                     </span>
-                    <span className="text-[10px] bg-cyan-500/20 text-cyan-300 font-bold px-2 py-0.5 rounded-full border border-cyan-500/30">
+                    <span className="text-[10px] bg-secondary text-muted-foreground font-medium px-2 py-0.5 rounded-full border border-border">
                       Mode Kuas & Pen
                     </span>
                   </div>
 
-                  <div className="h-4 w-px bg-slate-700 hidden sm:block"></div>
+                  <div className="h-4 w-px bg-border hidden sm:block"></div>
 
                   {/* Quick Tool Selector: Kuas / Pen Tool / Penghapus */}
-                  <div className="flex items-center gap-1 bg-slate-800/90 p-1 rounded-xl border border-slate-700">
+                  <div className="flex items-center gap-1 bg-secondary p-1 rounded-full border border-border">
                     <button
                       type="button"
                       onClick={() => setDrawingTool('brush')}
-                      className={`px-2.5 py-1 rounded-lg text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 ${
+                      className={`px-2.5 py-1 rounded-full text-xs font-medium transition-all cursor-pointer flex items-center gap-1.5 ${
                         drawingTool === 'brush'
-                          ? 'bg-gradient-to-r from-cyan-500 to-blue-500 text-white shadow-md'
-                          : 'text-slate-300 hover:text-white hover:bg-slate-700/60'
+                          ? 'bg-foreground text-background'
+                          : 'text-muted-foreground hover:text-foreground hover:bg-foreground/5'
                       }`}
                       title="Kuas Masker (B): Usap pada gambar untuk menambahkan warna kain"
                     >
@@ -2715,24 +2614,24 @@ export const MockupDashboard: React.FC<MockupDashboardProps> = ({
                     <button
                       type="button"
                       onClick={() => setDrawingTool('pen')}
-                      className={`px-2.5 py-1 rounded-lg text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 ${
+                      className={`px-2.5 py-1 rounded-full text-xs font-medium transition-all cursor-pointer flex items-center gap-1.5 ${
                         drawingTool === 'pen'
-                          ? 'bg-gradient-to-r from-cyan-500 to-blue-500 text-white shadow-md'
-                          : 'text-slate-300 hover:text-white hover:bg-slate-700/60'
+                          ? 'bg-foreground text-background'
+                          : 'text-muted-foreground hover:text-foreground hover:bg-foreground/5'
                       }`}
                       title="Pen Tool (P): Buat lekukan kurva CorelDRAW presisi tinggi"
                     >
-                      <span className="text-sm leading-none">✒️</span>
+                      <PenTool className="w-3.5 h-3.5" />
                       <span>Pen Tool (P)</span>
                     </button>
 
                     <button
                       type="button"
                       onClick={() => setDrawingTool('eraser')}
-                      className={`px-2.5 py-1 rounded-lg text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 ${
+                      className={`px-2.5 py-1 rounded-full text-xs font-medium transition-all cursor-pointer flex items-center gap-1.5 ${
                         drawingTool === 'eraser'
-                          ? 'bg-gradient-to-r from-red-500 to-rose-600 text-white shadow-md'
-                          : 'text-slate-300 hover:text-white hover:bg-slate-700/60'
+                          ? 'bg-foreground text-background'
+                          : 'text-muted-foreground hover:text-foreground hover:bg-foreground/5'
                       }`}
                       title="Penghapus (E): Hapus atau rapikan area masker yang berlebih"
                     >
@@ -2743,27 +2642,27 @@ export const MockupDashboard: React.FC<MockupDashboardProps> = ({
 
                   {/* Tool Options (Brush Size or Pen Curve Modes) */}
                   {drawingTool === 'brush' || drawingTool === 'eraser' ? (
-                    <div className="flex items-center gap-2 px-2.5 py-1 bg-slate-800/80 rounded-xl border border-slate-700/60">
-                      <span className="text-[10px] text-slate-400">Ukuran:</span>
+                    <div className="flex items-center gap-2 px-2.5 py-1 bg-secondary rounded-full border border-border">
+                      <span className="text-[10px] text-muted-foreground">Ukuran:</span>
                       <input
                         type="range"
                         min={4}
                         max={60}
                         value={markerBrushSize}
                         onChange={(e) => setMarkerBrushSize(Number(e.target.value))}
-                        className="w-16 h-1.5 accent-cyan-400 cursor-pointer"
+                        className="w-16 h-1.5 accent-black cursor-pointer"
                       />
-                      <span className="font-mono text-[10px] text-cyan-300 w-8">{markerBrushSize}px</span>
+                      <span className="tabular-nums text-[10px] text-muted-foreground w-8">{markerBrushSize}px</span>
                     </div>
                   ) : drawingTool === 'pen' ? (
-                    <div className="flex items-center gap-1 bg-slate-800/80 p-0.5 rounded-xl border border-slate-700/60">
+                    <div className="flex items-center gap-1 bg-secondary p-0.5 rounded-full border border-border">
                       <button
                         type="button"
                         onClick={() => setPenCurveMode('smooth')}
                         className={`px-2 py-0.5 rounded-lg text-[10px] font-semibold cursor-pointer ${
                           penCurveMode === 'smooth'
-                            ? 'bg-cyan-500 text-slate-950 font-bold'
-                            : 'text-slate-400 hover:text-white'
+                            ? 'bg-foreground text-background'
+                            : 'text-muted-foreground hover:text-foreground'
                         }`}
                       >
                         ∿ Halus
@@ -2773,8 +2672,8 @@ export const MockupDashboard: React.FC<MockupDashboardProps> = ({
                         onClick={() => setPenCurveMode('straight')}
                         className={`px-2 py-0.5 rounded-lg text-[10px] font-semibold cursor-pointer ${
                           penCurveMode === 'straight'
-                            ? 'bg-cyan-500 text-slate-950 font-bold'
-                            : 'text-slate-400 hover:text-white'
+                            ? 'bg-foreground text-background'
+                            : 'text-muted-foreground hover:text-foreground'
                         }`}
                       >
                         ╱ Lurus
@@ -2783,7 +2682,7 @@ export const MockupDashboard: React.FC<MockupDashboardProps> = ({
                         <button
                           type="button"
                           onClick={handleFillPenToCanvas}
-                          className="px-2 py-0.5 rounded-lg bg-cyan-600 hover:bg-cyan-500 text-white font-bold text-[10px] cursor-pointer ml-1"
+                          className="px-2 py-0.5 rounded-full bg-foreground hover:bg-foreground/85 text-background font-bold text-[10px] cursor-pointer ml-1"
                           title="Tambahkan kurva ini ke masker cyan sekarang"
                         >
                           + Gabung ke Masker
@@ -2792,34 +2691,12 @@ export const MockupDashboard: React.FC<MockupDashboardProps> = ({
                     </div>
                   ) : null}
 
-                  {/* Undo & Redo Shortcuts */}
-                  <div className="flex items-center gap-1">
-                    <button
-                      type="button"
-                      onClick={handleGlobalDashboardUndo}
-                      disabled={dashboardUndoStack.length === 0}
-                      className="px-2 py-1 rounded-lg bg-white/10 hover:bg-white/20 text-slate-300 text-xs transition-colors cursor-pointer disabled:opacity-30 disabled:hover:bg-white/10 disabled:cursor-not-allowed"
-                      title="Undo tindakan apapun (Ctrl+Z)"
-                    >
-                      Undo
-                    </button>
-                    <button
-                      type="button"
-                      onClick={handleGlobalDashboardRedo}
-                      disabled={dashboardRedoStack.length === 0}
-                      className="px-2 py-1 rounded-lg bg-white/10 hover:bg-white/20 text-slate-300 text-xs transition-colors cursor-pointer disabled:opacity-30 disabled:hover:bg-white/10 disabled:cursor-not-allowed"
-                      title="Redo tindakan apapun (Ctrl+Y)"
-                    >
-                      Redo
-                    </button>
-                  </div>
-
                   {/* Actions: Simpan & Batal */}
                   <div className="flex items-center gap-1.5">
                     <button
                       type="button"
                       onClick={() => commitCurrentMaskToPart()}
-                      className="px-3.5 py-1.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-xs transition-transform hover:scale-105 active:scale-95 cursor-pointer shadow-lg flex items-center gap-1.5"
+                      className="px-3.5 py-1.5 rounded-full bg-foreground hover:bg-foreground/85 text-background font-semibold text-xs transition-colors cursor-pointer flex items-center gap-1.5"
                       title="Simpan hasil pewarnaan / penambahan masker ke seragam"
                     >
                       <Check className="w-3.5 h-3.5 stroke-[3]" />
@@ -2829,7 +2706,7 @@ export const MockupDashboard: React.FC<MockupDashboardProps> = ({
                     <button
                       type="button"
                       onClick={handleCancelEditingExistingPart}
-                      className="px-2.5 py-1.5 rounded-xl bg-white/10 hover:bg-white/20 text-slate-300 hover:text-white text-xs font-semibold transition-colors cursor-pointer flex items-center gap-1"
+                      className="px-2.5 py-1.5 rounded-full bg-foreground/5 hover:bg-foreground/10 text-muted-foreground hover:text-foreground text-xs font-semibold transition-colors cursor-pointer flex items-center gap-1"
                       title="Batal edit masker tanpa menyimpan"
                     >
                       <X className="w-3.5 h-3.5" />
@@ -2838,26 +2715,26 @@ export const MockupDashboard: React.FC<MockupDashboardProps> = ({
                   </div>
                 </div>
               ) : drawingTool === 'pen' ? (
-                <div className="absolute top-4 left-1/2 -translate-x-1/2 bg-slate-900/90 backdrop-blur text-white px-3.5 py-1.5 rounded-full text-[11px] font-medium shadow-xl flex items-center gap-2.5 border border-cyan-400/40 pointer-events-auto whitespace-nowrap z-40 animate-in fade-in duration-150">
-                  <span className="w-2 h-2 rounded-full bg-cyan-400 animate-pulse"></span>
+                <div className="absolute top-4 left-1/2 -translate-x-1/2 bg-card/95 backdrop-blur text-foreground px-3.5 py-1.5 rounded-full text-[11px] font-medium shadow-[0_12px_32px_-16px_rgb(0_0_0/0.35)] flex items-center gap-2.5 border border-border pointer-events-auto whitespace-nowrap z-40 animate-in fade-in duration-150">
+                  <span className="w-2 h-2 rounded-full bg-foreground animate-pulse"></span>
                   <span>
                     Zona:{' '}
-                    <strong className="text-cyan-200 font-semibold">
+                    <strong className="text-foreground font-semibold">
                       {newPartName || 'Zona Baru'}
                     </strong>
                   </span>
 
-                  <span className="text-slate-500">|</span>
+                  <span className="text-muted-foreground">|</span>
 
                   {/* CorelDRAW Curve Mode Switcher */}
-                  <div className="flex items-center gap-0.5 bg-slate-800/90 p-0.5 rounded-full border border-slate-700">
+                  <div className="flex items-center gap-0.5 bg-secondary p-0.5 rounded-full border border-border">
                     <button
                       type="button"
                       onClick={() => setPenCurveMode('smooth')}
                       className={`px-2 py-0.5 rounded-full text-[10px] font-semibold transition-all cursor-pointer flex items-center gap-1 ${
                         penCurveMode === 'smooth'
-                          ? 'bg-cyan-500 text-slate-950 font-bold shadow-xs'
-                          : 'text-slate-300 hover:text-white'
+                          ? 'bg-foreground text-background'
+                          : 'text-muted-foreground hover:text-foreground'
                       }`}
                       title="Mode Kurva B-Spline Halus (Tekan 'M' untuk ganti)"
                     >
@@ -2869,8 +2746,8 @@ export const MockupDashboard: React.FC<MockupDashboardProps> = ({
                       onClick={() => setPenCurveMode('bezier')}
                       className={`px-2 py-0.5 rounded-full text-[10px] font-semibold transition-all cursor-pointer flex items-center gap-1 ${
                         penCurveMode === 'bezier'
-                          ? 'bg-cyan-500 text-slate-950 font-bold shadow-xs'
-                          : 'text-slate-300 hover:text-white'
+                          ? 'bg-foreground text-background'
+                          : 'text-muted-foreground hover:text-foreground'
                       }`}
                       title="Mode Kurva Bézier Dinamis"
                     >
@@ -2882,8 +2759,8 @@ export const MockupDashboard: React.FC<MockupDashboardProps> = ({
                       onClick={() => setPenCurveMode('straight')}
                       className={`px-2 py-0.5 rounded-full text-[10px] font-semibold transition-all cursor-pointer flex items-center gap-1 ${
                         penCurveMode === 'straight'
-                          ? 'bg-cyan-500 text-slate-950 font-bold shadow-xs'
-                          : 'text-slate-300 hover:text-white'
+                          ? 'bg-foreground text-background'
+                          : 'text-muted-foreground hover:text-foreground'
                       }`}
                       title="Mode Sudut Lurus / Polyline"
                     >
@@ -2892,8 +2769,8 @@ export const MockupDashboard: React.FC<MockupDashboardProps> = ({
                     </button>
                   </div>
 
-                  <span className="text-slate-500">|</span>
-                  <span className="text-slate-300 font-mono text-[10px]">
+                  <span className="text-muted-foreground">|</span>
+                  <span className="text-muted-foreground tabular-nums text-[10px]">
                     {penPoints.length} Pts
                   </span>
 
@@ -2901,7 +2778,7 @@ export const MockupDashboard: React.FC<MockupDashboardProps> = ({
                     <button
                       type="button"
                       onClick={() => commitCurrentMaskToPart()}
-                      className="ml-0.5 px-3 py-1 rounded-full bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-[10px] transition-colors cursor-pointer shadow-sm flex items-center gap-1"
+                      className="ml-0.5 px-3 py-1 rounded-full bg-foreground hover:bg-foreground/85 text-background font-bold text-[10px] transition-colors cursor-pointer shadow-sm flex items-center gap-1"
                       title="Tutup bentuk dan simpan masker ke layer"
                     >
                       <span>✓ Simpan Masker</span>
@@ -2911,7 +2788,7 @@ export const MockupDashboard: React.FC<MockupDashboardProps> = ({
                     <button
                       type="button"
                       onClick={handleGlobalDashboardUndo}
-                      className="px-2 py-0.5 rounded-full bg-white/10 hover:bg-white/20 text-slate-200 text-[10px] transition-colors cursor-pointer"
+                      className="px-2 py-0.5 rounded-full bg-foreground/5 hover:bg-foreground/10 text-foreground text-[10px] transition-colors cursor-pointer"
                       title="Undo Node / Tindakan Terakhir (Backspace / Ctrl+Z)"
                     >
                       Undo
@@ -2921,7 +2798,7 @@ export const MockupDashboard: React.FC<MockupDashboardProps> = ({
                     <button
                       type="button"
                       onClick={handleGlobalDashboardRedo}
-                      className="px-2 py-0.5 rounded-full bg-white/10 hover:bg-white/20 text-slate-200 text-[10px] transition-colors cursor-pointer"
+                      className="px-2 py-0.5 rounded-full bg-foreground/5 hover:bg-foreground/10 text-foreground text-[10px] transition-colors cursor-pointer"
                       title="Redo Node / Tindakan (Ctrl+Y)"
                     >
                       Redo
@@ -2930,7 +2807,7 @@ export const MockupDashboard: React.FC<MockupDashboardProps> = ({
                   <button
                     type="button"
                     onClick={handleCancelPen}
-                    className="px-2 py-0.5 rounded-full bg-white/10 hover:bg-white/20 text-slate-200 text-[10px] transition-colors cursor-pointer"
+                    className="px-2 py-0.5 rounded-full bg-foreground/5 hover:bg-foreground/10 text-foreground text-[10px] transition-colors cursor-pointer"
                   >
                     Batal (Esc)
                   </button>
@@ -3025,7 +2902,7 @@ export const MockupDashboard: React.FC<MockupDashboardProps> = ({
                             className="absolute inset-0 w-full h-full pointer-events-none z-28 overflow-hidden"
                           >
                             {currentSidePrintZones
-                              .filter((z) => z.enableAutoClipping ?? true)
+                              .filter((z) => (z.enableAutoClipping ?? true) && showCssSample(z))
                               .map((zone) => (
                                 <div
                                   key={`sample-masked-${zone.id}`}
@@ -3034,7 +2911,7 @@ export const MockupDashboard: React.FC<MockupDashboardProps> = ({
                                     top: `${zone.y}%`,
                                     width: `${zone.width}%`,
                                     height: `${zone.height}%`,
-                                    transform: `translate(-50%, -50%) perspective(500px) rotateX(${zone.rotationX || 0}deg) rotateY(${zone.rotationY || 0}deg) rotateZ(${zone.rotationZ || 0}deg)`,
+                                    transform: zoneTransform(zone),
                                     transformOrigin: 'center center',
                                   }}
                                   className="absolute flex items-center justify-center opacity-90"
@@ -3048,7 +2925,7 @@ export const MockupDashboard: React.FC<MockupDashboardProps> = ({
                         {/* B. Unmasked Sample Graphics Layer (For zones without auto-clipping or SVG fallback) */}
                         <div className="absolute inset-0 w-full h-full pointer-events-none z-27 overflow-hidden">
                           {currentSidePrintZones
-                            .filter((z) => !currentMockupImgUrl || !(z.enableAutoClipping ?? true))
+                            .filter((z) => (!currentMockupImgUrl || !(z.enableAutoClipping ?? true)) && showCssSample(z))
                             .map((zone) => (
                               <div
                                 key={`sample-unmasked-${zone.id}`}
@@ -3057,7 +2934,7 @@ export const MockupDashboard: React.FC<MockupDashboardProps> = ({
                                   top: `${zone.y}%`,
                                   width: `${zone.width}%`,
                                   height: `${zone.height}%`,
-                                  transform: `translate(-50%, -50%) perspective(500px) rotateX(${zone.rotationX || 0}deg) rotateY(${zone.rotationY || 0}deg) rotateZ(${zone.rotationZ || 0}deg)`,
+                                  transform: zoneTransform(zone),
                                   transformOrigin: 'center center',
                                 }}
                                 className="absolute flex items-center justify-center opacity-90"
@@ -3067,6 +2944,19 @@ export const MockupDashboard: React.FC<MockupDashboardProps> = ({
                             ))}
                         </div>
                       </>
+                    )}
+
+                    {/* Gambar uji & lambang contoh di titik pasangan (sisi lain) */}
+                    {showPrintZones && (testArt || (showZoneSamplePreview && printZones.some((z) => z.linkId))) && (
+                      <LinkedZonePreview
+                        zones={printZones}
+                        side={selectedSide}
+                        rig={editFormData.rig}
+                        testArt={testArt}
+                        showSamples={showZoneSamplePreview}
+                        aspect={editFormData.rig?.views[selectedSide]?.aspect ?? 1 / stageAspectRatio}
+                        maskUrl={currentMockupImgUrl}
+                      />
                     )}
 
                     {/* TITIK GARIS PANDUAN SABLON (PRINT SAFE ZONES) - DI DEPAN OBJEK */}
@@ -3082,7 +2972,7 @@ export const MockupDashboard: React.FC<MockupDashboardProps> = ({
                                 top: `${zone.y}%`,
                                 width: `${zone.width}%`,
                                 height: `${zone.height}%`,
-                                transform: `translate(-50%, -50%) perspective(500px) rotateX(${zone.rotationX || 0}deg) rotateY(${zone.rotationY || 0}deg) rotateZ(${zone.rotationZ || 0}deg)`,
+                                transform: zoneTransform(zone),
                                 transformOrigin: 'center center',
                               }}
                               onMouseDown={(e) => handleStartMoveZone(e, zone)}
@@ -3093,18 +2983,18 @@ export const MockupDashboard: React.FC<MockupDashboardProps> = ({
                               }}
                               className={`absolute border-2 pointer-events-auto transition-all cursor-move rounded-2xl flex flex-col items-center justify-between p-1.5 ${
                                 isSelected
-                                  ? 'border-[#ff5e00] bg-[#ff5e00]/15 ring-2 ring-[#ff5e00]/50 shadow-lg z-45'
-                                  : 'border-dashed border-indigo-500/80 bg-indigo-500/10 hover:border-[#ff5e00] hover:bg-[#ff5e00]/10 z-35'
+                                  ? 'border-foreground bg-foreground/15 ring-2 ring-foreground/50 shadow-lg z-45'
+                                  : 'border-dashed border-foreground/30 bg-foreground/10 hover:border-foreground hover:bg-foreground/10 z-35'
                               }`}
                             >
                               {/* Center size info */}
                               <div className="flex flex-col items-center pointer-events-none">
                                 {zone.maxSizeCm && (
-                                  <span className="text-[8px] font-mono font-semibold text-slate-800 bg-white/90 px-1.5 py-0.2 rounded border border-slate-200 shadow-2xs">
+                                  <span className="text-[8px] tabular-nums font-semibold text-foreground bg-white/90 px-1.5 py-0.2 rounded border border-border shadow-2xs">
                                     {zone.maxSizeCm}
                                   </span>
                                 )}
-                                <span className="text-[7.5px] font-mono text-slate-500 mt-0.5">
+                                <span className="text-[7.5px] tabular-nums text-muted-foreground mt-0.5">
                                   {Math.round(zone.width)}% × {Math.round(zone.height)}%
                                 </span>
                               </div>
@@ -3119,7 +3009,7 @@ export const MockupDashboard: React.FC<MockupDashboardProps> = ({
                               {isSelected && (
                                 <div
                                   onMouseDown={(e) => handleStartResizeZone(e, zone)}
-                                  className="absolute -bottom-2 -right-2 w-5 h-5 bg-[#ff5e00] hover:bg-[#e05300] text-white rounded-full flex items-center justify-center cursor-nwse-resize shadow-md hover:scale-125 transition-transform z-50 pointer-events-auto"
+                                  className="absolute -bottom-2 -right-2 w-5 h-5 bg-foreground hover:bg-foreground/85 text-white rounded-full flex items-center justify-center cursor-nwse-resize shadow-md hover:scale-125 transition-transform z-50 pointer-events-auto"
                                   title="Tarik untuk mengubah ukuran lebar & tinggi area sablon"
                                 >
                                   <Maximize2 className="w-2.5 h-2.5 stroke-[2.5]" />
@@ -3276,110 +3166,62 @@ export const MockupDashboard: React.FC<MockupDashboardProps> = ({
                 </div>
               </div>
 
-              {/* Info Footer Kanvas Sederhana */}
-              <div className="absolute bottom-3 left-4 right-4 flex items-center justify-between pointer-events-none z-30">
-                <div className="bg-white/95 backdrop-blur border border-[#e2e8f0] px-3 py-1.5 rounded-lg text-[11px] text-[#64748b] flex items-center gap-2.5 shadow-xs pointer-events-auto">
-                  <span className="flex items-center gap-1.5 text-[#0f172a] font-semibold">
-                    <span
-                      className={`w-2 h-2 rounded-full ${
-                        drawingTool === 'pen' ? 'bg-cyan-500 animate-pulse' : 'bg-emerald-500'
-                      }`}
-                    ></span>
-                    {drawingTool === 'pen'
-                      ? 'Pen Tool Active'
-                      : drawingTool === 'brush'
-                      ? 'Brush Active'
-                      : 'Pointer Ready'}
+              {/* Status kanvas — satu baris tenang (sisi & zoom sudah ada di bilah atas) */}
+              <div className="pointer-events-none absolute bottom-4 left-1/2 z-30 -translate-x-1/2">
+                <div className="flex items-center gap-2 whitespace-nowrap rounded-full border border-border bg-card/95 px-3.5 py-1.5 text-[11px] text-muted-foreground shadow-[0_8px_24px_-12px_rgb(0_0_0/0.25)] backdrop-blur">
+                  <span className={`size-1.5 rounded-full bg-foreground ${drawingTool === 'pen' ? 'animate-pulse' : ''}`} />
+                  <span className="font-medium text-foreground">
+                    {drawingTool === 'pen' ? 'Pen' : drawingTool === 'brush' ? 'Kuas' : drawingTool === 'eraser' ? 'Penghapus' : drawingTool === 'rect' ? 'Kotak' : 'Geser'}
                   </span>
-                  <span className="text-slate-300">|</span>
-                  <span className="font-medium text-slate-700">Auto-Sync 4 Sisi:</span>
-                  <span
-                    onClick={() => handleSelectSide('front')}
-                    className={`px-1.5 py-0.5 rounded font-tech-data text-[10px] font-semibold border cursor-pointer ${
-                      selectedSide === 'front'
-                        ? 'bg-indigo-50 text-indigo-700 border-indigo-200'
-                        : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100'
-                    }`}
-                  >
-                    Depan {selectedSide === 'front' ? '[Aktif]' : ''}
-                  </span>
-                  <span
-                    onClick={() => handleSelectSide('back')}
-                    className={`px-1.5 py-0.5 rounded font-tech-data text-[10px] font-semibold border cursor-pointer ${
-                      selectedSide === 'back'
-                        ? 'bg-indigo-50 text-indigo-700 border-indigo-200'
-                        : 'bg-amber-50 text-amber-700 border-amber-200 hover:bg-amber-100'
-                    }`}
-                  >
-                    Belakang {selectedSide === 'back' ? '[Aktif]' : '[Siap Di-link]'}
-                  </span>
-                  <span
-                    onClick={() => handleSelectSide('left')}
-                    className="px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 font-tech-data text-[10px] font-semibold border border-slate-200 cursor-pointer hover:bg-slate-200"
-                  >
-                    Kiri & Kanan [Auto-Linked]
-                  </span>
-                </div>
-
-                <div className="bg-white/95 backdrop-blur border border-[#e2e8f0] px-3 py-1.5 rounded-lg text-[11px] text-[#64748b] flex items-center gap-2 shadow-xs pointer-events-auto">
-                  <span className="material-symbols-outlined text-[15px] text-cyan-600">
-                    auto_fix_high
-                  </span>
-                  <span>
-                    Snap-to-Guide: <strong>Aktif</strong> • Zoom:{' '}
-                    <strong>{Math.round(zoomScale * 100)}%</strong>
-                  </span>
+                  <span>·</span>
+                  <span>{autoSync4Sides ? 'Warna disamakan di 4 sisi' : 'Warna per sisi'}</span>
+                  <span>·</span>
+                  <span>Tahan Spasi untuk geser, scroll untuk zoom</span>
                 </div>
               </div>
             </main>
 
-            {/* 3. PANEL KANAN: INSPECTOR BLANGKO (CLEAN, WHITE & MINIMALIS) */}
-            <aside className="w-80 bg-white border-l border-[#e2e8f0] flex flex-col justify-between flex-shrink-0 z-30 select-none overflow-y-auto shadow-[-1px_0_2px_rgba(0,0,0,0.02)]">
-              <div className="p-3.5 flex flex-col gap-3.5">
-                {/* TAB SWITCHER: PEWARNAAN KAIN vs TITIK PANDUAN SABLON */}
-                <div className="grid grid-cols-2 gap-1 p-1 bg-slate-100 rounded-xl border border-slate-200 shrink-0">
-                  <button
-                    type="button"
-                    onClick={() => setActiveInspectorTab('masking')}
-                    className={`py-1.5 px-2 rounded-lg text-xs font-bold transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
-                      activeInspectorTab === 'masking'
-                        ? 'bg-white text-indigo-700 shadow-xs'
-                        : 'text-slate-600 hover:text-slate-900'
-                    }`}
-                  >
-                    <Palette className="w-3.5 h-3.5 text-indigo-600" />
-                    <span>Pewarnaan Kain</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setActiveInspectorTab('printZones')
-                      setShowPrintZones(true)
-                    }}
-                    className={`py-1.5 px-2 rounded-lg text-xs font-bold transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
-                      activeInspectorTab === 'printZones'
-                        ? 'bg-white text-[#ff5e00] shadow-xs'
-                        : 'text-slate-600 hover:text-slate-900'
-                    }`}
-                  >
-                    <Grid className="w-3.5 h-3.5 text-[#ff5e00]" />
-                    <span>Titik Sablon</span>
-                    {currentSidePrintZones.length > 0 && (
-                      <span className="text-[9px] bg-orange-100 text-[#ff5e00] px-1.5 rounded-full font-mono">
-                        {currentSidePrintZones.length}
-                      </span>
-                    )}
-                  </button>
+            {/* 3. PANEL KANAN — kartu-kartu seperti panel Studio */}
+            <aside className="z-30 flex w-[330px] shrink-0 select-none flex-col justify-between overflow-y-auto border-l border-border bg-background">
+              <div className="flex flex-col gap-4 p-4">
+                {/* Pilih panel: warna kain / titik cetak */}
+                <div className="grid shrink-0 grid-cols-2 gap-0.5 rounded-full border border-border bg-card p-1">
+                  {(
+                    [
+                      { key: 'masking', label: 'Warna kain', icon: Palette, count: 0 },
+                      { key: 'printZones', label: 'Titik cetak', icon: Frame, count: currentSidePrintZones.length },
+                    ] as const
+                  ).map((t) => {
+                    const on = activeInspectorTab === t.key
+                    const Icon = t.icon
+                    return (
+                      <button
+                        key={t.key}
+                        type="button"
+                        onClick={() => {
+                          setActiveInspectorTab(t.key)
+                          if (t.key === 'printZones') setShowPrintZones(true)
+                        }}
+                        className={`flex cursor-pointer items-center justify-center gap-1.5 rounded-full py-2 text-[12px] font-medium transition-colors ${
+                          on ? 'bg-foreground text-background' : 'text-muted-foreground hover:text-foreground'
+                        }`}
+                      >
+                        <Icon className="size-3.5" />
+                        {t.label}
+                        {t.count > 0 && <span className={`tabular-nums text-[10px] ${on ? 'text-background/70' : ''}`}>{t.count}</span>}
+                      </button>
+                    )
+                  })}
                 </div>
 
                 {activeInspectorTab === 'printZones' ? (
                   <div className="space-y-3 animate-in fade-in duration-150 text-[12px]">
                     {/* CARD A: KONTROL TITIK SABLON AKTIF */}
-                    <div className="bg-white rounded-xl border border-orange-200 bg-orange-50/15 p-3 shadow-xs space-y-3">
-                      <div className="flex items-center justify-between pb-2 border-b border-orange-100">
+                    <div className="rounded-2xl border border-border bg-card p-4 space-y-3">
+                      <div className="flex items-center justify-between pb-2 border-b border-border">
                         <div className="flex items-center gap-1.5">
-                          <Grid className="w-4 h-4 text-[#ff5e00]" />
-                          <span className="font-title-md font-bold text-xs text-slate-900">
+                          <Grid className="w-4 h-4 text-foreground" />
+                          <span className="font-display text-[15px] font-normal text-foreground">
                             Titik Panduan Sablon
                           </span>
                         </div>
@@ -3389,16 +3231,16 @@ export const MockupDashboard: React.FC<MockupDashboardProps> = ({
                             onClick={() => setShowZoneSamplePreview((prev) => !prev)}
                             className={`px-2 py-0.5 rounded text-[10px] font-bold flex items-center gap-1 transition-colors cursor-pointer ${
                               showZoneSamplePreview
-                                ? 'bg-amber-100 text-amber-800 border border-amber-300'
-                                : 'bg-slate-100 text-slate-500 border border-slate-200'
+                                ? 'bg-secondary text-foreground border border-border'
+                                : 'bg-secondary text-muted-foreground border border-border'
                             }`}
                             title="Tampilkan / Sembunyikan contoh gambar logo di area sablon"
                           >
-                            {showZoneSamplePreview ? <Eye className="w-3 h-3 text-amber-700" /> : <EyeOff className="w-3 h-3 text-slate-400" />}
+                            {showZoneSamplePreview ? <Eye className="w-3 h-3 text-foreground" /> : <EyeOff className="w-3 h-3 text-muted-foreground" />}
                             <span>Contoh: {showZoneSamplePreview ? 'ON' : 'OFF'}</span>
                           </button>
-                          <span className="text-[9px] font-tech-data font-bold bg-[#ff5e00] text-white px-1.5 py-0.5 rounded shadow-2xs">
-                            {selectedSide.toUpperCase()}
+                          <span className="text-[9px] font-tech-data font-bold bg-foreground text-white px-1.5 py-0.5 rounded shadow-2xs">
+                            {SIDE_NAME_ID[selectedSide]}
                           </span>
                         </div>
                       </div>
@@ -3408,16 +3250,27 @@ export const MockupDashboard: React.FC<MockupDashboardProps> = ({
                         <button
                           type="button"
                           onClick={() => handleAddPrintZone()}
-                          className="w-full py-2 px-3 rounded-lg bg-[#ff5e00] hover:bg-[#e05300] text-white font-bold text-xs flex items-center justify-center gap-1.5 shadow-sm transition-all cursor-pointer"
+                          className="w-full py-2 px-3 rounded-full bg-foreground hover:bg-foreground/85 text-white font-bold text-xs flex items-center justify-center gap-1.5 shadow-sm transition-all cursor-pointer"
                         >
                           <Plus className="w-4 h-4 stroke-[2.5]" />
-                          <span>+ Tambah Titik Sablon ({selectedSide.toUpperCase()})</span>
+                          <span>Tambah titik cetak ({SIDE_NAME_ID[selectedSide]})</span>
                         </button>
+                        <button
+                          type="button"
+                          disabled={linkBusy}
+                          onClick={() => handleLinkZones()}
+                          className="mt-1.5 flex w-full cursor-pointer items-center justify-center gap-1.5 rounded-full border border-border bg-card px-3 py-2 text-xs font-medium transition-colors hover:bg-foreground/5 disabled:opacity-50"
+                          title="Hitung letak setiap titik di foto sisi lain (depan, belakang, kiri, kanan)"
+                        >
+                          <Link2 className="size-3.5" />
+                          {linkBusy ? 'Menghitung…' : 'Hubungkan semua titik ke 4 sisi'}
+                        </button>
+                        {linkNote && <p className="mt-1.5 text-[10px] leading-relaxed text-muted-foreground">{linkNote}</p>}
                       </div>
 
                       {/* Quick Presets untuk sisi saat ini */}
                       <div>
-                        <span className="text-[10px] text-slate-500 font-medium block mb-1">
+                        <span className="text-[10px] text-muted-foreground font-medium block mb-1">
                           Preset Titik Cepat:
                         </span>
                         <div className="flex flex-wrap gap-1">
@@ -3436,7 +3289,7 @@ export const MockupDashboard: React.FC<MockupDashboardProps> = ({
                                     maxSizeCm: '10×10 cm',
                                   })
                                 }
-                                className="px-2 py-1 rounded bg-white hover:bg-orange-50 text-slate-700 hover:text-[#ff5e00] border border-slate-200 text-[10px] font-semibold cursor-pointer shadow-2xs"
+                                className="px-2 py-1 rounded bg-white hover:bg-foreground/5 text-foreground hover:text-foreground border border-border text-[10px] font-semibold cursor-pointer shadow-2xs"
                               >
                                 + Dada Kiri
                               </button>
@@ -3453,7 +3306,7 @@ export const MockupDashboard: React.FC<MockupDashboardProps> = ({
                                     maxSizeCm: '10×10 cm',
                                   })
                                 }
-                                className="px-2 py-1 rounded bg-white hover:bg-orange-50 text-slate-700 hover:text-[#ff5e00] border border-slate-200 text-[10px] font-semibold cursor-pointer shadow-2xs"
+                                className="px-2 py-1 rounded bg-white hover:bg-foreground/5 text-foreground hover:text-foreground border border-border text-[10px] font-semibold cursor-pointer shadow-2xs"
                               >
                                 + Dada Kanan
                               </button>
@@ -3470,7 +3323,7 @@ export const MockupDashboard: React.FC<MockupDashboardProps> = ({
                                     maxSizeCm: 'A3 (30×42 cm)',
                                   })
                                 }
-                                className="px-2 py-1 rounded bg-white hover:bg-orange-50 text-slate-700 hover:text-[#ff5e00] border border-slate-200 text-[10px] font-semibold cursor-pointer shadow-2xs"
+                                className="px-2 py-1 rounded bg-white hover:bg-foreground/5 text-foreground hover:text-foreground border border-border text-[10px] font-semibold cursor-pointer shadow-2xs"
                               >
                                 + Depan A3
                               </button>
@@ -3490,7 +3343,7 @@ export const MockupDashboard: React.FC<MockupDashboardProps> = ({
                                     description: 'Sinkron otomatis ke Tampak Kanan & Belakang',
                                   })
                                 }
-                                className="px-2 py-1 rounded bg-white hover:bg-orange-50 text-slate-700 hover:text-[#ff5e00] border border-slate-200 text-[10px] font-semibold cursor-pointer shadow-2xs"
+                                className="px-2 py-1 rounded bg-white hover:bg-foreground/5 text-foreground hover:text-foreground border border-border text-[10px] font-semibold cursor-pointer shadow-2xs"
                               >
                                 + Lengan Kanan (3 Sisi)
                               </button>
@@ -3510,7 +3363,7 @@ export const MockupDashboard: React.FC<MockupDashboardProps> = ({
                                     description: 'Sinkron otomatis ke Tampak Kiri & Belakang',
                                   })
                                 }
-                                className="px-2 py-1 rounded bg-white hover:bg-orange-50 text-slate-700 hover:text-[#ff5e00] border border-slate-200 text-[10px] font-semibold cursor-pointer shadow-2xs"
+                                className="px-2 py-1 rounded bg-white hover:bg-foreground/5 text-foreground hover:text-foreground border border-border text-[10px] font-semibold cursor-pointer shadow-2xs"
                               >
                                 + Lengan Kiri (3 Sisi)
                               </button>
@@ -3530,7 +3383,7 @@ export const MockupDashboard: React.FC<MockupDashboardProps> = ({
                                     maxSizeCm: 'A3+ (32×48 cm)',
                                   })
                                 }
-                                className="px-2 py-1 rounded bg-white hover:bg-orange-50 text-slate-700 hover:text-[#ff5e00] border border-slate-200 text-[10px] font-semibold cursor-pointer shadow-2xs"
+                                className="px-2 py-1 rounded bg-white hover:bg-foreground/5 text-foreground hover:text-foreground border border-border text-[10px] font-semibold cursor-pointer shadow-2xs"
                               >
                                 + Punggung A3+
                               </button>
@@ -3547,7 +3400,7 @@ export const MockupDashboard: React.FC<MockupDashboardProps> = ({
                                     maxSizeCm: '8×8 cm',
                                   })
                                 }
-                                className="px-2 py-1 rounded bg-white hover:bg-orange-50 text-slate-700 hover:text-[#ff5e00] border border-slate-200 text-[10px] font-semibold cursor-pointer shadow-2xs"
+                                className="px-2 py-1 rounded bg-white hover:bg-foreground/5 text-foreground hover:text-foreground border border-border text-[10px] font-semibold cursor-pointer shadow-2xs"
                               >
                                 + Tengkuk
                               </button>
@@ -3567,7 +3420,7 @@ export const MockupDashboard: React.FC<MockupDashboardProps> = ({
                                     description: 'Sinkron otomatis ke Tampak Kiri & Depan',
                                   })
                                 }
-                                className="px-2 py-1 rounded bg-white hover:bg-orange-50 text-slate-700 hover:text-[#ff5e00] border border-slate-200 text-[10px] font-semibold cursor-pointer shadow-2xs"
+                                className="px-2 py-1 rounded bg-white hover:bg-foreground/5 text-foreground hover:text-foreground border border-border text-[10px] font-semibold cursor-pointer shadow-2xs"
                               >
                                 + Lengan Kiri (3 Sisi)
                               </button>
@@ -3587,7 +3440,7 @@ export const MockupDashboard: React.FC<MockupDashboardProps> = ({
                                     description: 'Sinkron otomatis ke Tampak Kanan & Depan',
                                   })
                                 }
-                                className="px-2 py-1 rounded bg-white hover:bg-orange-50 text-slate-700 hover:text-[#ff5e00] border border-slate-200 text-[10px] font-semibold cursor-pointer shadow-2xs"
+                                className="px-2 py-1 rounded bg-white hover:bg-foreground/5 text-foreground hover:text-foreground border border-border text-[10px] font-semibold cursor-pointer shadow-2xs"
                               >
                                 + Lengan Kanan (3 Sisi)
                               </button>
@@ -3607,7 +3460,7 @@ export const MockupDashboard: React.FC<MockupDashboardProps> = ({
                                     maxSizeCm: '8×8 cm',
                                   })
                                 }
-                                className="px-2 py-1 rounded bg-white hover:bg-orange-50 text-slate-700 hover:text-[#ff5e00] border border-slate-200 text-[10px] font-semibold cursor-pointer shadow-2xs"
+                                className="px-2 py-1 rounded bg-white hover:bg-foreground/5 text-foreground hover:text-foreground border border-border text-[10px] font-semibold cursor-pointer shadow-2xs"
                               >
                                 + Patch Lengan
                               </button>
@@ -3618,17 +3471,17 @@ export const MockupDashboard: React.FC<MockupDashboardProps> = ({
 
                       {/* Detail Editor Titik Terpilih */}
                       {selectedPrintZone ? (
-                        <div className="bg-slate-50 p-2.5 rounded-lg border border-orange-200 space-y-2.5">
-                          <div className="flex items-center justify-between pb-1.5 border-b border-slate-200">
-                            <span className="font-bold text-[11px] text-slate-800 flex items-center gap-1 truncate">
-                              <Edit3 className="w-3 h-3 text-[#ff5e00] shrink-0" />
+                        <div className="bg-secondary p-2.5 rounded-lg border border-border space-y-2.5">
+                          <div className="flex items-center justify-between pb-1.5 border-b border-border">
+                            <span className="font-bold text-[11px] text-foreground flex items-center gap-1 truncate">
+                              <Edit3 className="w-3 h-3 text-foreground shrink-0" />
                               <span className="truncate">{selectedPrintZone.name}</span>
                             </span>
                             <div className="flex items-center gap-1 shrink-0">
                               <button
                                 type="button"
                                 onClick={() => handleDuplicatePrintZone(selectedPrintZone.id)}
-                                className="p-1 hover:bg-slate-200 text-slate-600 rounded cursor-pointer"
+                                className="p-1 hover:bg-foreground/10 text-foreground rounded cursor-pointer"
                                 title="Duplikat Titik Ini"
                               >
                                 <Copy className="w-3 h-3" />
@@ -3636,7 +3489,7 @@ export const MockupDashboard: React.FC<MockupDashboardProps> = ({
                               <button
                                 type="button"
                                 onClick={() => handleDeletePrintZone(selectedPrintZone.id)}
-                                className="p-1 hover:bg-red-100 text-red-600 rounded cursor-pointer"
+                                className="p-1 hover:bg-destructive/10 text-destructive rounded cursor-pointer"
                                 title="Hapus Titik Ini"
                               >
                                 <Trash2 className="w-3 h-3" />
@@ -3644,9 +3497,89 @@ export const MockupDashboard: React.FC<MockupDashboardProps> = ({
                             </div>
                           </div>
 
+                          {/* Terlihat dari sisi lain */}
+                          <div className="space-y-2 rounded-xl border border-border bg-card p-2.5">
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="text-[11px] font-medium text-foreground">Terlihat dari sisi lain</span>
+                              {selectedPrintZone.linkId && (
+                                <button
+                                  type="button"
+                                  onClick={() => handleUnlinkZone(selectedPrintZone)}
+                                  className="flex cursor-pointer items-center gap-1 text-[10px] text-muted-foreground hover:text-destructive"
+                                  title="Lepas tautan: titik hasil hitungan otomatis dihapus"
+                                >
+                                  <Unlink className="size-3" />
+                                  Lepas
+                                </button>
+                              )}
+                            </div>
+                            {selectedPrintZone.linkId ? (
+                              <div className="flex flex-wrap gap-1">
+                                {printZones
+                                  .filter((z) => z.linkId === selectedPrintZone.linkId && z.id !== selectedPrintZone.id)
+                                  .map((z) => (
+                                    <button
+                                      key={z.id}
+                                      type="button"
+                                      onClick={() => {
+                                        handleSelectSide(z.side)
+                                        setSelectedPrintZoneId(z.id)
+                                      }}
+                                      className="cursor-pointer whitespace-nowrap rounded-full border border-border bg-secondary px-2.5 py-1 text-[10px] font-medium transition-colors hover:bg-foreground/5"
+                                      title="Buka sisi ini untuk mengecek posisinya"
+                                    >
+                                      {SIDE_NAME_ID[z.side]} · miring {Math.abs(z.rotationY ?? 0)}°
+                                    </button>
+                                  ))}
+                              </div>
+                            ) : (
+                              <p className="text-[10px] leading-relaxed text-muted-foreground">
+                                Logo di titik ini belum ikut tampil di foto sisi lain.
+                              </p>
+                            )}
+                            {selectedPrintZone.derived && (
+                              <p className="text-[10px] leading-relaxed text-muted-foreground">
+                                Titik ini dihitung otomatis. Geser kotaknya bila kurang pas dengan bajunya.
+                              </p>
+                            )}
+                            <div className="grid grid-cols-2 gap-1.5">
+                              <button
+                                type="button"
+                                disabled={linkBusy}
+                                onClick={() => {
+                                  const source = selectedPrintZone.linkId ? groupSource(printZones, selectedPrintZone.linkId) : selectedPrintZone
+                                  if (source && !source.derived) handleLinkZones([source.id])
+                                }}
+                                className="flex h-8 cursor-pointer items-center justify-center gap-1.5 rounded-full bg-foreground text-[11px] font-medium text-background transition-colors hover:bg-foreground/85 disabled:opacity-40"
+                              >
+                                <Link2 className="size-3.5" />
+                                {linkBusy ? 'Menghitung…' : selectedPrintZone.linkId ? 'Hitung ulang' : 'Hubungkan'}
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => testArtInputRef.current?.click()}
+                                className="flex h-8 cursor-pointer items-center justify-center gap-1.5 rounded-full border border-border bg-card text-[11px] font-medium transition-colors hover:bg-foreground/5"
+                                title="Pilih gambar untuk dicoba di titik ini dan di sisi lain (tidak disimpan)"
+                              >
+                                <ImagePlus className="size-3.5" />
+                                Coba gambar
+                              </button>
+                            </div>
+                            {testArt?.zoneId === selectedPrintZone.id && (
+                              <button
+                                type="button"
+                                onClick={() => setTestArt(null)}
+                                className="cursor-pointer text-[10px] text-muted-foreground underline underline-offset-2 hover:text-foreground"
+                              >
+                                Hapus gambar uji
+                              </button>
+                            )}
+                            <input ref={testArtInputRef} type="file" accept="image/*" className="hidden" onChange={handleTestArtFile} />
+                          </div>
+
                           {/* Nama Titik */}
                           <div>
-                            <label className="block text-[10px] text-slate-500 font-medium mb-0.5">
+                            <label className="block text-[10px] text-muted-foreground font-medium mb-0.5">
                               Nama Titik Panduan:
                             </label>
                             <input
@@ -3655,7 +3588,7 @@ export const MockupDashboard: React.FC<MockupDashboardProps> = ({
                               onChange={(e) =>
                                 handleUpdatePrintZone(selectedPrintZone.id, { name: e.target.value })
                               }
-                              className="w-full h-7 px-2 rounded border border-slate-300 bg-white text-slate-900 text-xs font-semibold focus:outline-hidden focus:border-[#ff5e00]"
+                              className="w-full h-7 px-2 rounded border border-border bg-white text-foreground text-xs font-semibold focus:outline-hidden focus:border-foreground"
                               placeholder="Contoh: Dada Kiri, Saku Kemeja..."
                             />
                           </div>
@@ -3663,7 +3596,7 @@ export const MockupDashboard: React.FC<MockupDashboardProps> = ({
                           {/* Harga Sablon Tiap Titik & Ukuran Fisik */}
                           <div className="grid grid-cols-2 gap-2">
                             <div>
-                              <label className="block text-[10px] text-slate-500 font-medium mb-0.5">
+                              <label className="block text-[10px] text-muted-foreground font-medium mb-0.5">
                                 Harga Sablon (Rp):
                               </label>
                               <input
@@ -3675,11 +3608,11 @@ export const MockupDashboard: React.FC<MockupDashboardProps> = ({
                                     price: Number(e.target.value) || 0,
                                   })
                                 }
-                                className="w-full h-7 px-2 rounded border border-slate-300 bg-white text-slate-900 text-xs font-mono font-bold focus:outline-hidden focus:border-[#ff5e00]"
+                                className="w-full h-7 px-2 rounded border border-border bg-white text-foreground text-xs tabular-nums font-bold focus:outline-hidden focus:border-foreground"
                               />
                             </div>
                             <div>
-                              <label className="block text-[10px] text-slate-500 font-medium mb-0.5">
+                              <label className="block text-[10px] text-muted-foreground font-medium mb-0.5">
                                 Ukuran Fisik (cm):
                               </label>
                               <input
@@ -3691,19 +3624,19 @@ export const MockupDashboard: React.FC<MockupDashboardProps> = ({
                                   })
                                 }
                                 placeholder="10×10 cm, A4, A3"
-                                className="w-full h-7 px-2 rounded border border-slate-300 bg-white text-slate-900 text-xs font-medium focus:outline-hidden focus:border-[#ff5e00]"
+                                className="w-full h-7 px-2 rounded border border-border bg-white text-foreground text-xs font-medium focus:outline-hidden focus:border-foreground"
                               />
                             </div>
                           </div>
 
                           {/* 1. GRUP: POSISI & UKURAN */}
-                          <div className="bg-slate-50/80 p-2.5 rounded-xl border border-slate-200/90 space-y-2.5">
-                            <div className="flex items-center justify-between text-xs font-bold text-slate-800">
+                          <div className="bg-secondary/80 p-2.5 rounded-2xl border border-border space-y-2.5">
+                            <div className="flex items-center justify-between text-xs font-bold text-foreground">
                               <span className="flex items-center gap-1.5">
-                                <Maximize2 className="w-3.5 h-3.5 text-indigo-600" />
+                                <Maximize2 className="w-3.5 h-3.5 text-foreground" />
                                 <span>Posisi & Ukuran</span>
                               </span>
-                              <span className="text-[10px] font-mono text-slate-500 font-semibold">
+                              <span className="text-[10px] tabular-nums text-muted-foreground font-semibold">
                                 X:{Math.round(selectedPrintZone.x)}% Y:{Math.round(selectedPrintZone.y)}%
                               </span>
                             </div>
@@ -3711,9 +3644,9 @@ export const MockupDashboard: React.FC<MockupDashboardProps> = ({
                             {/* Posisi X & Y */}
                             <div className="space-y-1.5">
                               <div>
-                                <div className="flex items-center justify-between text-[10px] text-slate-600 mb-0.5">
-                                  <span className="font-semibold text-slate-700">Posisi X</span>
-                                  <span className="font-mono font-bold text-slate-900">{Math.round(selectedPrintZone.x)}%</span>
+                                <div className="flex items-center justify-between text-[10px] text-foreground mb-0.5">
+                                  <span className="font-semibold text-foreground">Posisi X</span>
+                                  <span className="tabular-nums font-bold text-foreground">{Math.round(selectedPrintZone.x)}%</span>
                                 </div>
                                 <input
                                   type="range"
@@ -3725,13 +3658,13 @@ export const MockupDashboard: React.FC<MockupDashboardProps> = ({
                                       x: Number(e.target.value),
                                     })
                                   }
-                                  className="w-full h-1 accent-[#ff5e00] cursor-pointer"
+                                  className="w-full h-1 accent-foreground cursor-pointer"
                                 />
                               </div>
                               <div>
-                                <div className="flex items-center justify-between text-[10px] text-slate-600 mb-0.5">
-                                  <span className="font-semibold text-slate-700">Posisi Y</span>
-                                  <span className="font-mono font-bold text-slate-900">{Math.round(selectedPrintZone.y)}%</span>
+                                <div className="flex items-center justify-between text-[10px] text-foreground mb-0.5">
+                                  <span className="font-semibold text-foreground">Posisi Y</span>
+                                  <span className="tabular-nums font-bold text-foreground">{Math.round(selectedPrintZone.y)}%</span>
                                 </div>
                                 <input
                                   type="range"
@@ -3743,17 +3676,17 @@ export const MockupDashboard: React.FC<MockupDashboardProps> = ({
                                       y: Number(e.target.value),
                                     })
                                   }
-                                  className="w-full h-1 accent-[#ff5e00] cursor-pointer"
+                                  className="w-full h-1 accent-foreground cursor-pointer"
                                 />
                               </div>
                             </div>
 
                             {/* Lebar & Tinggi */}
-                            <div className="pt-2 border-t border-slate-200/80 space-y-1.5">
+                            <div className="pt-2 border-t border-border space-y-1.5">
                               <div>
-                                <div className="flex items-center justify-between text-[10px] text-slate-600 mb-0.5">
-                                  <span className="font-semibold text-slate-700">Lebar (W)</span>
-                                  <span className="font-mono font-bold text-slate-900">{Math.round(selectedPrintZone.width)}%</span>
+                                <div className="flex items-center justify-between text-[10px] text-foreground mb-0.5">
+                                  <span className="font-semibold text-foreground">Lebar (W)</span>
+                                  <span className="tabular-nums font-bold text-foreground">{Math.round(selectedPrintZone.width)}%</span>
                                 </div>
                                 <input
                                   type="range"
@@ -3765,13 +3698,13 @@ export const MockupDashboard: React.FC<MockupDashboardProps> = ({
                                       width: Number(e.target.value),
                                     })
                                   }
-                                  className="w-full h-1 accent-[#ff5e00] cursor-pointer"
+                                  className="w-full h-1 accent-foreground cursor-pointer"
                                 />
                               </div>
                               <div>
-                                <div className="flex items-center justify-between text-[10px] text-slate-600 mb-0.5">
-                                  <span className="font-semibold text-slate-700">Tinggi (H)</span>
-                                  <span className="font-mono font-bold text-slate-900">{Math.round(selectedPrintZone.height)}%</span>
+                                <div className="flex items-center justify-between text-[10px] text-foreground mb-0.5">
+                                  <span className="font-semibold text-foreground">Tinggi (H)</span>
+                                  <span className="tabular-nums font-bold text-foreground">{Math.round(selectedPrintZone.height)}%</span>
                                 </div>
                                 <input
                                   type="range"
@@ -3783,23 +3716,23 @@ export const MockupDashboard: React.FC<MockupDashboardProps> = ({
                                       height: Number(e.target.value),
                                     })
                                   }
-                                  className="w-full h-1 accent-[#ff5e00] cursor-pointer"
+                                  className="w-full h-1 accent-foreground cursor-pointer"
                                 />
                               </div>
                             </div>
                           </div>
 
                           {/* 2. GRUP: ROTASI 3D (X, Y, Z) */}
-                          <div className="bg-slate-50/80 p-2.5 rounded-xl border border-slate-200/90 space-y-2.5">
+                          <div className="bg-secondary/80 p-2.5 rounded-2xl border border-border space-y-2.5">
                             <div className="flex items-center justify-between">
-                              <span className="flex items-center gap-1.5 font-bold text-xs text-slate-800">
-                                <RotateCw className="w-3.5 h-3.5 text-[#ff5e00]" />
+                              <span className="flex items-center gap-1.5 font-bold text-xs text-foreground">
+                                <RotateCw className="w-3.5 h-3.5 text-foreground" />
                                 <span>Rotasi 3D (X, Y, Z)</span>
                               </span>
                               <button
                                 type="button"
                                 onClick={() => handleUpdatePrintZone(selectedPrintZone.id, { rotationX: 0, rotationY: 0, rotationZ: 0 })}
-                                className="text-[9.5px] font-bold text-slate-500 hover:text-red-600 bg-white hover:bg-red-50 px-2 py-0.5 rounded border border-slate-200 cursor-pointer transition-colors shadow-2xs"
+                                className="text-[9.5px] font-bold text-muted-foreground hover:text-destructive bg-white hover:bg-destructive/10 px-2 py-0.5 rounded border border-border cursor-pointer transition-colors shadow-2xs"
                                 title="Reset semua sudut rotasi ke 0° (tegak datar)"
                               >
                                 Reset 3D (0°)
@@ -3807,10 +3740,10 @@ export const MockupDashboard: React.FC<MockupDashboardProps> = ({
                             </div>
 
                             {/* Rotasi X */}
-                            <div className="bg-white p-2 rounded-lg border border-cyan-200/90 space-y-1">
+                            <div className="bg-white p-2 rounded-lg border border-border space-y-1">
                               <div className="flex items-center justify-between text-[10px]">
-                                <span className="font-bold text-cyan-900">Rotasi X (Pitch)</span>
-                                <span className="font-mono font-bold text-cyan-900 bg-cyan-50 px-1.5 py-0.2 rounded border border-cyan-200">
+                                <span className="font-bold text-foreground">Rotasi X (Pitch)</span>
+                                <span className="tabular-nums font-bold text-foreground bg-secondary px-1.5 py-0.2 rounded border border-border">
                                   {selectedPrintZone.rotationX ? `${selectedPrintZone.rotationX > 0 ? '+' : ''}${selectedPrintZone.rotationX}°` : '0°'}
                                 </span>
                               </div>
@@ -3825,7 +3758,7 @@ export const MockupDashboard: React.FC<MockupDashboardProps> = ({
                                     rotationX: Number(e.target.value),
                                   })
                                 }
-                                className="w-full h-1 accent-cyan-600 cursor-pointer"
+                                className="w-full h-1 accent-black cursor-pointer"
                               />
                               <div className="flex items-center gap-1 pt-0.5">
                                 {[-30, -15, 0, 15, 30].map((angle) => (
@@ -3833,10 +3766,10 @@ export const MockupDashboard: React.FC<MockupDashboardProps> = ({
                                     key={angle}
                                     type="button"
                                     onClick={() => handleUpdatePrintZone(selectedPrintZone.id, { rotationX: angle })}
-                                    className={`flex-1 py-0.5 rounded text-[8.5px] font-mono font-bold border transition-colors cursor-pointer ${
+                                    className={`flex-1 py-0.5 rounded text-[8.5px] tabular-nums font-bold border transition-colors cursor-pointer ${
                                       (selectedPrintZone.rotationX || 0) === angle
-                                        ? 'bg-cyan-600 text-white border-cyan-600'
-                                        : 'bg-white hover:bg-cyan-50 text-slate-700 border-slate-200'
+                                        ? 'bg-foreground text-white border-foreground'
+                                        : 'bg-white hover:bg-foreground/5 text-foreground border-border'
                                     }`}
                                   >
                                     {angle > 0 ? `+${angle}` : angle}°
@@ -3846,10 +3779,10 @@ export const MockupDashboard: React.FC<MockupDashboardProps> = ({
                             </div>
 
                             {/* Rotasi Y */}
-                            <div className="bg-white p-2 rounded-lg border border-amber-200/90 space-y-1">
+                            <div className="bg-white p-2 rounded-lg border border-border space-y-1">
                               <div className="flex items-center justify-between text-[10px]">
-                                <span className="font-bold text-amber-900">Rotasi Y (Yaw)</span>
-                                <span className="font-mono font-bold text-amber-900 bg-amber-50 px-1.5 py-0.2 rounded border border-amber-200">
+                                <span className="font-bold text-foreground">Rotasi Y (Yaw)</span>
+                                <span className="tabular-nums font-bold text-foreground bg-secondary px-1.5 py-0.2 rounded border border-border">
                                   {selectedPrintZone.rotationY ? `${selectedPrintZone.rotationY > 0 ? '+' : ''}${selectedPrintZone.rotationY}°` : '0°'}
                                 </span>
                               </div>
@@ -3864,7 +3797,7 @@ export const MockupDashboard: React.FC<MockupDashboardProps> = ({
                                     rotationY: Number(e.target.value),
                                   })
                                 }
-                                className="w-full h-1 accent-[#ff5e00] cursor-pointer"
+                                className="w-full h-1 accent-foreground cursor-pointer"
                               />
                               <div className="flex items-center gap-1 pt-0.5">
                                 {[-45, -35, 0, 35, 45].map((angle) => (
@@ -3872,10 +3805,10 @@ export const MockupDashboard: React.FC<MockupDashboardProps> = ({
                                     key={angle}
                                     type="button"
                                     onClick={() => handleUpdatePrintZone(selectedPrintZone.id, { rotationY: angle })}
-                                    className={`flex-1 py-0.5 rounded text-[8.5px] font-mono font-bold border transition-colors cursor-pointer ${
+                                    className={`flex-1 py-0.5 rounded text-[8.5px] tabular-nums font-bold border transition-colors cursor-pointer ${
                                       (selectedPrintZone.rotationY || 0) === angle
-                                        ? 'bg-[#ff5e00] text-white border-[#ff5e00]'
-                                        : 'bg-white hover:bg-amber-50 text-slate-700 border-slate-200'
+                                        ? 'bg-foreground text-white border-foreground'
+                                        : 'bg-white hover:bg-foreground/5 text-foreground border-border'
                                     }`}
                                   >
                                     {angle > 0 ? `+${angle}` : angle}°
@@ -3885,10 +3818,10 @@ export const MockupDashboard: React.FC<MockupDashboardProps> = ({
                             </div>
 
                             {/* Rotasi Z */}
-                            <div className="bg-white p-2 rounded-lg border border-pink-200/90 space-y-1">
+                            <div className="bg-white p-2 rounded-lg border border-border space-y-1">
                               <div className="flex items-center justify-between text-[10px]">
-                                <span className="font-bold text-pink-900">Rotasi Z (Roll)</span>
-                                <span className="font-mono font-bold text-pink-900 bg-pink-50 px-1.5 py-0.2 rounded border border-pink-200">
+                                <span className="font-bold text-foreground">Rotasi Z (Roll)</span>
+                                <span className="tabular-nums font-bold text-foreground bg-secondary px-1.5 py-0.2 rounded border border-border">
                                   {selectedPrintZone.rotationZ ? `${selectedPrintZone.rotationZ > 0 ? '+' : ''}${selectedPrintZone.rotationZ}°` : '0°'}
                                 </span>
                               </div>
@@ -3903,7 +3836,7 @@ export const MockupDashboard: React.FC<MockupDashboardProps> = ({
                                     rotationZ: Number(e.target.value),
                                   })
                                 }
-                                className="w-full h-1 accent-pink-600 cursor-pointer"
+                                className="w-full h-1 accent-black cursor-pointer"
                               />
                               <div className="flex items-center gap-1 pt-0.5">
                                 {[-45, -30, -15, 0, 15, 30, 45].map((angle) => (
@@ -3911,10 +3844,10 @@ export const MockupDashboard: React.FC<MockupDashboardProps> = ({
                                     key={angle}
                                     type="button"
                                     onClick={() => handleUpdatePrintZone(selectedPrintZone.id, { rotationZ: angle })}
-                                    className={`flex-1 py-0.5 rounded text-[8.5px] font-mono font-bold border transition-colors cursor-pointer ${
+                                    className={`flex-1 py-0.5 rounded text-[8.5px] tabular-nums font-bold border transition-colors cursor-pointer ${
                                       (selectedPrintZone.rotationZ || 0) === angle
-                                        ? 'bg-pink-600 text-white border-pink-600'
-                                        : 'bg-white hover:bg-pink-50 text-slate-700 border-slate-200'
+                                        ? 'bg-foreground text-white border-foreground'
+                                        : 'bg-white hover:bg-foreground/5 text-foreground border-border'
                                     }`}
                                   >
                                     {angle > 0 ? `+${angle}` : angle}°
@@ -3925,16 +3858,16 @@ export const MockupDashboard: React.FC<MockupDashboardProps> = ({
                           </div>
 
                           {/* 3. AUTO CLIPPING MASK */}
-                          <div className="bg-slate-50/80 p-2.5 rounded-xl border border-slate-200/90">
+                          <div className="bg-secondary/80 p-2.5 rounded-2xl border border-border">
                             <label className="flex items-center justify-between cursor-pointer select-none">
                               <div className="flex items-center gap-1.5">
-                                <span className="text-xs font-bold text-slate-800">
+                                <span className="text-xs font-bold text-foreground">
                                   Auto Clipping Mask
                                 </span>
                                 <span className={`text-[8.5px] px-1 py-0.2 rounded font-bold ${
                                   (selectedPrintZone.enableAutoClipping ?? true)
-                                    ? 'bg-emerald-100 text-emerald-700'
-                                    : 'bg-slate-200 text-slate-600'
+                                    ? 'bg-secondary text-foreground'
+                                    : 'bg-foreground/10 text-foreground'
                                 }`}>
                                   {(selectedPrintZone.enableAutoClipping ?? true) ? 'AKTIF' : 'NONAKTIF'}
                                 </span>
@@ -3947,31 +3880,31 @@ export const MockupDashboard: React.FC<MockupDashboardProps> = ({
                                     enableAutoClipping: e.target.checked,
                                   })
                                 }
-                                className="w-4 h-4 accent-[#ff5e00] rounded cursor-pointer"
+                                className="w-4 h-4 accent-foreground rounded cursor-pointer"
                               />
                             </label>
                           </div>
                         </div>
                       ) : (
-                        <div className="p-3 bg-slate-50 border border-dashed border-slate-200 rounded-lg text-center text-slate-400 text-xs">
+                        <div className="p-3 bg-secondary border border-dashed border-border rounded-lg text-center text-muted-foreground text-xs">
                           <p>Klik titik pada kanvas atau pilih dari daftar di bawah untuk mengedit posisi & harga.</p>
                         </div>
                       )}
                     </div>
 
                     {/* CARD B: DAFTAR SEMUA TITIK SABLON SISI INI */}
-                    <div className="bg-white rounded-xl border border-slate-200 p-3 shadow-xs space-y-2">
-                      <div className="flex items-center justify-between pb-1.5 border-b border-slate-100">
-                        <span className="font-bold text-xs text-slate-900">
+                    <div className="rounded-2xl border border-border bg-card p-4 space-y-2">
+                      <div className="flex items-center justify-between pb-1.5 border-b border-border">
+                        <span className="font-bold text-xs text-foreground">
                           Daftar Titik Sablon ({currentSidePrintZones.length})
                         </span>
-                        <span className="text-[10px] text-slate-400">
-                          Sisi {selectedSide.toUpperCase()}
+                        <span className="text-[10px] text-muted-foreground">
+                          Sisi {SIDE_NAME_ID[selectedSide]}
                         </span>
                       </div>
 
                       {currentSidePrintZones.length === 0 ? (
-                        <div className="p-4 text-center text-slate-400 text-xs">
+                        <div className="p-4 text-center text-muted-foreground text-xs">
                           Belum ada titik sablon di sisi ini. Klik tombol tambah di atas.
                         </div>
                       ) : (
@@ -3984,28 +3917,32 @@ export const MockupDashboard: React.FC<MockupDashboardProps> = ({
                                 onClick={() => setSelectedPrintZoneId(zone.id)}
                                 className={`p-2 rounded-lg border transition-all cursor-pointer flex items-center justify-between gap-2 ${
                                   isSelected
-                                    ? 'bg-orange-50/90 border-[#ff5e00] shadow-2xs'
-                                    : 'bg-slate-50/80 border-slate-200 hover:bg-slate-100'
+                                    ? 'bg-secondary/90 border-foreground shadow-2xs'
+                                    : 'bg-secondary/80 border-border hover:bg-foreground/5'
                                 }`}
                               >
                                 <div className="min-w-0 flex-1">
                                   <div className="flex items-center gap-1">
-                                    <span className="font-bold text-xs text-slate-900 truncate">
+                                    <span className="font-bold text-xs text-foreground truncate">
                                       {zone.name}
                                     </span>
                                     {zone.rotationY && zone.rotationY !== 0 ? (
-                                      <span className="bg-amber-100 text-amber-800 text-[8px] font-mono px-1 py-0.2 rounded font-bold">
+                                      <span className="bg-secondary text-foreground text-[8px] tabular-nums px-1 py-0.2 rounded font-bold">
                                         ⟳{zone.rotationY > 0 ? '+' : ''}{zone.rotationY}°
                                       </span>
                                     ) : null}
-                                    {zone.enableAutoClipping ?? true ? (
-                                      <span className="bg-emerald-100 text-emerald-800 text-[8px] px-1 py-0.2 rounded font-bold">
-                                        ✂ Clip
+                                    {zone.linkId ? (
+                                      <span
+                                        className="flex items-center gap-0.5 rounded bg-secondary px-1 text-[8px] font-bold text-foreground"
+                                        title="Tampil juga di sisi lain"
+                                      >
+                                        <Link2 className="size-2.5" />
+                                        {zone.derived ? 'otomatis' : `${printZones.filter((z) => z.linkId === zone.linkId).length - 1} sisi`}
                                       </span>
                                     ) : null}
                                   </div>
-                                  <div className="text-[10px] text-slate-500 flex items-center gap-1.5 font-mono">
-                                    <span className="text-emerald-600 font-bold">
+                                  <div className="text-[10px] text-muted-foreground flex items-center gap-1.5 tabular-nums">
+                                    <span className="text-foreground font-bold">
                                       Rp {zone.price.toLocaleString('id-ID')}
                                     </span>
                                     <span>•</span>
@@ -4026,7 +3963,7 @@ export const MockupDashboard: React.FC<MockupDashboardProps> = ({
                                       e.stopPropagation()
                                       handleDuplicatePrintZone(zone.id)
                                     }}
-                                    className="p-1 hover:bg-slate-200 text-slate-500 rounded cursor-pointer"
+                                    className="p-1 hover:bg-foreground/10 text-muted-foreground rounded cursor-pointer"
                                     title="Duplikat Titik"
                                   >
                                     <Copy className="w-3 h-3" />
@@ -4037,7 +3974,7 @@ export const MockupDashboard: React.FC<MockupDashboardProps> = ({
                                       e.stopPropagation()
                                       handleDeletePrintZone(zone.id)
                                     }}
-                                    className="p-1 hover:bg-red-100 text-red-600 rounded cursor-pointer"
+                                    className="p-1 hover:bg-destructive/10 text-destructive rounded cursor-pointer"
                                     title="Hapus Titik"
                                   >
                                     <Trash2 className="w-3 h-3" />
@@ -4053,25 +3990,22 @@ export const MockupDashboard: React.FC<MockupDashboardProps> = ({
                 ) : (
                   <>
                 {/* CARD 1: PENGATURAN ZONA PEWARNAAN (COLOR MASK TOOL) */}
-                <div className="bg-white rounded-xl border border-indigo-200 bg-indigo-50/15 p-3 shadow-xs">
-                  <div className="flex items-center justify-between pb-2 mb-2.5 border-b border-indigo-100">
+                <div className="rounded-2xl border border-border bg-card p-4">
+                  <div className="flex items-center justify-between pb-2 mb-2.5 border-b border-border">
                     <div className="flex items-center gap-1.5">
-                      <span className="material-symbols-outlined text-[18px] text-indigo-600">
+                      <span className="material-symbols-outlined text-[18px] text-foreground">
                         format_color_fill
                       </span>
-                      <span className="font-title-md font-semibold text-[12px] text-[#0f172a]">
-                        Zona Masking Warna
+                      <span className="font-display text-[15px] font-normal text-foreground">
+                        Bagian warna kain
                       </span>
                     </div>
-                    <span className="text-[9px] font-tech-data font-semibold bg-indigo-600 text-white px-1.5 py-0.5 rounded shadow-xs">
-                      COLOR MASK
-                    </span>
                   </div>
 
                   <div className="flex flex-col gap-3 text-[12px]">
                     {/* Nama Bagian */}
                     <div>
-                      <label className="block text-[11px] text-[#64748b] mb-1 font-medium">
+                      <label className="block text-[11px] text-muted-foreground mb-1 font-medium">
                         Nama Bagian / Komponen
                       </label>
                       <input
@@ -4084,19 +4018,19 @@ export const MockupDashboard: React.FC<MockupDashboardProps> = ({
                           }
                         }}
                         placeholder="Contoh: Kerah Kemeja (Collar), Saku Dada..."
-                        className="w-full h-8 px-2.5 rounded-lg border border-[#e2e8f0] bg-white text-[#0f172a] text-[12px] font-medium focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500"
+                        className="w-full h-8 px-2.5 rounded-lg border border-border bg-white text-foreground text-[12px] font-medium focus:border-foreground/30 focus:ring-1 focus:ring-foreground/40"
                       />
                     </div>
 
                     {/* Mode Pen Tool: CorelDRAW Curves vs Straight */}
                     {drawingTool === 'pen' && (
-                      <div className="bg-slate-50 p-2.5 rounded-lg border border-indigo-100">
+                      <div className="bg-secondary p-2.5 rounded-lg border border-border">
                         <div className="flex items-center justify-between mb-1.5">
-                          <label className="text-[11px] font-semibold text-slate-700 flex items-center gap-1">
-                            <span className="material-symbols-outlined text-[15px] text-indigo-600">polyline</span>
+                          <label className="text-[11px] font-semibold text-foreground flex items-center gap-1">
+                            <span className="material-symbols-outlined text-[15px] text-foreground">polyline</span>
                             Mode Pen Tool (CorelDRAW)
                           </label>
-                          <span className="text-[9px] font-tech-data font-bold px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-600 border border-indigo-200">
+                          <span className="text-[9px] font-tech-data font-bold px-1.5 py-0.5 rounded bg-secondary text-foreground border border-border">
                             {penCurveMode === 'smooth' ? 'B-SPLINE HALUS' : penCurveMode === 'bezier' ? 'BÉZIER LENGKUNG' : 'LURUS'}
                           </span>
                         </div>
@@ -4106,8 +4040,8 @@ export const MockupDashboard: React.FC<MockupDashboardProps> = ({
                             onClick={() => setPenCurveMode('smooth')}
                             className={`py-1.5 px-1 rounded-md transition-all flex flex-col items-center justify-center gap-0.5 cursor-pointer text-center ${
                               penCurveMode === 'smooth'
-                                ? 'bg-indigo-600 text-white font-bold shadow-xs'
-                                : 'bg-white text-slate-600 hover:bg-slate-100 border border-slate-200 font-medium'
+                                ? 'bg-foreground text-white font-bold shadow-xs'
+                                : 'bg-white text-foreground hover:bg-foreground/5 border border-border font-medium'
                             }`}
                             title="Mode B-Spline: Kurva otomatis melengkung halus alami melewati titik (Kerah, Lengan, Bahu)"
                           >
@@ -4119,8 +4053,8 @@ export const MockupDashboard: React.FC<MockupDashboardProps> = ({
                             onClick={() => setPenCurveMode('bezier')}
                             className={`py-1.5 px-1 rounded-md transition-all flex flex-col items-center justify-center gap-0.5 cursor-pointer text-center ${
                               penCurveMode === 'bezier'
-                                ? 'bg-indigo-600 text-white font-bold shadow-xs'
-                                : 'bg-white text-slate-600 hover:bg-slate-100 border border-slate-200 font-medium'
+                                ? 'bg-foreground text-white font-bold shadow-xs'
+                                : 'bg-white text-foreground hover:bg-foreground/5 border border-border font-medium'
                             }`}
                             title="Mode Bézier: Kurva melengkung dinamis bergradien tinggi"
                           >
@@ -4132,8 +4066,8 @@ export const MockupDashboard: React.FC<MockupDashboardProps> = ({
                             onClick={() => setPenCurveMode('straight')}
                             className={`py-1.5 px-1 rounded-md transition-all flex flex-col items-center justify-center gap-0.5 cursor-pointer text-center ${
                               penCurveMode === 'straight'
-                                ? 'bg-indigo-600 text-white font-bold shadow-xs'
-                                : 'bg-white text-slate-600 hover:bg-slate-100 border border-slate-200 font-medium'
+                                ? 'bg-foreground text-white font-bold shadow-xs'
+                                : 'bg-white text-foreground hover:bg-foreground/5 border border-border font-medium'
                             }`}
                             title="Mode Lurus: Garis lurus tegas antar titik (Saku, Placket, Strip)"
                           >
@@ -4141,7 +4075,7 @@ export const MockupDashboard: React.FC<MockupDashboardProps> = ({
                             <span>Lurus</span>
                           </button>
                         </div>
-                        <p className="text-[9.5px] text-slate-400 mt-1 leading-tight">
+                        <p className="text-[9.5px] text-muted-foreground mt-1 leading-tight">
                           {penCurveMode === 'smooth'
                             ? '✨ Kurva B-Spline melengkung halus alami, sangat pas untuk kerah dan lekukan seragam.'
                             : penCurveMode === 'bezier'
@@ -4153,17 +4087,17 @@ export const MockupDashboard: React.FC<MockupDashboardProps> = ({
 
                     {/* Tipe Kontrol */}
                     <div>
-                      <label className="block text-[11px] text-[#64748b] mb-1 font-medium">
+                      <label className="block text-[11px] text-muted-foreground mb-1 font-medium">
                         Tipe Kontrol Pengunjung
                       </label>
-                      <div className="p-2 bg-white rounded-lg border border-[#e2e8f0] flex items-center justify-between">
-                        <span className="text-[11px] font-medium text-[#0f172a] flex items-center gap-1.5">
-                          <span className="material-symbols-outlined text-[15px] text-indigo-600">
+                      <div className="p-2 bg-white rounded-lg border border-border flex items-center justify-between">
+                        <span className="text-[11px] font-medium text-foreground flex items-center gap-1.5">
+                          <span className="material-symbols-outlined text-[15px] text-foreground">
                             tune
                           </span>
                           Ganti Warna Kain Mandiri
                         </span>
-                        <span className="text-[9px] bg-emerald-50 text-emerald-700 px-1.5 py-0.5 rounded border border-emerald-200 font-semibold">
+                        <span className="text-[9px] bg-secondary text-foreground px-1.5 py-0.5 rounded border border-border font-semibold">
                           Interaktif
                         </span>
                       </div>
@@ -4171,15 +4105,15 @@ export const MockupDashboard: React.FC<MockupDashboardProps> = ({
 
                     {/* Sinkronisasi Multi-Sisi */}
                     <div>
-                      <label className="flex items-start justify-between p-2.5 rounded-lg bg-white border border-indigo-200 hover:border-indigo-300 cursor-pointer shadow-xs">
+                      <label className="flex items-start justify-between p-2.5 rounded-lg bg-white border border-border hover:border-border cursor-pointer shadow-xs">
                         <div className="flex flex-col gap-0.5 pr-2">
-                          <span className="text-[11px] font-semibold text-[#0f172a] flex items-center gap-1">
-                            <span className="material-symbols-outlined text-[15px] text-indigo-600">
+                          <span className="text-[11px] font-semibold text-foreground flex items-center gap-1">
+                            <span className="material-symbols-outlined text-[15px] text-foreground">
                               sync
                             </span>
                             Sinkronisasi 4 Sisi Otomatis
                           </span>
-                          <span className="text-[10px] text-[#64748b] leading-tight">
+                          <span className="text-[10px] text-muted-foreground leading-tight">
                             Otomatis ganti warna bagian ini di 4 sisi mockup secara bersamaan saat
                             dipilih pengunjung.
                           </span>
@@ -4188,14 +4122,14 @@ export const MockupDashboard: React.FC<MockupDashboardProps> = ({
                           type="checkbox"
                           checked={autoSync4Sides}
                           onChange={(e) => setAutoSync4Sides(e.target.checked)}
-                          className="rounded border-slate-300 text-indigo-600 focus:ring-0 w-4 h-4 mt-0.5 cursor-pointer"
+                          className="rounded border-border text-foreground focus:ring-0 w-4 h-4 mt-0.5 cursor-pointer"
                         />
                       </label>
                     </div>
 
                     {/* Status Pemetaan 4 Sisi */}
                     <div>
-                      <span className="block text-[11px] font-medium text-[#64748b] mb-1.5">
+                      <span className="block text-[11px] font-medium text-muted-foreground mb-1.5">
                         Pemetaan Sudut Pandang (Mapping):
                       </span>
                       <div className="flex flex-col gap-1.5 font-tech-data text-[10px]">
@@ -4203,15 +4137,15 @@ export const MockupDashboard: React.FC<MockupDashboardProps> = ({
                           onClick={() => handleSelectSide('front')}
                           className={`flex items-center justify-between p-1.5 px-2 bg-white rounded border cursor-pointer ${
                             selectedSide === 'front'
-                              ? 'border-indigo-400 bg-indigo-50/30'
-                              : 'border-[#e2e8f0] hover:bg-slate-50'
+                              ? 'border-foreground/30 bg-secondary/30'
+                              : 'border-border hover:bg-foreground/5'
                           }`}
                         >
-                          <span className="text-slate-700 flex items-center gap-1.5">
-                            <span className="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
+                          <span className="text-foreground flex items-center gap-1.5">
+                            <span className="w-1.5 h-1.5 rounded-full bg-foreground"></span>
                             Tampak Depan
                           </span>
-                          <span className="text-emerald-600 font-medium">
+                          <span className="text-foreground font-medium">
                             {selectedSide === 'front'
                               ? `Path Aktif (${penPoints.length} Pts)`
                               : 'Siap'}
@@ -4221,31 +4155,31 @@ export const MockupDashboard: React.FC<MockupDashboardProps> = ({
                           onClick={() => handleSelectSide('back')}
                           className={`flex items-center justify-between p-1.5 px-2 bg-white rounded border cursor-pointer ${
                             selectedSide === 'back'
-                              ? 'border-indigo-400 bg-indigo-50/30'
-                              : 'border-amber-200 hover:bg-amber-50/50'
+                              ? 'border-foreground/30 bg-secondary/30'
+                              : 'border-border hover:bg-foreground/5'
                           }`}
                         >
-                          <span className="text-slate-700 flex items-center gap-1.5">
-                            <span className="w-1.5 h-1.5 rounded-full bg-amber-500"></span>
+                          <span className="text-foreground flex items-center gap-1.5">
+                            <span className="w-1.5 h-1.5 rounded-full bg-foreground"></span>
                             Tampak Belakang
                           </span>
-                          <span className="text-amber-700 font-medium flex items-center gap-1">
+                          <span className="text-foreground font-medium flex items-center gap-1">
                             Link Sisi <span className="material-symbols-outlined text-[12px]">edit</span>
                           </span>
                         </div>
                         <div
                           onClick={() => handleSelectSide('left')}
-                          className={`flex items-center justify-between p-1.5 px-2 bg-white rounded border text-slate-500 cursor-pointer ${
+                          className={`flex items-center justify-between p-1.5 px-2 bg-white rounded border text-muted-foreground cursor-pointer ${
                             selectedSide === 'left' || selectedSide === 'right'
-                              ? 'border-indigo-400 bg-indigo-50/30'
-                              : 'border-[#e2e8f0]'
+                              ? 'border-foreground/30 bg-secondary/30'
+                              : 'border-border'
                           }`}
                         >
                           <span className="flex items-center gap-1.5">
-                            <span className="w-1.5 h-1.5 rounded-full bg-indigo-400"></span>
+                            <span className="w-1.5 h-1.5 rounded-full bg-foreground/30"></span>
                             Lengan Kiri & Kanan
                           </span>
-                          <span className="text-indigo-600 font-medium">Auto-Align</span>
+                          <span className="text-foreground font-medium">Auto-Align</span>
                         </div>
                       </div>
                     </div>
@@ -4253,10 +4187,10 @@ export const MockupDashboard: React.FC<MockupDashboardProps> = ({
                     {/* Opsi Palet Warna Diberikan */}
                     <div>
                       <div className="flex items-center justify-between mb-1.5">
-                        <span className="text-[11px] font-medium text-[#64748b]">
+                        <span className="text-[11px] font-medium text-muted-foreground">
                           Palet Pilihan Pengunjung:
                         </span>
-                        <label className="text-[10px] text-indigo-600 font-semibold cursor-pointer hover:underline flex items-center gap-1">
+                        <label className="text-[10px] text-foreground font-semibold cursor-pointer hover:underline flex items-center gap-1">
                           + Tambah Warna
                           <input
                             type="color"
@@ -4291,15 +4225,15 @@ export const MockupDashboard: React.FC<MockupDashboardProps> = ({
                               title={swatch ? `${swatch.code} - ${swatch.name}` : color}
                               className={`flex flex-col items-center p-1 rounded-md bg-white cursor-pointer transition-all ${
                                 isSelected
-                                  ? 'border-2 border-indigo-600 shadow-xs ring-1 ring-indigo-200'
-                                  : 'border border-[#e2e8f0] hover:border-slate-300'
+                                  ? 'border-2 border-foreground shadow-xs ring-1 ring-foreground/10'
+                                  : 'border border-border hover:border-border'
                               }`}
                             >
                               <div
                                 className="w-5 h-5 rounded shadow-xs border border-black/10"
                                 style={{ backgroundColor: color }}
                               ></div>
-                              <span className="text-[8px] font-tech-data font-semibold mt-0.5 text-slate-700 truncate max-w-full">
+                              <span className="text-[8px] font-tech-data font-semibold mt-0.5 text-foreground truncate max-w-full">
                                 {swatch ? swatch.code : color}
                               </span>
                             </button>
@@ -4310,9 +4244,9 @@ export const MockupDashboard: React.FC<MockupDashboardProps> = ({
 
                     {/* Opasitas Tekstur Kain */}
                     <div>
-                      <div className="flex items-center justify-between text-[11px] text-[#64748b] mb-1">
+                      <div className="flex items-center justify-between text-[11px] text-muted-foreground mb-1">
                         <span>Penyerapan Tekstur (Multiply):</span>
-                        <span className="font-tech-data text-[10px] text-slate-700">{layerPreviewOpacity}%</span>
+                        <span className="font-tech-data text-[10px] text-foreground">{layerPreviewOpacity}%</span>
                       </div>
                       <input
                         type="range"
@@ -4320,16 +4254,16 @@ export const MockupDashboard: React.FC<MockupDashboardProps> = ({
                         max={100}
                         value={layerPreviewOpacity}
                         onChange={(e) => setLayerPreviewOpacity(Number(e.target.value))}
-                        className="w-full h-1 accent-indigo-600 cursor-pointer"
+                        className="w-full h-1 accent-black cursor-pointer"
                       />
                     </div>
 
                     {/* Ukuran Kuas jika mode Kuas/Penghapus */}
                     {(drawingTool === 'brush' || drawingTool === 'eraser') && (
                       <div>
-                        <div className="flex items-center justify-between text-[11px] text-[#64748b] mb-1">
+                        <div className="flex items-center justify-between text-[11px] text-muted-foreground mb-1">
                           <span>Ukuran Kuas/Penghapus:</span>
-                          <span className="font-tech-data text-[10px] text-slate-700">{markerBrushSize}px</span>
+                          <span className="font-tech-data text-[10px] text-foreground">{markerBrushSize}px</span>
                         </div>
                         <input
                           type="range"
@@ -4337,7 +4271,7 @@ export const MockupDashboard: React.FC<MockupDashboardProps> = ({
                           max={60}
                           value={markerBrushSize}
                           onChange={(e) => setMarkerBrushSize(Number(e.target.value))}
-                          className="w-full h-1 accent-indigo-600 cursor-pointer"
+                          className="w-full h-1 accent-black cursor-pointer"
                         />
                       </div>
                     )}
@@ -4345,32 +4279,29 @@ export const MockupDashboard: React.FC<MockupDashboardProps> = ({
                 </div>
 
                 {/* CARD 2: SIMULASI DASHBOARD PENGUNJUNG (CUSTOMER PREVIEW) */}
-                <div className="bg-white rounded-xl border border-[#e2e8f0] p-3 shadow-xs">
-                  <div className="flex items-center justify-between pb-2 mb-2 border-b border-[#e2e8f0]">
+                <div className="rounded-2xl border border-border bg-card p-4">
+                  <div className="flex items-center justify-between pb-2 mb-2 border-b border-border">
                     <div className="flex items-center gap-1.5">
-                      <span className="material-symbols-outlined text-[17px] text-slate-700">
+                      <span className="material-symbols-outlined text-[17px] text-foreground">
                         preview
                       </span>
-                      <span className="font-title-md font-semibold text-[12px] text-[#0f172a]">
-                        Simulasi Sisi Pengunjung
+                      <span className="font-display text-[15px] font-normal text-foreground">
+                        Pratinjau untuk pelanggan
                       </span>
                     </div>
-                    <span className="text-[9px] font-tech-data font-semibold bg-slate-100 text-slate-600 px-1.5 py-0.5 rounded">
-                      PREVIEW
-                    </span>
                   </div>
-                  <p className="text-[10px] text-[#64748b] mb-2 leading-relaxed">
+                  <p className="text-[10px] text-muted-foreground mb-2 leading-relaxed">
                     Tampilan widget pemilih warna yang muncul di sesi pemesan:
                   </p>
-                  <div className="p-2.5 rounded-lg bg-[#f8fafc] border border-[#e2e8f0]">
+                  <div className="p-2.5 rounded-lg bg-secondary border border-border">
                     <div className="flex items-center justify-between mb-2">
-                      <span className="text-[11px] font-semibold text-[#0f172a] flex items-center gap-1.5">
-                        <span className="material-symbols-outlined text-[14px] text-indigo-600">
+                      <span className="text-[11px] font-semibold text-foreground flex items-center gap-1.5">
+                        <span className="material-symbols-outlined text-[14px] text-foreground">
                           palette
                         </span>
                         Ubah Warna {newPartName || 'Bagian'}:
                       </span>
-                      <span className="text-[9px] text-indigo-600 font-tech-data font-medium">
+                      <span className="text-[9px] text-foreground font-tech-data font-medium">
                         Dipilih: {simulatedPreviewColor}
                       </span>
                     </div>
@@ -4389,7 +4320,7 @@ export const MockupDashboard: React.FC<MockupDashboardProps> = ({
                               }
                             }}
                             className={`w-6 h-6 rounded-full border border-black/10 transition-transform flex items-center justify-center cursor-pointer ${
-                              isMatch ? 'ring-2 ring-indigo-600 scale-110 shadow-xs' : 'hover:scale-105'
+                              isMatch ? 'ring-2 ring-foreground/40 scale-110 shadow-xs' : 'hover:scale-105'
                             }`}
                             style={{ backgroundColor: color }}
                             title={`Simulasikan warna ${color}`}
@@ -4398,7 +4329,7 @@ export const MockupDashboard: React.FC<MockupDashboardProps> = ({
                               <Check
                                 className={`w-3.5 h-3.5 ${
                                   color.toLowerCase() === '#ffffff'
-                                    ? 'text-slate-900'
+                                    ? 'text-foreground'
                                     : 'text-white'
                                 }`}
                               />
@@ -4411,24 +4342,24 @@ export const MockupDashboard: React.FC<MockupDashboardProps> = ({
                 </div>
 
                 {/* CARD 3: DAFTAR LAYER / ZONA BLANGKO */}
-                <div className="bg-white rounded-xl border border-[#e2e8f0] p-3 shadow-xs">
-                  <div className="flex items-center justify-between pb-2 mb-2 border-b border-[#e2e8f0]">
+                <div className="rounded-2xl border border-border bg-card p-4">
+                  <div className="flex items-center justify-between pb-2 mb-2 border-b border-border">
                     <div className="flex items-center gap-1.5">
-                      <span className="material-symbols-outlined text-[17px] text-indigo-600">
+                      <span className="material-symbols-outlined text-[17px] text-foreground">
                         layers
                       </span>
-                      <span className="font-title-md font-semibold text-[12px] text-[#0f172a]">
+                      <span className="font-display text-[15px] font-normal text-foreground">
                         Daftar Zona & Layer
                       </span>
                     </div>
                     <div className="flex items-center gap-2">
-                      <span className="text-[10px] text-[#64748b]">
+                      <span className="text-[10px] text-muted-foreground">
                         {(editFormData.colorParts || []).filter((p) => p.side === selectedSide).length} Item
                       </span>
                       <button
                         type="button"
                         onClick={handleAddNewColorSlot}
-                        className="px-2 py-0.5 rounded bg-indigo-50 hover:bg-indigo-100 text-indigo-700 font-bold text-[10px] border border-indigo-200 transition-colors cursor-pointer"
+                        className="px-2 py-0.5 rounded bg-secondary hover:bg-foreground/5 text-foreground font-bold text-[10px] border border-border transition-colors cursor-pointer"
                         title="Buat Slot Layer Baru"
                       >
                         + Slot Manual
@@ -4438,11 +4369,11 @@ export const MockupDashboard: React.FC<MockupDashboardProps> = ({
 
                   <div className="flex flex-col gap-2 text-[11px] max-h-[380px] overflow-y-auto pr-0.5">
                     {(editFormData.colorParts || []).filter((p) => p.side === selectedSide).length === 0 ? (
-                      <div className="text-center py-3 text-slate-400 text-[11px] space-y-2">
+                      <div className="text-center py-3 text-muted-foreground text-[11px] space-y-2">
                         <p>Belum ada zona warna di sisi ini.</p>
                         {otherSidesComponents.length > 0 && (
-                          <div className="bg-indigo-50/70 p-2 rounded-lg border border-indigo-100 text-left">
-                            <span className="text-[10px] font-bold text-indigo-900 block mb-1">
+                          <div className="bg-secondary/70 p-2 rounded-lg border border-border text-left">
+                            <span className="text-[10px] font-bold text-foreground block mb-1">
                               Tautkan Komponen Sisi Lain (Sinkron 4 Sisi):
                             </span>
                             <div className="flex flex-wrap gap-1">
@@ -4451,7 +4382,7 @@ export const MockupDashboard: React.FC<MockupDashboardProps> = ({
                                   key={comp.name}
                                   type="button"
                                   onClick={() => handleAddColorPart(comp.name, selectedSide, comp.defaultColor)}
-                                  className="px-2 py-0.5 rounded bg-white hover:bg-indigo-600 hover:text-white border border-indigo-200 text-indigo-700 text-[10px] font-semibold transition-all flex items-center gap-1 cursor-pointer shadow-2xs"
+                                  className="px-2 py-0.5 rounded bg-white hover:bg-foreground/85 hover:text-white border border-border text-foreground text-[10px] font-semibold transition-all flex items-center gap-1 cursor-pointer shadow-2xs"
                                   title={`Tautkan dan gambar masker untuk ${comp.name}`}
                                 >
                                   <span className="w-2 h-2 rounded-full border border-black/20" style={{ backgroundColor: comp.defaultColor }} />
@@ -4461,7 +4392,7 @@ export const MockupDashboard: React.FC<MockupDashboardProps> = ({
                             </div>
                           </div>
                         )}
-                        <p className="text-[10px] text-slate-400">
+                        <p className="text-[10px] text-muted-foreground">
                           Atau klik <strong>+ Slot Manual</strong> / langsung gambar dengan <strong>Pen Tool</strong> di kanvas.
                         </p>
                       </div>
@@ -4482,14 +4413,14 @@ export const MockupDashboard: React.FC<MockupDashboardProps> = ({
                               onDragEnd={handleDragEnd}
                               className={`p-2.5 rounded-xl border transition-all flex flex-col gap-2 ${
                                 isTarget
-                                  ? 'bg-indigo-50/90 border-indigo-400 shadow-xs ring-1 ring-indigo-400/30'
-                                  : 'bg-[#f8fafc] border-[#e2e8f0] hover:bg-slate-50 hover:border-slate-300'
+                                  ? 'bg-secondary/90 border-foreground/30 shadow-xs ring-1 ring-foreground/40'
+                                  : 'bg-secondary border-border hover:bg-foreground/5 hover:border-border'
                               }`}
                             >
                               {/* BARIS 1: Grip, Warna, Keterangan / Nama Layer (Input), Visibility, Hapus */}
                               <div className="flex items-center gap-1.5 w-full">
                                 <span title="Geser urutan layer" className="cursor-grab shrink-0">
-                                  <GripVertical className="w-3.5 h-3.5 text-slate-400" />
+                                  <GripVertical className="w-3.5 h-3.5 text-muted-foreground" />
                                 </span>
                                 <div
                                   className="w-4 h-4 rounded-full border border-black/15 shrink-0 shadow-2xs"
@@ -4511,7 +4442,7 @@ export const MockupDashboard: React.FC<MockupDashboardProps> = ({
                                         prev === part.id ? null : part.id
                                       )
                                     }
-                                    className="w-7 h-7 rounded-lg bg-white hover:bg-indigo-50 border border-slate-200 hover:border-indigo-400 text-indigo-700 flex items-center justify-center transition-all cursor-pointer shadow-2xs"
+                                    className="w-7 h-7 rounded-lg bg-white hover:bg-foreground/5 border border-border hover:border-foreground/30 text-foreground flex items-center justify-center transition-all cursor-pointer shadow-2xs"
                                     title="Pilih Icon Bagian Pakaian (Kerah, Saku, Kancing, dll.)"
                                   >
                                     <GarmentPartIcon
@@ -4524,17 +4455,17 @@ export const MockupDashboard: React.FC<MockupDashboardProps> = ({
                                   {/* Icon Picker Popover */}
                                   {activeIconPickerPartId === part.id && (
                                     <div
-                                      className="absolute top-8 left-0 z-50 bg-white rounded-2xl shadow-xl border border-slate-200 p-3 w-64 animate-in fade-in zoom-in-95 duration-100"
+                                      className="absolute top-8 left-0 z-50 bg-card rounded-2xl shadow-xl border border-border p-3 w-64 animate-in fade-in zoom-in-95 duration-100"
                                       onClick={(e) => e.stopPropagation()}
                                     >
-                                      <div className="flex items-center justify-between pb-2 mb-2 border-b border-slate-100">
-                                        <span className="text-[11px] font-extrabold text-slate-800">
+                                      <div className="flex items-center justify-between pb-2 mb-2 border-b border-border">
+                                        <span className="text-[11px] font-semibold text-foreground">
                                           Pilih Icon Bagian Pakaian
                                         </span>
                                         <button
                                           type="button"
                                           onClick={() => setActiveIconPickerPartId(null)}
-                                          className="text-slate-400 hover:text-slate-700 p-0.5 rounded cursor-pointer"
+                                          className="text-muted-foreground hover:text-foreground p-0.5 rounded cursor-pointer"
                                         >
                                           <X className="w-3.5 h-3.5" />
                                         </button>
@@ -4553,8 +4484,8 @@ export const MockupDashboard: React.FC<MockupDashboardProps> = ({
                                               }
                                               className={`p-1.5 rounded-xl border flex flex-col items-center gap-1 transition-all cursor-pointer ${
                                                 isSelected
-                                                  ? 'bg-indigo-50 border-indigo-400 text-indigo-700 ring-1 ring-indigo-400'
-                                                  : 'bg-slate-50/70 border-slate-200 hover:bg-slate-100 text-slate-700'
+                                                  ? 'bg-secondary border-foreground/30 text-foreground ring-1 ring-foreground/40'
+                                                  : 'bg-secondary/70 border-border hover:bg-foreground/5 text-foreground'
                                               }`}
                                               title={`${iconMeta.label} - ${iconMeta.description}`}
                                             >
@@ -4583,15 +4514,15 @@ export const MockupDashboard: React.FC<MockupDashboardProps> = ({
                                     placeholder="Keterangan layer (misal: Kerah)..."
                                     className={`w-full h-7 px-2 text-xs font-bold rounded-lg border transition-all ${
                                       isTarget
-                                        ? 'bg-white border-indigo-400 text-indigo-950 focus:border-indigo-600 focus:ring-1 focus:ring-indigo-600'
-                                        : 'bg-white border-slate-200 text-slate-900 focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500'
+                                        ? 'bg-white border-foreground/30 text-foreground focus:border-foreground focus:ring-1 focus:ring-foreground/40'
+                                        : 'bg-white border-border text-foreground focus:border-foreground/30 focus:ring-1 focus:ring-foreground/40'
                                     }`}
                                     title="Ketik keterangan atau nama layer bagian seragam ini"
                                   />
                                 </div>
 
                                 {isTarget && (
-                                  <span className="text-[8px] px-1.5 py-0.5 rounded-full bg-cyan-100 text-cyan-800 font-extrabold border border-cyan-300 animate-pulse shrink-0">
+                                  <span className="text-[8px] px-1.5 py-0.5 rounded-full bg-secondary text-foreground font-semibold border border-border animate-pulse shrink-0">
                                     Aktif
                                   </span>
                                 )}
@@ -4600,13 +4531,13 @@ export const MockupDashboard: React.FC<MockupDashboardProps> = ({
                                 <button
                                   type="button"
                                   onClick={() => handleTogglePartVisibility(part.id)}
-                                  className="p-1 hover:bg-slate-200/80 rounded-lg text-slate-500 hover:text-slate-900 cursor-pointer shrink-0"
+                                  className="p-1 hover:bg-foreground/10 rounded-lg text-muted-foreground hover:text-foreground cursor-pointer shrink-0"
                                   title={isHidden ? 'Tampilkan Layer' : 'Sembunyikan Layer'}
                                 >
                                   {isHidden ? (
-                                    <EyeOff className="w-3.5 h-3.5 text-slate-400" />
+                                    <EyeOff className="w-3.5 h-3.5 text-muted-foreground" />
                                   ) : (
-                                    <Eye className="w-3.5 h-3.5 text-indigo-600" />
+                                    <Eye className="w-3.5 h-3.5 text-foreground" />
                                   )}
                                 </button>
 
@@ -4614,7 +4545,7 @@ export const MockupDashboard: React.FC<MockupDashboardProps> = ({
                                 <button
                                   type="button"
                                   onClick={() => handleRemoveColorPart(part.id)}
-                                  className="p-1 hover:bg-red-50 text-slate-400 hover:text-red-600 rounded-lg cursor-pointer shrink-0"
+                                  className="p-1 hover:bg-destructive/10 text-muted-foreground hover:text-destructive rounded-lg cursor-pointer shrink-0"
                                   title="Hapus Layer Bagian Ini"
                                 >
                                   <Trash2 className="w-3.5 h-3.5" />
@@ -4622,15 +4553,15 @@ export const MockupDashboard: React.FC<MockupDashboardProps> = ({
                               </div>
 
                               {/* BARIS 2: Toolbar Tindakan (Urutan Naik/Turun, Rapikan Tepi, Upload, Duplicate, Edit Masker) */}
-                              <div className="flex items-center justify-between gap-1 pt-1.5 border-t border-slate-200/70 text-[10px]">
+                              <div className="flex items-center justify-between gap-1 pt-1.5 border-t border-border text-[10px]">
                                 <div className="flex items-center gap-1">
                                   {/* Move Up / Down */}
-                                  <div className="flex items-center bg-white border border-slate-200 rounded-md p-0.5">
+                                  <div className="flex items-center bg-white border border-border rounded-md p-0.5">
                                     <button
                                       type="button"
                                       disabled={index === 0}
                                       onClick={() => handleMovePart(part.id, 'up')}
-                                      className="p-0.5 text-slate-500 hover:text-slate-900 disabled:opacity-20 cursor-pointer"
+                                      className="p-0.5 text-muted-foreground hover:text-foreground disabled:opacity-20 cursor-pointer"
                                       title="Naikkan Urutan Layer"
                                     >
                                       <ChevronUp className="w-3 h-3" />
@@ -4639,7 +4570,7 @@ export const MockupDashboard: React.FC<MockupDashboardProps> = ({
                                       type="button"
                                       disabled={index === arr.length - 1}
                                       onClick={() => handleMovePart(part.id, 'down')}
-                                      className="p-0.5 text-slate-500 hover:text-slate-900 disabled:opacity-20 cursor-pointer"
+                                      className="p-0.5 text-muted-foreground hover:text-foreground disabled:opacity-20 cursor-pointer"
                                       title="Turunkan Urutan Layer"
                                     >
                                       <ChevronDown className="w-3 h-3" />
@@ -4651,7 +4582,7 @@ export const MockupDashboard: React.FC<MockupDashboardProps> = ({
                                     <button
                                       type="button"
                                       onClick={() => handleDefringePartMask(part.id)}
-                                      className="px-1.5 py-0.5 rounded bg-emerald-50 hover:bg-emerald-100 text-emerald-700 text-[10px] font-bold border border-emerald-200 transition-colors cursor-pointer flex items-center gap-0.5"
+                                      className="px-1.5 py-0.5 rounded bg-secondary hover:bg-foreground/5 text-foreground text-[10px] font-bold border border-border transition-colors cursor-pointer flex items-center gap-0.5"
                                       title="Rapikan tepi masker (hilangkan sisa garis tebal stroke)"
                                     >
                                       <span>✨ Rapikan</span>
@@ -4662,7 +4593,7 @@ export const MockupDashboard: React.FC<MockupDashboardProps> = ({
                                   <button
                                     type="button"
                                     onClick={() => triggerPartMaskUpload(part.id)}
-                                    className="p-1 bg-white hover:bg-slate-100 text-slate-500 hover:text-slate-800 border border-slate-200 rounded-md cursor-pointer transition-colors"
+                                    className="p-1 bg-white hover:bg-foreground/5 text-muted-foreground hover:text-foreground border border-border rounded-md cursor-pointer transition-colors"
                                     title="Upload file PNG masker transparan"
                                   >
                                     <Upload className="w-3 h-3" />
@@ -4672,7 +4603,7 @@ export const MockupDashboard: React.FC<MockupDashboardProps> = ({
                                   <button
                                     type="button"
                                     onClick={() => handleDuplicatePart(part.id)}
-                                    className="p-1 bg-white hover:bg-slate-100 text-slate-500 hover:text-slate-800 border border-slate-200 rounded-md cursor-pointer transition-colors"
+                                    className="p-1 bg-white hover:bg-foreground/5 text-muted-foreground hover:text-foreground border border-border rounded-md cursor-pointer transition-colors"
                                     title="Duplikat Layer"
                                   >
                                     <Copy className="w-3 h-3" />
@@ -4684,7 +4615,7 @@ export const MockupDashboard: React.FC<MockupDashboardProps> = ({
                                     <button
                                       type="button"
                                       onClick={() => handleStartDrawingForSlot(part.id)}
-                                      className="px-2 py-1 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 text-[10px] font-black transition-colors cursor-pointer flex items-center gap-1 shadow-2xs"
+                                      className="px-2 py-1 rounded-full bg-foreground hover:bg-foreground/85 text-background text-[10px] font-semibold transition-colors cursor-pointer flex items-center gap-1 shadow-2xs"
                                       title="Mulai gambar masker untuk slot ini"
                                     >
                                       <Edit3 className="w-3 h-3 stroke-[2.5]" />
@@ -4702,8 +4633,8 @@ export const MockupDashboard: React.FC<MockupDashboardProps> = ({
                                       }}
                                       className={`px-2.5 py-1 rounded-lg text-[10px] font-bold transition-all cursor-pointer flex items-center gap-1 shadow-2xs ${
                                         isTarget
-                                          ? 'bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black'
-                                          : 'bg-indigo-600 hover:bg-indigo-700 text-white font-bold'
+                                          ? 'bg-foreground hover:bg-foreground/85 text-background font-semibold'
+                                          : 'bg-foreground hover:bg-foreground/85 text-white font-bold'
                                       }`}
                                       title={
                                         isTarget
@@ -4737,8 +4668,8 @@ export const MockupDashboard: React.FC<MockupDashboardProps> = ({
               </div>
 
               {/* Bottom Action Bar di Inspector */}
-              <div className="p-3 bg-[#f8fafc] border-t border-[#e2e8f0] flex items-center justify-between text-[11px]">
-                <span className="text-[#64748b]">Draf otomatis disimpan</span>
+              <div className="p-3 bg-secondary border-t border-border flex items-center justify-between text-[11px]">
+                <span className="text-muted-foreground">Draf otomatis disimpan</span>
                 <button
                   type="button"
                   onClick={() => {
@@ -4748,7 +4679,7 @@ export const MockupDashboard: React.FC<MockupDashboardProps> = ({
                       handleSaveForm(false)
                     }
                   }}
-                  className="px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white font-medium flex items-center gap-1 transition-colors cursor-pointer shadow-xs"
+                  className="px-3 py-1.5 rounded-full bg-foreground hover:bg-foreground/85 text-white font-medium flex items-center gap-1 transition-colors cursor-pointer shadow-xs"
                 >
                   <span>Terapkan</span>
                   <span className="material-symbols-outlined text-[14px]">arrow_forward</span>
@@ -4759,18 +4690,18 @@ export const MockupDashboard: React.FC<MockupDashboardProps> = ({
 
           {/* MODAL INFORMASI & HARGA SERAGAM (INFO & HARGA) */}
           {showInfoModal && (
-            <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
-              <div className="bg-white rounded-2xl max-w-lg w-full p-6 shadow-2xl border border-slate-200 animate-in fade-in zoom-in-95 duration-150 space-y-4">
-                <div className="flex items-center justify-between pb-3 border-b border-slate-100">
+            <div className="fixed inset-0 z-50 bg-foreground/60 backdrop-blur-xs flex items-center justify-center p-4">
+              <div className="bg-card rounded-2xl max-w-lg w-full p-6 shadow-2xl border border-border animate-in fade-in zoom-in-95 duration-150 space-y-4">
+                <div className="flex items-center justify-between pb-3 border-b border-border">
                   <div className="flex items-center gap-2">
-                    <div className="w-8 h-8 rounded-lg bg-indigo-50 text-indigo-600 flex items-center justify-center">
+                    <div className="w-8 h-8 rounded-lg bg-secondary text-foreground flex items-center justify-center">
                       <Tag className="w-4 h-4" />
                     </div>
                     <div>
-                      <h3 className="font-bold text-slate-900 text-sm">
+                      <h3 className="font-bold text-foreground text-sm">
                         Pengaturan Model & Harga Seragam
                       </h3>
-                      <p className="text-[11px] text-slate-500">
+                      <p className="text-[11px] text-muted-foreground">
                         Atur identitas katalog, diskon kuantitas, dan clipping mask
                       </p>
                     </div>
@@ -4778,7 +4709,7 @@ export const MockupDashboard: React.FC<MockupDashboardProps> = ({
                   <button
                     type="button"
                     onClick={() => setShowInfoModal(false)}
-                    className="p-1 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 cursor-pointer"
+                    className="p-1 rounded-lg text-muted-foreground hover:text-foreground hover:bg-foreground/5 cursor-pointer"
                   >
                     <X className="w-4 h-4" />
                   </button>
@@ -4787,7 +4718,7 @@ export const MockupDashboard: React.FC<MockupDashboardProps> = ({
                 <div className="space-y-3.5 text-xs">
                   {/* Nama Model */}
                   <div>
-                    <label className="block font-bold text-slate-700 mb-1">
+                    <label className="block font-bold text-foreground mb-1">
                       Nama Model Seragam
                     </label>
                     <input
@@ -4797,20 +4728,20 @@ export const MockupDashboard: React.FC<MockupDashboardProps> = ({
                         setEditFormData((prev) => ({ ...prev, name: e.target.value }))
                       }
                       placeholder="Contoh: Kemeja PDH Ventura Lengan Pendek"
-                      className="w-full px-3 py-2 rounded-xl border border-slate-200 focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 font-medium"
+                      className="w-full px-3 py-2 rounded-2xl border border-border focus:border-foreground/30 focus:ring-1 focus:ring-foreground/40 font-medium"
                     />
                   </div>
 
                   {/* Kategori & Harga Dasar */}
                   <div className="grid grid-cols-2 gap-3">
                     <div>
-                      <label className="block font-bold text-slate-700 mb-1">Kategori</label>
+                      <label className="block font-bold text-foreground mb-1">Kategori</label>
                       <select
                         value={editFormData.category}
                         onChange={(e) =>
                           setEditFormData((prev) => ({ ...prev, category: e.target.value }))
                         }
-                        className="w-full px-3 py-2 rounded-xl border border-slate-200 focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 font-medium bg-white"
+                        className="w-full px-3 py-2 rounded-2xl border border-border focus:border-foreground/30 focus:ring-1 focus:ring-foreground/40 font-medium bg-white"
                       >
                         <option value="Kemeja PDH/PDL">Kemeja PDH/PDL</option>
                         <option value="Kemeja Formal">Kemeja Formal</option>
@@ -4823,7 +4754,7 @@ export const MockupDashboard: React.FC<MockupDashboardProps> = ({
                     </div>
 
                     <div>
-                      <label className="block font-bold text-slate-700 mb-1">
+                      <label className="block font-bold text-foreground mb-1">
                         Harga Dasar Satuan (Rp)
                       </label>
                       <input
@@ -4836,19 +4767,19 @@ export const MockupDashboard: React.FC<MockupDashboardProps> = ({
                           }))
                         }
                         placeholder="85000"
-                        className="w-full px-3 py-2 rounded-xl border border-slate-200 focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 font-medium"
+                        className="w-full px-3 py-2 rounded-2xl border border-border focus:border-foreground/30 focus:ring-1 focus:ring-foreground/40 font-medium"
                       />
                     </div>
                   </div>
 
                   {/* Diskon Lusinan */}
-                  <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 space-y-2">
-                    <span className="block font-bold text-slate-800 text-[11px]">
+                  <div className="p-3 rounded-xl bg-secondary border border-border space-y-2">
+                    <span className="block font-bold text-foreground text-[11px]">
                       Potongan Harga Satuan (Diskon Kuantitas):
                     </span>
                     <div className="grid grid-cols-3 gap-2">
                       <div>
-                        <label className="text-[10px] text-slate-500 block mb-0.5">Min. 12 pcs</label>
+                        <label className="text-[10px] text-muted-foreground block mb-0.5">Min. 12 pcs</label>
                         <input
                           type="number"
                           value={editFormData.discount12}
@@ -4858,12 +4789,12 @@ export const MockupDashboard: React.FC<MockupDashboardProps> = ({
                               discount12: Number(e.target.value),
                             }))
                           }
-                          className="w-full px-2 py-1.5 rounded-lg border border-slate-200 text-xs font-mono font-bold"
+                          className="w-full px-2 py-1.5 rounded-lg border border-border text-xs tabular-nums font-bold"
                           placeholder="5000"
                         />
                       </div>
                       <div>
-                        <label className="text-[10px] text-slate-500 block mb-0.5">Min. 50 pcs</label>
+                        <label className="text-[10px] text-muted-foreground block mb-0.5">Min. 50 pcs</label>
                         <input
                           type="number"
                           value={editFormData.discount50}
@@ -4873,12 +4804,12 @@ export const MockupDashboard: React.FC<MockupDashboardProps> = ({
                               discount50: Number(e.target.value),
                             }))
                           }
-                          className="w-full px-2 py-1.5 rounded-lg border border-slate-200 text-xs font-mono font-bold"
+                          className="w-full px-2 py-1.5 rounded-lg border border-border text-xs tabular-nums font-bold"
                           placeholder="10000"
                         />
                       </div>
                       <div>
-                        <label className="text-[10px] text-slate-500 block mb-0.5">Min. 100 pcs</label>
+                        <label className="text-[10px] text-muted-foreground block mb-0.5">Min. 100 pcs</label>
                         <input
                           type="number"
                           value={editFormData.discount100}
@@ -4888,7 +4819,7 @@ export const MockupDashboard: React.FC<MockupDashboardProps> = ({
                               discount100: Number(e.target.value),
                             }))
                           }
-                          className="w-full px-2 py-1.5 rounded-lg border border-slate-200 text-xs font-mono font-bold"
+                          className="w-full px-2 py-1.5 rounded-lg border border-border text-xs tabular-nums font-bold"
                           placeholder="15000"
                         />
                       </div>
@@ -4897,7 +4828,7 @@ export const MockupDashboard: React.FC<MockupDashboardProps> = ({
 
                   {/* Deskripsi & Bahan */}
                   <div>
-                    <label className="block font-bold text-slate-700 mb-1">
+                    <label className="block font-bold text-foreground mb-1">
                       Deskripsi & Karakteristik Bahan
                     </label>
                     <textarea
@@ -4907,54 +4838,54 @@ export const MockupDashboard: React.FC<MockupDashboardProps> = ({
                         setEditFormData((prev) => ({ ...prev, description: e.target.value }))
                       }
                       placeholder="Contoh: Bahan American Drill heavyweight 210gsm, serat rapat dan dingin."
-                      className="w-full px-3 py-2 rounded-xl border border-slate-200 focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 font-medium text-xs resize-none"
+                      className="w-full px-3 py-2 rounded-2xl border border-border focus:border-foreground/30 focus:ring-1 focus:ring-foreground/40 font-medium text-xs resize-none"
                     />
                   </div>
 
                   {/* FOTO UNTUK RAK GANTUNGAN SHOWROOM 3D (DENGAN HANGER) */}
-                  <div className="p-3.5 rounded-xl bg-orange-50/80 border border-orange-200 space-y-3">
+                  <div className="p-3.5 rounded-xl bg-secondary/80 border border-border space-y-3">
                     <div className="flex items-center justify-between">
                       <div className="flex items-center gap-2">
                         <span className="text-base">✨</span>
                         <div>
-                          <span className="font-extrabold text-slate-900 text-xs block">
+                          <span className="font-semibold text-foreground text-xs block">
                             Foto untuk Rak Gantungan Showroom 3D
                           </span>
-                          <span className="text-[10px] text-slate-500 block">
+                          <span className="text-[10px] text-muted-foreground block">
                             Foto seragam tampak depan dan samping yang tergantung di hanger (PNG transparan).
                           </span>
                         </div>
                       </div>
-                      <span className="text-[9px] font-bold text-[#ff5e00] bg-orange-100 px-2 py-0.5 rounded-full uppercase tracking-wider">
+                      <span className="text-[9px] font-bold text-foreground bg-secondary px-2 py-0.5 rounded-full uppercase tracking-wider">
                         Showroom
                       </span>
                     </div>
 
                     <div className="grid grid-cols-2 gap-3 pt-1">
                       {/* Tampak Depan (+ Hanger) */}
-                      <div className="bg-white p-2.5 rounded-xl border border-orange-200/80 flex flex-col items-center">
-                        <span className="text-[11px] font-bold text-slate-700 mb-1.5 self-start">
+                      <div className="bg-white p-2.5 rounded-2xl border border-border flex flex-col items-center">
+                        <span className="text-[11px] font-bold text-foreground mb-1.5 self-start">
                           Tampak Depan (+ Hanger)
                         </span>
                         {editFormData.hangerFrontImg ? (
-                          <div className="relative w-full h-28 bg-slate-100 rounded-lg overflow-hidden border border-slate-200 flex items-center justify-center group">
+                          <div className="relative w-full h-28 bg-secondary rounded-lg overflow-hidden border border-border flex items-center justify-center group">
                             <img
                               src={editFormData.hangerFrontImg}
                               alt="Showroom Depan"
                               className="w-full h-full object-contain p-1"
                             />
-                            <div className="absolute inset-0 bg-black/50 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center gap-1.5">
+                            <div className="absolute inset-0 bg-foreground/50 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center gap-1.5">
                               <button
                                 type="button"
                                 onClick={() => triggerUploadHanger('front')}
-                                className="px-2 py-1 bg-white hover:bg-slate-100 text-slate-900 rounded text-[10px] font-bold cursor-pointer"
+                                className="px-2 py-1 bg-white hover:bg-foreground/5 text-foreground rounded text-[10px] font-bold cursor-pointer"
                               >
                                 Ganti
                               </button>
                               <button
                                 type="button"
                                 onClick={() => removeHangerPhoto('front')}
-                                className="px-2 py-1 bg-red-600 hover:bg-red-700 text-white rounded text-[10px] font-bold cursor-pointer"
+                                className="px-2 py-1 bg-destructive hover:bg-destructive text-white rounded text-[10px] font-bold cursor-pointer"
                               >
                                 Hapus
                               </button>
@@ -4964,39 +4895,39 @@ export const MockupDashboard: React.FC<MockupDashboardProps> = ({
                           <button
                             type="button"
                             onClick={() => triggerUploadHanger('front')}
-                            className="w-full h-28 border-2 border-dashed border-orange-300 hover:border-orange-500 rounded-lg bg-orange-50/50 hover:bg-orange-50 flex flex-col items-center justify-center p-2 text-center transition-colors cursor-pointer"
+                            className="w-full h-28 border-2 border-dashed border-border hover:border-foreground/30 rounded-lg bg-secondary/50 hover:bg-foreground/5 flex flex-col items-center justify-center p-2 text-center transition-colors cursor-pointer"
                           >
-                            <Upload className="w-5 h-5 text-[#ff5e00] mb-1" />
-                            <span className="text-[11px] font-bold text-slate-800">Upload Depan</span>
-                            <span className="text-[9px] text-slate-500 mt-0.5">PNG + Hanger</span>
+                            <Upload className="w-5 h-5 text-foreground mb-1" />
+                            <span className="text-[11px] font-bold text-foreground">Upload Depan</span>
+                            <span className="text-[9px] text-muted-foreground mt-0.5">PNG + Hanger</span>
                           </button>
                         )}
                       </div>
 
                       {/* Tampak Samping (+ Hanger) */}
-                      <div className="bg-white p-2.5 rounded-xl border border-orange-200/80 flex flex-col items-center">
-                        <span className="text-[11px] font-bold text-slate-700 mb-1.5 self-start">
+                      <div className="bg-white p-2.5 rounded-2xl border border-border flex flex-col items-center">
+                        <span className="text-[11px] font-bold text-foreground mb-1.5 self-start">
                           Tampak Samping (+ Hanger)
                         </span>
                         {editFormData.hangerSideImg ? (
-                          <div className="relative w-full h-28 bg-slate-100 rounded-lg overflow-hidden border border-slate-200 flex items-center justify-center group">
+                          <div className="relative w-full h-28 bg-secondary rounded-lg overflow-hidden border border-border flex items-center justify-center group">
                             <img
                               src={editFormData.hangerSideImg}
                               alt="Showroom Samping"
                               className="w-full h-full object-contain p-1"
                             />
-                            <div className="absolute inset-0 bg-black/50 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center gap-1.5">
+                            <div className="absolute inset-0 bg-foreground/50 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center gap-1.5">
                               <button
                                 type="button"
                                 onClick={() => triggerUploadHanger('side')}
-                                className="px-2 py-1 bg-white hover:bg-slate-100 text-slate-900 rounded text-[10px] font-bold cursor-pointer"
+                                className="px-2 py-1 bg-white hover:bg-foreground/5 text-foreground rounded text-[10px] font-bold cursor-pointer"
                               >
                                 Ganti
                               </button>
                               <button
                                 type="button"
                                 onClick={() => removeHangerPhoto('side')}
-                                className="px-2 py-1 bg-red-600 hover:bg-red-700 text-white rounded text-[10px] font-bold cursor-pointer"
+                                className="px-2 py-1 bg-destructive hover:bg-destructive text-white rounded text-[10px] font-bold cursor-pointer"
                               >
                                 Hapus
                               </button>
@@ -5006,28 +4937,28 @@ export const MockupDashboard: React.FC<MockupDashboardProps> = ({
                           <button
                             type="button"
                             onClick={() => triggerUploadHanger('side')}
-                            className="w-full h-28 border-2 border-dashed border-orange-300 hover:border-orange-500 rounded-lg bg-orange-50/50 hover:bg-orange-50 flex flex-col items-center justify-center p-2 text-center transition-colors cursor-pointer"
+                            className="w-full h-28 border-2 border-dashed border-border hover:border-foreground/30 rounded-lg bg-secondary/50 hover:bg-foreground/5 flex flex-col items-center justify-center p-2 text-center transition-colors cursor-pointer"
                           >
-                            <Upload className="w-5 h-5 text-[#ff5e00] mb-1" />
-                            <span className="text-[11px] font-bold text-slate-800">Upload Samping</span>
-                            <span className="text-[9px] text-slate-500 mt-0.5">PNG + Hanger</span>
+                            <Upload className="w-5 h-5 text-foreground mb-1" />
+                            <span className="text-[11px] font-bold text-foreground">Upload Samping</span>
+                            <span className="text-[9px] text-muted-foreground mt-0.5">PNG + Hanger</span>
                           </button>
                         )}
                       </div>
                     </div>
 
-                    <p className="text-[10px] text-slate-500 italic">
+                    <p className="text-[10px] text-muted-foreground italic">
                       * Foto ini digunakan khusus untuk Rak Gantungan Showroom 3D. Jika kosong, sistem otomatis memakai foto dari Studio Canvas.
                     </p>
                   </div>
 
                   {/* Toggle Clipping Mask */}
-                  <label className="flex items-center justify-between p-2.5 rounded-xl border border-slate-200 hover:bg-slate-50 cursor-pointer">
+                  <label className="flex items-center justify-between p-2.5 rounded-2xl border border-border hover:bg-foreground/5 cursor-pointer">
                     <div>
-                      <span className="font-bold text-slate-800 block text-xs">
+                      <span className="font-bold text-foreground block text-xs">
                         Clipping Mask Pola Baju
                       </span>
-                      <span className="text-[10px] text-slate-500">
+                      <span className="text-[10px] text-muted-foreground">
                         Kunci grafis atau warna agar tidak bocor keluar batas pola kain.
                       </span>
                     </div>
@@ -5040,7 +4971,7 @@ export const MockupDashboard: React.FC<MockupDashboardProps> = ({
                           enableClippingMask: e.target.checked,
                         }))
                       }
-                      className="rounded border-slate-300 text-indigo-600 focus:ring-0 w-4 h-4 cursor-pointer"
+                      className="rounded border-border text-foreground focus:ring-0 w-4 h-4 cursor-pointer"
                     />
                   </label>
                 </div>
@@ -5049,7 +4980,7 @@ export const MockupDashboard: React.FC<MockupDashboardProps> = ({
                   <button
                     type="button"
                     onClick={() => setShowInfoModal(false)}
-                    className="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs transition-colors cursor-pointer"
+                    className="px-4 py-2 rounded-full bg-foreground hover:bg-foreground/85 text-white font-bold text-xs transition-colors cursor-pointer"
                   >
                     Simpan & Tutup
                   </button>
@@ -5061,13 +4992,13 @@ export const MockupDashboard: React.FC<MockupDashboardProps> = ({
       )}
 
       {/* KATALOG MOCKUP SAYA */}
-      <div className="bg-white rounded-3xl p-6 sm:p-8 shadow-sm border border-slate-200">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between mb-6 pb-3 border-b border-slate-100 gap-3">
+      <div className="bg-white rounded-3xl p-6 sm:p-8 shadow-sm border border-border">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between mb-6 pb-3 border-b border-border gap-3">
           <div className="flex items-center gap-2.5">
-            <h3 className="font-extrabold text-slate-900 text-lg">
+            <h3 className="font-semibold text-foreground text-lg">
               Koleksi Model Mockup Seragam
             </h3>
-            <span className="text-xs bg-slate-100 text-slate-800 font-bold px-2.5 py-0.5 rounded-full font-mono">
+            <span className="text-xs bg-secondary text-foreground font-bold px-2.5 py-0.5 rounded-full tabular-nums">
               {mockups.length} Model Tersedia
             </span>
           </div>
@@ -5086,27 +5017,27 @@ export const MockupDashboard: React.FC<MockupDashboardProps> = ({
             <button
               type="button"
               onClick={handleExportBackup}
-              className="px-3.5 py-2 bg-slate-50 hover:bg-slate-100 border border-slate-200 text-slate-700 rounded-xl text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 shadow-2xs hover:border-slate-300"
+              className="px-3.5 py-2 bg-secondary hover:bg-foreground/5 border border-border text-foreground rounded-xl text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 shadow-2xs hover:border-border"
               title="Download cadangan data semua mockup ke komputer Anda"
             >
-              <Download className="w-3.5 h-3.5 text-blue-600" />
+              <Download className="w-3.5 h-3.5 text-foreground" />
               <span>Backup Database</span>
             </button>
 
             <button
               type="button"
               onClick={handleTriggerImportBackup}
-              className="px-3.5 py-2 bg-slate-50 hover:bg-slate-100 border border-slate-200 text-slate-700 rounded-xl text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 shadow-2xs hover:border-slate-300"
+              className="px-3.5 py-2 bg-secondary hover:bg-foreground/5 border border-border text-foreground rounded-xl text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 shadow-2xs hover:border-border"
               title="Pulihkan mockup dari file cadangan JSON"
             >
-              <Upload className="w-3.5 h-3.5 text-emerald-600" />
+              <Upload className="w-3.5 h-3.5 text-foreground" />
               <span>Pulihkan Database</span>
             </button>
 
             {mockups.length > 0 && !isEditing && (
               <button
                 onClick={handleOpenCreateNew}
-                className="px-4 py-2 bg-[#ff5e00] hover:bg-[#e05300] text-white rounded-xl text-xs font-black transition-all shadow-xs flex items-center gap-1.5 cursor-pointer ml-1"
+                className="px-4 py-2 bg-foreground hover:bg-foreground/85 text-white rounded-full text-xs font-semibold transition-all shadow-xs flex items-center gap-1.5 cursor-pointer ml-1"
               >
                 <Plus className="w-4 h-4" />
                 Tambah Model Lain
@@ -5116,28 +5047,28 @@ export const MockupDashboard: React.FC<MockupDashboardProps> = ({
         </div>
 
         {/* Security / Reassurance Notice Banner */}
-        <div className="mb-6 p-4 bg-gradient-to-r from-blue-50/90 via-indigo-50/70 to-orange-50/60 rounded-2xl border border-blue-200/80 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
+        <div className="mb-6 p-4 bg-gradient-to-r from-secondary via-secondary to-secondary rounded-2xl border border-border flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
           <div className="flex items-center gap-3">
-            <div className="w-9 h-9 rounded-xl bg-blue-100 text-blue-700 flex items-center justify-center shrink-0 shadow-2xs">
+            <div className="w-9 h-9 rounded-xl bg-secondary text-foreground flex items-center justify-center shrink-0 shadow-2xs">
               <ShieldCheck className="w-5 h-5" />
             </div>
             <div>
               <div className="flex items-center gap-2">
-                <span className="font-extrabold text-slate-900 text-xs">
+                <span className="font-semibold text-foreground text-xs">
                   Penyimpanan Database Aman & Permanen
                 </span>
-                <span className="text-[10px] bg-blue-100 text-blue-800 font-bold px-2 py-0.5 rounded-full">
+                <span className="text-[10px] bg-secondary text-foreground font-bold px-2 py-0.5 rounded-full">
                   Auto-Sync ke Disk & Browser
                 </span>
               </div>
-              <p className="text-[11px] text-slate-600 mt-0.5 leading-relaxed">
-                Mockup yang Anda buat otomatis tersimpan ganda di file disk (<code className="bg-white/80 px-1 py-0.5 rounded text-blue-800 font-mono text-[10px] font-bold">mockups-db.json</code>) dan memori browser. Klik <b>Backup Database</b> untuk mengunduh arsip cadangan kapan saja agar 100% aman saat pembaruan aplikasi!
+              <p className="text-[11px] text-foreground mt-0.5 leading-relaxed">
+                Mockup yang Anda buat otomatis tersimpan ganda di file disk (<code className="bg-white/80 px-1 py-0.5 rounded text-foreground tabular-nums text-[10px] font-bold">mockups-db.json</code>) dan memori browser. Klik <b>Backup Database</b> untuk mengunduh arsip cadangan kapan saja agar 100% aman saat pembaruan aplikasi!
               </p>
             </div>
           </div>
           {backupStatusMessage && (
-            <div className="px-3.5 py-2 bg-emerald-100 border border-emerald-200 text-emerald-950 rounded-xl font-bold text-xs animate-fade-in flex items-center gap-2 shrink-0 shadow-2xs">
-              <CheckCircle2 className="w-4 h-4 text-emerald-600" />
+            <div className="px-3.5 py-2 bg-secondary border border-border text-foreground rounded-xl font-bold text-xs animate-fade-in flex items-center gap-2 shrink-0 shadow-2xs">
+              <CheckCircle2 className="w-4 h-4 text-foreground" />
               <span>{backupStatusMessage}</span>
             </div>
           )}
@@ -5146,30 +5077,30 @@ export const MockupDashboard: React.FC<MockupDashboardProps> = ({
         {mockups.length === 0 ? (
           /* Empty State */
           <div className="p-12 text-center flex flex-col items-center justify-center max-w-md mx-auto space-y-4">
-            <div className="w-16 h-16 rounded-3xl bg-orange-50 text-[#ff5e00] flex items-center justify-center shadow-xs">
+            <div className="w-16 h-16 rounded-3xl bg-secondary text-foreground flex items-center justify-center shadow-xs">
               <FolderPlus className="w-8 h-8" />
             </div>
             <div>
-              <h4 className="font-extrabold text-base text-slate-900">
+              <h4 className="font-semibold text-base text-foreground">
                 Belum Ada Mockup Seragam yang Dibuat
               </h4>
-              <p className="text-xs text-slate-500 mt-1 leading-relaxed">
+              <p className="text-xs text-muted-foreground mt-1 leading-relaxed">
                 Anda dapat menambahkan model seragam baru menggunakan foto realistis Anda sendiri (tampak depan, belakang, kiri, kanan) lalu mengatur harga dasarnya.
               </p>
             </div>
             <div className="flex flex-col sm:flex-row items-center justify-center gap-2.5 pt-2">
               <button
                 onClick={handleOpenCreateNew}
-                className="w-full sm:w-auto px-6 py-3 bg-[#ff5e00] hover:bg-[#e05300] text-white font-extrabold rounded-2xl text-xs transition-all shadow-md shadow-[#ff5e00]/25 flex items-center justify-center gap-2 cursor-pointer"
+                className="w-full sm:w-auto px-6 py-3 bg-foreground hover:bg-foreground/85 text-white font-semibold rounded-full text-xs transition-all shadow-md shadow-black/5 flex items-center justify-center gap-2 cursor-pointer"
               >
                 <Plus className="w-4 h-4" />
                 Buat Model Mockup Pertama Anda
               </button>
               <button
                 onClick={handleLoadDemoSample}
-                className="w-full sm:w-auto px-5 py-3 bg-slate-100 hover:bg-slate-200 text-slate-800 font-extrabold rounded-2xl text-xs transition-colors flex items-center justify-center gap-2 cursor-pointer border border-slate-300"
+                className="w-full sm:w-auto px-5 py-3 bg-secondary hover:bg-foreground/10 text-foreground font-semibold rounded-2xl text-xs transition-colors flex items-center justify-center gap-2 cursor-pointer border border-border"
               >
-                <Sparkles className="w-4 h-4 text-[#ff5e00]" />
+                <Sparkles className="w-4 h-4 text-foreground" />
                 Muat Contoh Mockup PDH (Demo)
               </button>
             </div>
@@ -5188,13 +5119,13 @@ export const MockupDashboard: React.FC<MockupDashboardProps> = ({
                   key={item.id}
                   className={`rounded-3xl border p-4 flex flex-col justify-between transition-all bg-white shadow-xs group ${
                     isActive
-                      ? 'border-[#ff5e00] ring-2 ring-[#ff5e00]/20 shadow-md'
-                      : 'border-slate-200 hover:border-slate-300 hover:shadow-md'
+                      ? 'border-foreground ring-2 ring-foreground/20 shadow-md'
+                      : 'border-border hover:border-border hover:shadow-md'
                   }`}
                 >
                   <div>
                     {/* Thumbnail Image */}
-                    <div className="aspect-4/3 rounded-2xl bg-slate-50 border border-slate-200/80 overflow-hidden p-2 flex items-center justify-center relative mb-3">
+                    <div className="aspect-4/3 rounded-2xl bg-secondary border border-border overflow-hidden p-2 flex items-center justify-center relative mb-3">
                       {item.frontImg ? (
                         <img
                           src={item.frontImg}
@@ -5202,49 +5133,49 @@ export const MockupDashboard: React.FC<MockupDashboardProps> = ({
                           className="w-full h-full object-contain group-hover:scale-105 transition-transform"
                         />
                       ) : (
-                        <span className="text-xs text-slate-400 font-mono">Tanpa Foto</span>
+                        <span className="text-xs text-muted-foreground tabular-nums">Tanpa Foto</span>
                       )}
 
                       {/* Active pill */}
                       {isActive && (
-                        <span className="absolute top-2 left-2 bg-[#ff5e00] text-white text-[10px] font-black px-2 py-0.5 rounded-md shadow-xs flex items-center gap-1">
+                        <span className="absolute top-2 left-2 bg-foreground text-white text-[10px] font-semibold px-2 py-0.5 rounded-md shadow-xs flex items-center gap-1">
                           <Check className="w-3 h-3" />
                           Aktif di Kanvas
                         </span>
                       )}
 
                       {/* Angles indicator */}
-                      <span className="absolute bottom-2 right-2 bg-black/75 text-white text-[10px] font-mono px-2 py-0.5 rounded-md font-bold">
+                      <span className="absolute bottom-2 right-2 bg-foreground/75 text-white text-[10px] tabular-nums px-2 py-0.5 rounded-md font-bold">
                         {anglesCount} Sisi Foto
                       </span>
                     </div>
 
                     <div className="space-y-1">
                       <div className="flex items-center gap-1.5 flex-wrap">
-                        <span className="text-[10px] font-extrabold uppercase tracking-wider text-[#ff5e00] bg-orange-50 px-2 py-0.5 rounded">
+                        <span className="text-[10px] font-semibold uppercase tracking-wider text-foreground bg-secondary px-2 py-0.5 rounded">
                           {item.category}
                         </span>
                         {item.colorParts && item.colorParts.length > 0 && (
-                          <span className="text-[10px] font-extrabold text-blue-700 bg-blue-50 px-2 py-0.5 rounded flex items-center gap-1">
+                          <span className="text-[10px] font-semibold text-foreground bg-secondary px-2 py-0.5 rounded flex items-center gap-1">
                             <Palette className="w-2.5 h-2.5" />
                             {item.colorParts.length} Bagian Warna
                           </span>
                         )}
                         {item.hangerFrontImg || item.hangerSideImg ? (
-                          <span className="text-[10px] font-extrabold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded flex items-center gap-1">
+                          <span className="text-[10px] font-semibold text-foreground bg-secondary border border-border px-2 py-0.5 rounded flex items-center gap-1">
                             ✨ Hanger Showroom Aktif
                           </span>
                         ) : null}
                       </div>
-                      <h4 className="font-extrabold text-sm text-slate-900 line-clamp-1">
+                      <h4 className="font-semibold text-sm text-foreground line-clamp-1">
                         {item.name}
                       </h4>
-                      <p className="text-xs font-black text-black pt-1">
+                      <p className="text-xs font-semibold text-black pt-1">
                         {formatRupiah(item.basePrice)}{' '}
-                        <span className="text-[10px] text-slate-400 font-normal">/ pcs</span>
+                        <span className="text-[10px] text-muted-foreground font-normal">/ pcs</span>
                       </p>
                       {item.description && (
-                        <p className="text-[11px] text-slate-500 line-clamp-2 pt-0.5">
+                        <p className="text-[11px] text-muted-foreground line-clamp-2 pt-0.5">
                           {item.description}
                         </p>
                       )}
@@ -5252,13 +5183,13 @@ export const MockupDashboard: React.FC<MockupDashboardProps> = ({
                   </div>
 
                   {/* Card Action Buttons */}
-                  <div className="pt-4 mt-3 border-t border-slate-100 flex flex-col gap-2">
+                  <div className="pt-4 mt-3 border-t border-border flex flex-col gap-2">
                     <button
                       onClick={() => {
                         setActiveMockupId(item.id)
                         onSelectAndOpenCanvas(item.id)
                       }}
-                      className="w-full py-2.5 px-3 bg-[#ff5e00] hover:bg-[#e05300] text-white font-extrabold rounded-xl text-xs transition-colors flex items-center justify-center gap-1.5 cursor-pointer shadow-xs"
+                      className="w-full py-2.5 px-3 bg-foreground hover:bg-foreground/85 text-white font-semibold rounded-full text-xs transition-colors flex items-center justify-center gap-1.5 cursor-pointer shadow-xs"
                     >
                       <Palette className="w-3.5 h-3.5" />
                       Buka di Kanvas Desain
@@ -5267,14 +5198,14 @@ export const MockupDashboard: React.FC<MockupDashboardProps> = ({
                     <div className="flex gap-2">
                       <button
                         onClick={() => handleOpenEdit(item)}
-                        className="flex-1 py-1.5 px-2 bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold rounded-xl text-[11px] transition-colors flex items-center justify-center gap-1"
+                        className="flex-1 py-1.5 px-2 bg-secondary hover:bg-foreground/10 text-foreground font-bold rounded-xl text-[11px] transition-colors flex items-center justify-center gap-1"
                       >
                         <Edit3 className="w-3 h-3" />
                         Edit
                       </button>
                       <button
                         onClick={() => handleDelete(item.id, item.name)}
-                        className="p-2 hover:bg-red-50 text-slate-400 hover:text-red-600 rounded-xl transition-colors"
+                        className="p-2 hover:bg-destructive/10 text-muted-foreground hover:text-destructive rounded-xl transition-colors"
                         title="Hapus Mockup"
                       >
                         <Trash2 className="w-3.5 h-3.5" />

@@ -76,7 +76,7 @@ export function PrintSheet({ mode, onMode, onClose, number, product, design, ord
             </div>
             <div className="text-right">
               <p className="font-display text-3xl leading-none">{spk ? 'Surat Perintah Kerja' : 'Invoice'}</p>
-              <p className="mt-1.5 font-mono text-[10px]">No. {number}</p>
+              <p className="mt-1.5 tabular-nums text-[10px]">No. {number}</p>
               <p className="text-[10px] text-neutral-500">Tanggal {fmtDate(new Date())}</p>
             </div>
           </div>
@@ -118,7 +118,7 @@ export function PrintSheet({ mode, onMode, onClose, number, product, design, ord
                 return (
                   <p key={s.key} className="flex items-center gap-2">
                     <span className="inline-block size-3 rounded-full border border-neutral-300" style={{ background: hex }} />
-                    {s.label} <span className="font-mono text-neutral-500">{hex.toUpperCase()}</span>
+                    {s.label} <span className="tabular-nums text-neutral-500">{hex.toUpperCase()}</span>
                   </p>
                 )
               })}
