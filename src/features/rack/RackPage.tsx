@@ -1,24 +1,20 @@
 // ==========================================================
-// BERANDA — langsung rak gantungan baju (tanpa judul panjang di atasnya).
+// BERANDA — logo, rak gantungan baju, lalu tombol Konsultasi. Tanpa header.
 // ==========================================================
 import { useEffect, useMemo, useState } from 'react'
-import { ArrowRight, Award, ShieldCheck, Truck } from 'lucide-react'
+import { ArrowRight, MessageCircle } from 'lucide-react'
 import ClothingRailHero, { type GarmentKind as RailKind, type RailGarment } from '@/components/ui/product-rail-gallery'
 import { useApp } from '@/app/store'
 import { navigate } from '@/app/router'
 import { Button } from '@/components/ui/button'
+import { ZyLogo } from '@/components/brand/ZyLogo'
+import { waLink } from '@/app/Shell'
 import type { Product } from '@/lib/catalog'
 import { rupiah, rupiahShort } from '@/lib/format'
 import { loadImage } from '@/lib/assets'
 import { garmentSvg, svgDataUrl } from '@/features/garment-art/art-svg'
 
 const LABELS = { front: 'Depan', back: 'Belakang', close: 'Tutup', show: 'Tampilkan' }
-
-const PROMISES = [
-  { icon: Award, title: 'Bahan original', text: 'Drill, combed, dan lacoste dari pabrik resmi.' },
-  { icon: ShieldCheck, title: 'Garansi jahitan', text: 'Perbaikan gratis bila ada cacat produksi.' },
-  { icon: Truck, title: 'Kirim seluruh Indonesia', text: 'Kargo hemat untuk pesanan lusinan.' },
-]
 
 /** Model yang sudah punya gambar bawaan di komponen rak. */
 const BUILT_IN: RailKind[] = ['tee', 'knit', 'hoodie', 'shirt', 'jacket', 'coat']
@@ -111,56 +107,54 @@ export function RackPage() {
   }, [catalog, ready, colorKey])
 
   const byId = useMemo(() => new Map(catalog.map((p) => [p.id, p])), [catalog])
-  const startingPrice = Math.min(...catalog.map((p) => p.basePrice))
 
   const open = (item: RailGarment) => {
     setLastProductId(item.id)
     navigate({ name: 'studio', productId: item.id })
   }
 
+  const logo = (
+    <h1>
+      <ZyLogo className="flex-col gap-3" markClassName="size-10 sm:size-11" wordClassName="text-sm sm:text-base tracking-[0.42em] pl-[0.42em]" />
+    </h1>
+  )
+
   return (
     <div className="flex flex-1 flex-col">
-      <div className="flex min-h-[calc(100svh-4rem)] flex-col justify-center py-4">
-        {items ? (
-          <ClothingRailHero
-            items={items}
-            hanger="wood"
-            autoplay
-            interval={2800}
-            labels={LABELS}
-            caption="Geser rak, sentuh baju untuk melihatnya."
-            detailAction={(item) => {
-              const p = byId.get(item.id)
-              return (
-                <>
-                  <Button size="lg" onClick={() => open(item)} className="group">
-                    {p && design(p).updatedAt > 0 ? 'Lanjutkan desain' : 'Desain seragam ini'}
-                    <ArrowRight className="transition-transform duration-300 group-hover:translate-x-1" />
-                  </Button>
-                  {p && <span className="self-center text-xs text-muted-foreground">mulai {rupiah(p.basePrice)} / pcs</span>}
-                </>
-              )
-            }}
-          />
-        ) : (
-          <div className="h-[420px]" aria-hidden="true" />
-        )}
-      </div>
-
-      <section className="mx-auto grid w-full max-w-6xl gap-6 border-t border-border px-4 py-8 sm:grid-cols-3 sm:px-8">
-        {PROMISES.map(({ icon: Icon, title, text }) => (
-          <div key={title} className="flex items-start gap-3">
-            <Icon className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
-            <div>
-              <p className="text-[13px] font-medium">{title}</p>
-              <p className="mt-0.5 text-xs leading-relaxed text-muted-foreground">{text}</p>
-            </div>
-          </div>
-        ))}
-        {Number.isFinite(startingPrice) && (
-          <p className="text-xs text-muted-foreground sm:col-span-3">Harga mulai {rupiah(startingPrice)} / pcs · diskon bertingkat untuk pesanan lusinan.</p>
-        )}
-      </section>
+      {items ? (
+        <ClothingRailHero
+          items={items}
+          hanger="wood"
+          autoplay
+          interval={2800}
+          labels={LABELS}
+          brand={logo}
+          caption="Geser rak, sentuh baju untuk melihatnya."
+          action={
+            <a href={waLink()} target="_blank" rel="noreferrer">
+              <Button size="lg">
+                <MessageCircle /> Konsultasi
+              </Button>
+            </a>
+          }
+          detailAction={(item) => {
+            const p = byId.get(item.id)
+            return (
+              <>
+                <Button size="lg" onClick={() => open(item)} className="group">
+                  {p && design(p).updatedAt > 0 ? 'Lanjutkan desain' : 'Desain seragam ini'}
+                  <ArrowRight className="transition-transform duration-300 group-hover:translate-x-1" />
+                </Button>
+                {p && <span className="self-center text-xs text-muted-foreground">mulai {rupiah(p.basePrice)} / pcs</span>}
+              </>
+            )
+          }}
+        />
+      ) : (
+        <div className="flex h-[560px] justify-center pt-12" aria-hidden="true">
+          {logo}
+        </div>
+      )}
     </div>
   )
 }

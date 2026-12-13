@@ -42,6 +42,8 @@ export interface ClothingRailHeroProps extends React.ComponentProps<"section"> {
   items: RailGarment[];
   eyebrow?: string;
   heading?: string;
+  /** Brand mark shown centred above the rail. */
+  brand?: React.ReactNode;
   /** Shown under the rail while nothing is turned to the front. */
   caption?: string;
   /** Call to action rendered under the caption. */
@@ -531,6 +533,7 @@ export function ClothingRailHero({
   items,
   eyebrow,
   heading,
+  brand,
   caption,
   action,
   detailAction,
@@ -940,6 +943,7 @@ export function ClothingRailHero({
     >
       <Defs uid={uid} />
       <div aria-hidden="true" className="pointer-events-none absolute inset-0 -z-10" style={{ background: "radial-gradient(120% 70% at 18% 0%, color-mix(in oklab, var(--color-foreground) 7%, transparent), transparent 62%), linear-gradient(to bottom, transparent 55%, color-mix(in oklab, var(--color-foreground) 5%, transparent))" }} />
+      {brand && <div className="relative z-10 flex justify-center px-6 pt-10 sm:pt-12">{brand}</div>}
       {(eyebrow || heading) && (
         <header className="relative z-10 flex flex-col items-center gap-2 px-6 pt-8 text-center">
           {eyebrow && <p className="text-[11px] font-medium uppercase tracking-[0.28em] text-muted-foreground">{eyebrow}</p>}

@@ -14,12 +14,12 @@ export function ZyMark({ className }: { className?: string }) {
   )
 }
 
-export function ZyLogo({ className, markClassName, compact = false }: { className?: string; markClassName?: string; compact?: boolean }) {
+export function ZyLogo({ className, markClassName, wordClassName, compact = false }: { className?: string; markClassName?: string; wordClassName?: string; compact?: boolean }) {
   return (
     <span className={cn('inline-flex items-center gap-2.5 text-foreground', className)} aria-label="ZY Clothes">
       <ZyMark className={cn('size-6', markClassName)} />
       {!compact && (
-        <span className="font-logo text-[1.05rem] leading-none font-light tracking-[0.16em] uppercase">Zyclothes</span>
+        <span className={cn('font-logo text-[1.05rem] leading-none font-light tracking-[0.16em] uppercase', wordClassName)}>Zyclothes</span>
       )}
     </span>
   )

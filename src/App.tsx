@@ -25,12 +25,12 @@ function Pages() {
   const category = route.name === 'studio' ? product(route.productId)?.category : product(lastProductId)?.category
 
   return (
-    <Shell route={route} onOpenSizeGuide={() => setSizeGuide(true)} bare={route.name === 'studio'}>
+    <Shell route={route} onOpenSizeGuide={() => setSizeGuide(true)} bare={route.name === 'studio'} home={route.name === 'rack'}>
       <Suspense fallback={<div className="grid flex-1 place-items-center py-32 text-sm text-muted-foreground">Memuat…</div>}>
         {route.name === 'rack' && <RackPage />}
+        {route.name === 'portfolio' && <PortfolioPage />}
         {route.name === 'studio' && <StudioPage productId={route.productId} />}
         {route.name === 'order' && <OrderPage />}
-        {route.name === 'portfolio' && <PortfolioPage />}
         {route.name === 'admin' && <AdminPage />}
       </Suspense>
       <SizeGuide key={category} open={sizeGuide} onClose={() => setSizeGuide(false)} category={category} />

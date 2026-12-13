@@ -59,7 +59,9 @@ if (typeof window !== 'undefined') {
   })
 }
 
-type DocWithVT = Document & { startViewTransition?: (cb: () => void) => unknown }
+type ViewTransitionLike = { ready: Promise<void>; finished: Promise<void>; updateCallbackDone: Promise<void> }
+type DocWithVT = Document & { startViewTransition?: (cb: () => void) => ViewTransitionLike }
+const ignore = () => {}
 
 /** Jalankan perubahan tampilan dengan animasi transisi bila browser mendukung. */
 export function withTransition(update: () => void) {
@@ -69,7 +71,11 @@ export function withTransition(update: () => void) {
     update()
     return
   }
-  doc.startViewTransition(() => flushSync(update))
+  // Transisi yang dilewati (pindah halaman cepat) bukan error — abaikan saja.
+  const t = doc.startViewTransition(() => flushSync(update))
+  t.ready.catch(ignore)
+  t.finished.catch(ignore)
+  t.updateCallbackDone.catch(ignore)
 }
 
 export function navigate(route: Route, opts: { replace?: boolean } = {}) {

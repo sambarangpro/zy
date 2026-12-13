@@ -16,9 +16,11 @@ interface ShellProps {
   onOpenSizeGuide: () => void
   /** Studio memakai layar penuh: tanpa footer. */
   bare?: boolean
+  /** Beranda: tanpa header, langsung rak. */
+  home?: boolean
 }
 
-export function Shell({ route, children, onOpenSizeGuide, bare }: ShellProps) {
+export function Shell({ route, children, onOpenSizeGuide, bare, home }: ShellProps) {
   const { lastProductId, catalog, admin } = useApp()
   const [menuOpen, setMenuOpen] = useState(false)
   const [scrolled, setScrolled] = useState(false)
@@ -48,6 +50,7 @@ export function Shell({ route, children, onOpenSizeGuide, bare }: ShellProps) {
 
   return (
     <div className="flex min-h-dvh flex-col">
+      {!home && (
       <header
         className={cn(
           'sticky top-0 z-50 transition-[background-color,box-shadow,backdrop-filter] duration-300',
@@ -123,6 +126,7 @@ export function Shell({ route, children, onOpenSizeGuide, bare }: ShellProps) {
           </nav>
         )}
       </header>
+      )}
 
       <main className="flex flex-1 flex-col">{children}</main>
 
