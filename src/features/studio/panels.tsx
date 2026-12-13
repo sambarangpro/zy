@@ -1,0 +1,512 @@
+// ==========================================================
+// Panel alat Studio: Warna · Tambah · Posisi · Lapisan · Ubah lapisan.
+// Dipakai sama persis di laptop (panel samping) dan HP (lembar bawah).
+// ==========================================================
+import { useRef, useState, type ReactNode } from 'react'
+import {
+  ArrowDown,
+  ArrowUp,
+  Copy,
+  Eye,
+  EyeOff,
+  Flag,
+  FlipHorizontal2,
+  Lock,
+  LockOpen,
+  Eraser,
+  Trash2,
+  Type,
+  UserRound,
+  ChevronDown,
+  Upload,
+} from 'lucide-react'
+import type { PrintZone, ViewSide } from '@/types'
+import { FABRIC_COLOR_DATABASE } from '@/data/fabricColors'
+import { SIDE_LABEL, type ColorSlot, type Product } from '@/lib/catalog'
+import { TEXT_FONTS, type DesignLayer, type ImageLayer, type TextLayer, type Technique } from '@/lib/design'
+import { layerPrice, zoneAt } from '@/lib/pricing'
+import { rupiah } from '@/lib/format'
+import { cn } from '@/lib/utils'
+import { Button } from '@/components/ui/button'
+
+export function PanelTitle({ children, hint }: { children: ReactNode; hint?: ReactNode }) {
+  return (
+    <div className="mb-4">
+      <h3 className="font-serif text-[1.65rem] leading-none">{children}</h3>
+      {hint && <p className="mt-1.5 text-xs leading-relaxed text-muted-foreground">{hint}</p>}
+    </div>
+  )
+}
+
+function Label({ children }: { children: ReactNode }) {
+  return <p className="mb-2 text-[0.68rem] font-medium tracking-[0.18em] text-muted-foreground uppercase">{children}</p>
+}
+
+// ---------------------------------------------------------------
+// Warna kain
+// ---------------------------------------------------------------
+const SWATCHES = [
+  { name: 'Putih', code: 'PT-00', hex: '#ffffff' },
+  ...FABRIC_COLOR_DATABASE.map((s) => ({ name: s.name, code: s.code, hex: s.hex })),
+].filter((s, i, all) => all.findIndex((o) => o.hex.toLowerCase() === s.hex.toLowerCase()) === i)
+
+export function ColorPanel({
+  slots,
+  colors,
+  onPreview,
+  onCommit,
+  onSet,
+}: {
+  slots: ColorSlot[]
+  colors: Record<string, string>
+  onPreview: (key: string, hex: string) => void
+  onCommit: () => void
+  onSet: (key: string, hex: string) => void
+}) {
+  const [slot, setSlot] = useState(slots[0]?.key ?? 'body')
+  const current = colors[slot] ?? '#ffffff'
+  const named = SWATCHES.find((s) => s.hex.toLowerCase() === current.toLowerCase())
+  return (
+    <div>
+      <PanelTitle hint="Warna diambil dari katalog kain pabrik, jadi hasil jahitan sesuai dengan yang Anda lihat.">Warna kain</PanelTitle>
+      {slots.length > 1 && (
+        <>
+          <Label>Bagian</Label>
+          <div className="mb-5 flex flex-wrap gap-1.5">
+            {slots.map((s) => (
+              <button
+                key={s.key}
+                onClick={() => setSlot(s.key)}
+                className={cn(
+                  'inline-flex h-8 cursor-pointer items-center gap-2 rounded-full border pr-3 pl-1.5 text-xs transition-colors',
+                  slot === s.key ? 'border-foreground bg-foreground text-background' : 'border-foreground/12 hover:border-foreground/35',
+                )}
+              >
+                <span className="size-5 rounded-full border border-foreground/15" style={{ background: colors[s.key] }} />
+                {s.label}
+              </button>
+            ))}
+          </div>
+        </>
+      )}
+      <Label>Katalog warna</Label>
+      <div className="grid grid-cols-7 gap-2">
+        {SWATCHES.map((s) => {
+          const active = s.hex.toLowerCase() === current.toLowerCase()
+          return (
+            <button
+              key={s.hex}
+              title={`${s.name} · ${s.code}`}
+              aria-label={s.name}
+              onClick={() => onSet(slot, s.hex)}
+              className={cn(
+                'aspect-square cursor-pointer rounded-full border border-foreground/15 transition-transform duration-200 hover:scale-110',
+                active && 'ring-2 ring-foreground ring-offset-2 ring-offset-background',
+              )}
+              style={{ background: s.hex }}
+            />
+          )
+        })}
+      </div>
+      <div className="mt-4 flex items-center justify-between gap-3 rounded-2xl border border-border bg-card px-3 py-2.5">
+        <div className="min-w-0">
+          <p className="truncate text-sm font-medium">{named?.name ?? 'Warna khusus'}</p>
+          <p className="text-xs text-muted-foreground tabular-nums">{named ? `Kode ${named.code}` : current.toUpperCase()}</p>
+        </div>
+        <label className="relative inline-flex h-8 shrink-0 cursor-pointer items-center gap-2 rounded-full border border-foreground/15 px-3 text-xs hover:border-foreground/40">
+          <span className="size-4 rounded-full border border-foreground/15" style={{ background: current }} />
+          Pilih bebas
+          <input
+            type="color"
+            value={current}
+            onInput={(e) => onPreview(slot, (e.target as HTMLInputElement).value)}
+            onChange={() => onCommit()}
+            className="absolute inset-0 cursor-pointer opacity-0"
+          />
+        </label>
+      </div>
+    </div>
+  )
+}
+
+// ---------------------------------------------------------------
+// Tambah logo / teks / preset
+// ---------------------------------------------------------------
+export function AddPanel({ onUpload, onText, onName, onFlag }: { onUpload: (files: File[]) => void; onText: () => void; onName: () => void; onFlag: () => void }) {
+  const input = useRef<HTMLInputElement>(null)
+  return (
+    <div>
+      <PanelTitle hint="Logo PNG transparan paling rapi. Logo berlatar putih bisa dibersihkan otomatis.">Tambah desain</PanelTitle>
+      <button
+        onClick={() => input.current?.click()}
+        className="group flex w-full cursor-pointer flex-col items-center gap-2 rounded-3xl border border-dashed border-foreground/25 bg-card px-4 py-7 text-center transition-colors hover:border-foreground/60"
+      >
+        <span className="grid size-11 place-items-center rounded-full bg-foreground text-background transition-transform duration-300 group-hover:-translate-y-0.5">
+          <Upload className="size-5" />
+        </span>
+        <span className="text-sm font-medium">Unggah logo</span>
+        <span className="text-xs text-muted-foreground">PNG, JPG, atau SVG · bisa seret ke kanvas</span>
+      </button>
+      <input
+        ref={input}
+        type="file"
+        accept="image/*"
+        multiple
+        hidden
+        onChange={(e) => {
+          const files = [...(e.target.files ?? [])]
+          if (files.length) onUpload(files)
+          e.target.value = ''
+        }}
+      />
+      <div className="mt-3 grid grid-cols-3 gap-2">
+        <QuickTile icon={<Type />} label="Teks" onClick={onText} />
+        <QuickTile icon={<UserRound />} label="Nama dada" onClick={onName} />
+        <QuickTile icon={<Flag />} label="Bendera" onClick={onFlag} />
+      </div>
+    </div>
+  )
+}
+
+function QuickTile({ icon, label, onClick }: { icon: ReactNode; label: string; onClick: () => void }) {
+  return (
+    <button
+      onClick={onClick}
+      className="flex cursor-pointer flex-col items-center gap-1.5 rounded-2xl border border-border bg-card px-2 py-3.5 text-xs transition-colors hover:border-foreground/40 [&_svg]:size-[1.1rem] [&_svg]:text-foreground/70"
+    >
+      {icon}
+      {label}
+    </button>
+  )
+}
+
+// ---------------------------------------------------------------
+// Titik cetak
+// ---------------------------------------------------------------
+export function ZonePanel({
+  zones,
+  selected,
+  side,
+  onPlace,
+}: {
+  zones: PrintZone[]
+  selected: DesignLayer | null
+  side: ViewSide
+  onPlace: (zone: PrintZone) => void
+}) {
+  const current = selected ? zoneAt(selected, zones) : undefined
+  return (
+    <div>
+      <PanelTitle hint={selected ? 'Ketuk titik untuk memindahkan desain terpilih ke sana.' : 'Pilih logo/teks di kanvas dulu, lalu ketuk titik tujuannya.'}>
+        Titik cetak · {SIDE_LABEL[side]}
+      </PanelTitle>
+      {zones.length === 0 && <p className="text-sm text-muted-foreground">Belum ada titik cetak untuk sisi ini.</p>}
+      <div className="space-y-1.5">
+        {zones.map((z) => (
+          <button
+            key={z.id}
+            disabled={!selected}
+            onClick={() => onPlace(z)}
+            className={cn(
+              'flex w-full cursor-pointer items-center justify-between gap-3 rounded-2xl border px-3.5 py-3 text-left transition-colors disabled:cursor-default',
+              current?.id === z.id ? 'border-foreground bg-foreground text-background' : 'border-border bg-card hover:border-foreground/40 disabled:hover:border-border',
+            )}
+          >
+            <span className="min-w-0">
+              <span className="block truncate text-sm font-medium">{z.name}</span>
+              {z.maxSizeCm && <span className={cn('text-xs', current?.id === z.id ? 'text-background/70' : 'text-muted-foreground')}>Maks. {z.maxSizeCm}</span>}
+            </span>
+            <span className="shrink-0 text-sm tabular-nums">{rupiah(z.price)}</span>
+          </button>
+        ))}
+      </div>
+      <p className="mt-4 text-xs leading-relaxed text-muted-foreground">Di luar titik di atas, harga dihitung dari ukuran logo (kecil, A5, A4, A3).</p>
+    </div>
+  )
+}
+
+// ---------------------------------------------------------------
+// Daftar lapisan
+// ---------------------------------------------------------------
+export function LayersPanel({
+  layers,
+  selectedId,
+  product,
+  onSelect,
+  onPatch,
+  onMove,
+  onRemove,
+}: {
+  layers: DesignLayer[]
+  selectedId: string | null
+  product: Product
+  onSelect: (l: DesignLayer) => void
+  onPatch: (id: string, patch: Partial<DesignLayer>) => void
+  onMove: (id: string, dir: 1 | -1) => void
+  onRemove: (id: string) => void
+}) {
+  return (
+    <div>
+      <PanelTitle hint="Urutan paling atas tampil paling depan.">Lapisan</PanelTitle>
+      {layers.length === 0 && <p className="rounded-2xl border border-dashed border-border px-4 py-6 text-center text-sm text-muted-foreground">Belum ada logo atau teks.</p>}
+      <div className="space-y-1.5">
+        {[...layers].reverse().map((l) => {
+          const price = layerPrice(l, product.printZones)
+          return (
+            <div
+              key={l.id}
+              onClick={() => onSelect(l)}
+              className={cn(
+                'flex cursor-pointer items-center gap-3 rounded-2xl border px-2.5 py-2 transition-colors',
+                selectedId === l.id ? 'border-foreground' : 'border-border bg-card hover:border-foreground/35',
+                l.hidden && 'opacity-55',
+              )}
+            >
+              <span className="grid size-10 shrink-0 place-items-center overflow-hidden rounded-xl bg-foreground/[0.05]">
+                {l.type === 'image' ? (
+                  <img src={l.src} alt="" className="max-h-8 max-w-8 object-contain" />
+                ) : (
+                  <span className="text-sm font-semibold" style={{ fontFamily: l.font, color: l.color === '#ffffff' ? '#999' : l.color }}>
+                    Aa
+                  </span>
+                )}
+              </span>
+              <span className="min-w-0 flex-1">
+                <span className="block truncate text-sm">{l.type === 'text' ? l.text.split('\n')[0] : l.name}</span>
+                <span className="block truncate text-[0.7rem] text-muted-foreground">
+                  {SIDE_LABEL[l.side]} · {l.technique === 'bordir' ? 'Bordir' : 'Sablon'} · {rupiah(price.price)}
+                </span>
+              </span>
+              <span className="flex shrink-0 items-center" onClick={(e) => e.stopPropagation()}>
+                <IconBtn label={l.hidden ? 'Tampilkan' : 'Sembunyikan'} onClick={() => onPatch(l.id, { hidden: !l.hidden })}>
+                  {l.hidden ? <EyeOff /> : <Eye />}
+                </IconBtn>
+                <IconBtn label="Naikkan" onClick={() => onMove(l.id, 1)}>
+                  <ArrowUp />
+                </IconBtn>
+                <IconBtn label="Turunkan" onClick={() => onMove(l.id, -1)}>
+                  <ArrowDown />
+                </IconBtn>
+                <IconBtn label="Hapus" onClick={() => onRemove(l.id)}>
+                  <Trash2 />
+                </IconBtn>
+              </span>
+            </div>
+          )
+        })}
+      </div>
+    </div>
+  )
+}
+
+function IconBtn({ label, onClick, children, active }: { label: string; onClick: () => void; children: ReactNode; active?: boolean }) {
+  return (
+    <button
+      title={label}
+      aria-label={label}
+      onClick={onClick}
+      className={cn(
+        'grid size-8 cursor-pointer place-items-center rounded-full text-foreground/55 transition-colors hover:bg-foreground/[0.06] hover:text-foreground [&_svg]:size-3.5',
+        active && 'bg-foreground text-background hover:bg-foreground/85 hover:text-background',
+      )}
+    >
+      {children}
+    </button>
+  )
+}
+
+// ---------------------------------------------------------------
+// Ubah lapisan terpilih
+// ---------------------------------------------------------------
+const TEXT_COLORS = ['#ffffff', '#0a0a0c', '#c9a227', '#b91c1c', '#1e293b', '#9ca3af']
+
+export function LayerProps({
+  layer,
+  product,
+  onPreview,
+  onCommit,
+  onPatch,
+  onRemove,
+  onDuplicate,
+  onRemoveWhite,
+}: {
+  layer: DesignLayer
+  product: Product
+  onPreview: (patch: Partial<DesignLayer>) => void
+  onCommit: () => void
+  onPatch: (patch: Partial<DesignLayer>) => void
+  onRemove: () => void
+  onDuplicate: () => void
+  onRemoveWhite: () => void
+}) {
+  const [advanced, setAdvanced] = useState(false)
+  const price = layerPrice(layer, product.printZones)
+  const tech = (t: Technique) => (
+    <button
+      onClick={() => onPatch({ technique: t })}
+      className={cn(
+        'h-9 flex-1 cursor-pointer rounded-full text-sm transition-colors',
+        layer.technique === t ? 'bg-foreground text-background' : 'text-foreground/60 hover:text-foreground',
+      )}
+    >
+      {t === 'bordir' ? 'Bordir' : 'Sablon'}
+    </button>
+  )
+  return (
+    <div className="space-y-5">
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0">
+          <p className="text-[0.68rem] font-medium tracking-[0.18em] text-muted-foreground uppercase">{layer.type === 'image' ? 'Logo' : 'Teks'} terpilih</p>
+          <p className="mt-1 truncate font-serif text-2xl leading-none">{layer.type === 'text' ? layer.text.split('\n')[0] || 'Teks' : layer.name}</p>
+        </div>
+        <div className="flex shrink-0">
+          <IconBtn label="Gandakan (Ctrl+D)" onClick={onDuplicate}>
+            <Copy />
+          </IconBtn>
+          <IconBtn label="Hapus (Delete)" onClick={onRemove}>
+            <Trash2 />
+          </IconBtn>
+        </div>
+      </div>
+
+      <div className="flex rounded-full border border-foreground/12 p-0.5">
+        {tech('sablon')}
+        {tech('bordir')}
+      </div>
+
+      {layer.type === 'text' && <TextFields layer={layer} onPreview={onPreview} onCommit={onCommit} onPatch={onPatch} />}
+
+      <Slider label="Ukuran" value={Math.round(layer.w * 100)} min={3} max={100} suffix="%" onChange={(v) => onPreview({ w: v / 100 })} onCommit={onCommit} />
+
+      {layer.type === 'image' && (
+        <Button variant="outline" size="sm" className="w-full" onClick={onRemoveWhite}>
+          <Eraser /> Hapus latar putih logo
+        </Button>
+      )}
+
+      <div className="flex items-center justify-between rounded-2xl bg-foreground/[0.04] px-3.5 py-3 text-sm">
+        <span className="min-w-0 truncate text-muted-foreground">{price.label}</span>
+        <span className="shrink-0 font-medium tabular-nums">{rupiah(price.price)}/pcs</span>
+      </div>
+
+      <div>
+        <button onClick={() => setAdvanced((a) => !a)} className="flex w-full cursor-pointer items-center justify-between py-1 text-xs font-medium tracking-[0.18em] text-muted-foreground uppercase hover:text-foreground">
+          Alat lanjutan
+          <ChevronDown className={cn('size-4 transition-transform', advanced && 'rotate-180')} />
+        </button>
+        {advanced && (
+          <div className="mt-3 space-y-4 animate-in fade-in slide-in-from-top-1 duration-200">
+            <Slider label="Putar" value={Math.round(layer.rotation)} min={-180} max={180} suffix="°" onChange={(v) => onPreview({ rotation: v })} onCommit={onCommit} />
+            <Slider label="Transparansi" value={Math.round(layer.opacity * 100)} min={10} max={100} suffix="%" onChange={(v) => onPreview({ opacity: v / 100 })} onCommit={onCommit} />
+            <div className="flex gap-2">
+              <Button variant="outline" size="sm" className="flex-1" onClick={() => onPatch({ flipX: !layer.flipX })}>
+                <FlipHorizontal2 /> Cermin
+              </Button>
+              <Button variant="outline" size="sm" className="flex-1" onClick={() => onPatch({ locked: !layer.locked })}>
+                {layer.locked ? <LockOpen /> : <Lock />} {layer.locked ? 'Buka kunci' : 'Kunci'}
+              </Button>
+            </div>
+            <div className="flex gap-2">
+              <Button variant="outline" size="sm" className="flex-1" onClick={() => onPatch({ x: 0.5 })}>
+                Tengahkan
+              </Button>
+              <Button variant="outline" size="sm" className="flex-1" onClick={() => onPatch({ rotation: 0 })}>
+                Luruskan
+              </Button>
+            </div>
+          </div>
+        )}
+      </div>
+    </div>
+  )
+}
+
+function TextFields({
+  layer,
+  onPreview,
+  onCommit,
+  onPatch,
+}: {
+  layer: TextLayer
+  onPreview: (patch: Partial<TextLayer>) => void
+  onCommit: () => void
+  onPatch: (patch: Partial<TextLayer>) => void
+}) {
+  return (
+    <div className="space-y-4">
+      <textarea
+        value={layer.text}
+        rows={Math.min(4, layer.text.split('\n').length + 1)}
+        onChange={(e) => onPreview({ text: e.target.value })}
+        onBlur={onCommit}
+        placeholder="Tulis teks…"
+        className="w-full resize-none rounded-2xl border border-border bg-card px-3.5 py-3 text-[0.95rem] outline-none focus:border-foreground/50"
+      />
+      <div className="flex gap-2">
+        <select
+          value={layer.font}
+          onChange={(e) => onPatch({ font: e.target.value })}
+          className="h-9 min-w-0 flex-1 cursor-pointer rounded-full border border-border bg-card px-3 text-sm outline-none"
+          style={{ fontFamily: layer.font }}
+        >
+          {TEXT_FONTS.map((f) => (
+            <option key={f.family} value={f.family} style={{ fontFamily: f.family }}>
+              {f.label}
+            </option>
+          ))}
+        </select>
+        <button
+          onClick={() => onPatch({ weight: layer.weight === 700 ? 400 : 700 })}
+          className={cn('h-9 w-11 cursor-pointer rounded-full border text-sm font-bold', layer.weight === 700 ? 'border-foreground bg-foreground text-background' : 'border-border')}
+          aria-pressed={layer.weight === 700}
+        >
+          B
+        </button>
+      </div>
+      <div className="flex items-center gap-2">
+        {TEXT_COLORS.map((c) => (
+          <button
+            key={c}
+            aria-label={`Warna ${c}`}
+            onClick={() => onPatch({ color: c })}
+            className={cn('size-7 cursor-pointer rounded-full border border-foreground/15', layer.color === c && 'ring-2 ring-foreground ring-offset-2 ring-offset-background')}
+            style={{ background: c }}
+          />
+        ))}
+        <label className="relative size-7 cursor-pointer overflow-hidden rounded-full border border-foreground/15 bg-[conic-gradient(red,yellow,lime,cyan,blue,magenta,red)]">
+          <input type="color" value={layer.color} onInput={(e) => onPreview({ color: (e.target as HTMLInputElement).value })} onChange={onCommit} className="absolute inset-0 opacity-0" />
+        </label>
+      </div>
+      <Slider label="Jarak huruf" value={Math.round(layer.letterSpacing * 100)} min={-5} max={40} onChange={(v) => onPreview({ letterSpacing: v / 100 })} onCommit={onCommit} />
+    </div>
+  )
+}
+
+function Slider({ label, value, min, max, suffix = '', onChange, onCommit }: { label: string; value: number; min: number; max: number; suffix?: string; onChange: (v: number) => void; onCommit: () => void }) {
+  return (
+    <label className="block">
+      <span className="mb-1.5 flex justify-between text-xs text-muted-foreground">
+        {label}
+        <span className="text-foreground tabular-nums">
+          {value}
+          {suffix}
+        </span>
+      </span>
+      <input
+        type="range"
+        min={min}
+        max={max}
+        value={value}
+        onChange={(e) => onChange(Number(e.target.value))}
+        onPointerUp={onCommit}
+        onKeyUp={onCommit}
+        className="h-1.5 w-full cursor-pointer appearance-none rounded-full bg-foreground/10 accent-foreground"
+      />
+    </label>
+  )
+}
+
+export function isImage(l: DesignLayer): l is ImageLayer {
+  return l.type === 'image'
+}
+

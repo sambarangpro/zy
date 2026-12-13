@@ -1,0 +1,129 @@
+// ==========================================================
+// SATU rumus harga untuk Studio, form pesanan, WhatsApp, dan SPK.
+// ==========================================================
+import type { FabricOption, PrintZone } from '@/types'
+import { FABRICS } from '@/data/garments'
+import type { Product } from '@/lib/catalog'
+import type { DesignLayer } from '@/lib/design'
+
+export const SIZES = ['S', 'M', 'L', 'XL', 'XXL', '3XL', 'Custom'] as const
+export type Size = (typeof SIZES)[number]
+
+export const SIZE_SURCHARGE: Record<Size, number> = {
+  S: 0,
+  M: 0,
+  L: 0,
+  XL: 0,
+  XXL: 5000,
+  '3XL': 10000,
+  Custom: 15000,
+}
+
+/** Tarif cetak berdasarkan lebar logo (di luar titik yang ditentukan admin). */
+const SIZE_TIERS = [
+  { maxW: 0.16, label: 'Logo kecil (±10 cm)', price: 10000 },
+  { maxW: 0.26, label: 'A5 (15×21 cm)', price: 15000 },
+  { maxW: 0.36, label: 'A4 (21×30 cm)', price: 20000 },
+  { maxW: 0.5, label: 'A3 (30×42 cm)', price: 35000 },
+  { maxW: Infinity, label: 'A3+ (32×48 cm)', price: 45000 },
+]
+
+export function fabricsFor(product: Product): FabricOption[] {
+  const list = FABRICS.filter((f) => f.category === product.category)
+  return list.length ? list : FABRICS.filter((f) => f.category === 'kemeja')
+}
+
+/** Harga kain: harga dasar produk + selisih bahan yang dipilih terhadap bahan termurah. */
+export function garmentPrice(product: Product, fabricId?: string) {
+  const list = fabricsFor(product)
+  const cheapest = Math.min(...list.map((f) => f.basePrice))
+  const fabric = list.find((f) => f.id === fabricId) ?? list.find((f) => f.basePrice === cheapest)
+  return product.basePrice + Math.max(0, (fabric?.basePrice ?? cheapest) - cheapest)
+}
+
+/** Titik cetak tempat logo berada (yang paling kecil bila bertumpuk, mis. dada di dalam area A3). */
+export function zoneAt(layer: Pick<DesignLayer, 'side' | 'x' | 'y'>, zones: PrintZone[]) {
+  return zones
+    .filter(
+      (z) =>
+        z.side === layer.side &&
+        Math.abs(layer.x * 100 - z.x) <= z.width / 2 &&
+        Math.abs(layer.y * 100 - z.y) <= z.height / 2,
+    )
+    .sort((a, b) => a.width * a.height - b.width * b.height)[0]
+}
+
+export interface LayerPrice {
+  price: number
+  label: string
+}
+
+/** Titik kecil (dada, lengan, tengkuk) berharga tetap; area besar (A3) dihitung dari ukuran logo, maksimal harga area. */
+const FIXED_ZONE_MAX_WIDTH = 30
+
+export function layerPrice(layer: DesignLayer, zones: PrintZone[]): LayerPrice {
+  const zone = zoneAt(layer, zones)
+  const tier = SIZE_TIERS.find((t) => layer.w <= t.maxW)!
+  if (zone && zone.price > 0) {
+    if (zone.width <= FIXED_ZONE_MAX_WIDTH) {
+      return { price: zone.price, label: zone.maxSizeCm ? `${zone.name} · ${zone.maxSizeCm}` : zone.name }
+    }
+    return { price: Math.min(tier.price, zone.price), label: `${zone.name.replace(/\s*\(.*\)/, '')} · ${tier.label}` }
+  }
+  return { price: tier.price, label: tier.label }
+}
+
+export function printCostPerPcs(layers: DesignLayer[], zones: PrintZone[]) {
+  return layers.filter((l) => !l.hidden).reduce((sum, l) => sum + layerPrice(l, zones).price, 0)
+}
+
+export function discountTier(product: Product, qty: number) {
+  if (qty >= 100) return { label: 'Grosir besar (≥100 pcs)', perPcs: product.discounts.d100 }
+  if (qty >= 50) return { label: 'Partai (50–99 pcs)', perPcs: product.discounts.d50 }
+  if (qty >= 12) return { label: 'Lusinan (12–49 pcs)', perPcs: product.discounts.d12 }
+  return { label: 'Satuan (1–11 pcs)', perPcs: 0 }
+}
+
+export interface Quote {
+  qty: number
+  garment: number
+  print: number
+  unit: number
+  surcharge: number
+  discountLabel: string
+  discountPerPcs: number
+  discount: number
+  subtotal: number
+  total: number
+  average: number
+}
+
+export function quote(
+  product: Product,
+  layers: DesignLayer[],
+  sizes: Partial<Record<Size, number>>,
+  fabricId?: string,
+): Quote {
+  const qty = SIZES.reduce((n, s) => n + (sizes[s] ?? 0), 0)
+  const garment = garmentPrice(product, fabricId)
+  const print = printCostPerPcs(layers, product.printZones)
+  const unit = garment + print
+  const surcharge = SIZES.reduce((n, s) => n + (sizes[s] ?? 0) * SIZE_SURCHARGE[s], 0)
+  const tier = discountTier(product, qty)
+  const discount = qty * tier.perPcs
+  const subtotal = qty * unit + surcharge
+  const total = Math.max(0, subtotal - discount)
+  return {
+    qty,
+    garment,
+    print,
+    unit,
+    surcharge,
+    discountLabel: tier.label,
+    discountPerPcs: tier.perPcs,
+    discount,
+    subtotal,
+    total,
+    average: qty ? Math.round(total / qty) : 0,
+  }
+}

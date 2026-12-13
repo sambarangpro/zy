@@ -1,0 +1,248 @@
+// Lembar cetak: SPK (untuk produksi) atau Invoice (untuk pelanggan).
+import { createPortal } from 'react-dom'
+import { useEffect } from 'react'
+import { Printer, X } from 'lucide-react'
+import type { OrderDraft } from '@/app/store'
+import type { ViewSide } from '@/types'
+import { ZyLogo } from '@/components/brand/ZyLogo'
+import { Button, Chip } from '@/components/ui/button'
+import { SIDE_LABEL, type Product } from '@/lib/catalog'
+import type { Design } from '@/lib/design'
+import { layerPrice, SIZES, type Quote, type Size } from '@/lib/pricing'
+import { rupiah } from '@/lib/format'
+import { SHOP } from '@/config/shop'
+import { QuoteTable } from './QuoteTable'
+
+interface Props {
+  mode: 'spk' | 'invoice'
+  onMode: (m: 'spk' | 'invoice') => void
+  onClose: () => void
+  number: string
+  product: Product
+  design: Design
+  order: OrderDraft
+  sizes: Partial<Record<Size, number>>
+  q: Quote
+  fabricName: string
+  previews: { side: ViewSide; src: string }[]
+}
+
+const fmtDate = (d?: string | Date) =>
+  d ? new Date(d).toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' }) : '—'
+
+export function PrintSheet({ mode, onMode, onClose, number, product, design, order, sizes, q, fabricName, previews }: Props) {
+  useEffect(() => {
+    const prev = document.body.style.overflow
+    document.body.style.overflow = 'hidden'
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose()
+    window.addEventListener('keydown', onKey)
+    return () => {
+      document.body.style.overflow = prev
+      window.removeEventListener('keydown', onKey)
+    }
+  }, [onClose])
+
+  const names = order.names.filter((n) => n.name.trim())
+  const layers = design.layers.filter((l) => !l.hidden)
+  const spk = mode === 'spk'
+
+  return createPortal(
+    <div className="fixed inset-0 z-[120] flex flex-col bg-foreground/40 backdrop-blur-sm animate-in fade-in duration-200">
+      <div className="flex items-center gap-2 border-b border-border bg-background px-4 py-3">
+        <Chip active={spk} onClick={() => onMode('spk')}>
+          SPK produksi
+        </Chip>
+        <Chip active={!spk} onClick={() => onMode('invoice')}>
+          Invoice
+        </Chip>
+        <div className="ml-auto flex gap-2">
+          <Button size="sm" onClick={() => window.print()}>
+            <Printer /> Cetak / simpan PDF
+          </Button>
+          <Button variant="ghost" size="icon-sm" aria-label="Tutup" onClick={onClose}>
+            <X />
+          </Button>
+        </div>
+      </div>
+      <div className="flex-1 overflow-auto p-3 sm:p-8">
+        <div id="print-sheet" className="mx-auto w-full max-w-[210mm] bg-white p-[12mm] text-[11px] leading-relaxed text-neutral-900 shadow-2xl">
+          {/* Kop */}
+          <div className="flex items-start justify-between gap-6 border-b border-neutral-900 pb-4">
+            <div>
+              <ZyLogo className="text-neutral-900" />
+              <p className="mt-2 text-[10px] text-neutral-500">
+                {SHOP.address} · WA {SHOP.whatsappDisplay}
+              </p>
+            </div>
+            <div className="text-right">
+              <p className="font-serif text-3xl leading-none">{spk ? 'Surat Perintah Kerja' : 'Invoice'}</p>
+              <p className="mt-1.5 font-mono text-[10px]">No. {number}</p>
+              <p className="text-[10px] text-neutral-500">Tanggal {fmtDate(new Date())}</p>
+            </div>
+          </div>
+
+          {/* Pemesan & target */}
+          <div className="mt-4 grid grid-cols-2 gap-6">
+            <Info title="Pemesan">
+              <p className="font-medium">{order.customer.name || '—'}</p>
+              {order.customer.company && <p>{order.customer.company}</p>}
+              <p>WA {order.customer.phone || '—'}</p>
+              {order.customer.address && <p className="text-neutral-600">{order.customer.address}</p>}
+            </Info>
+            <Info title={spk ? 'Produksi' : 'Rincian'}>
+              <p>
+                Model: <b>{product.name}</b>
+              </p>
+              <p>Bahan: {fabricName}</p>
+              <p>Jumlah: {q.qty} pcs</p>
+              <p>
+                Target selesai: <b>{fmtDate(order.targetDate)}</b>
+              </p>
+            </Info>
+          </div>
+
+          {/* Gambar desain */}
+          <div className="mt-5 flex flex-wrap justify-center gap-4 rounded-lg border border-neutral-200 bg-neutral-50 p-3">
+            {previews.map((p) => (
+              <figure key={p.side} className="text-center">
+                <img src={p.src} alt="" className="h-[58mm] w-auto object-contain" />
+                <figcaption className="text-[9px] tracking-widest text-neutral-500 uppercase">{SIDE_LABEL[p.side]}</figcaption>
+              </figure>
+            ))}
+          </div>
+
+          <div className="mt-5 grid grid-cols-[1fr_1.3fr] gap-6">
+            <Info title="Warna kain">
+              {product.colorSlots.map((s) => {
+                const hex = design.colors[s.key] ?? s.default
+                return (
+                  <p key={s.key} className="flex items-center gap-2">
+                    <span className="inline-block size-3 rounded-full border border-neutral-300" style={{ background: hex }} />
+                    {s.label} <span className="font-mono text-neutral-500">{hex.toUpperCase()}</span>
+                  </p>
+                )
+              })}
+            </Info>
+            <Info title="Detail sablon / bordir">
+              {layers.length === 0 && <p>Polos.</p>}
+              <table className="w-full">
+                <tbody>
+                  {layers.map((l, i) => {
+                    const p = layerPrice(l, product.printZones)
+                    return (
+                      <tr key={l.id} className="border-b border-neutral-100 align-top">
+                        <td className="py-0.5 pr-2 text-neutral-400">{i + 1}</td>
+                        <td className="py-0.5 pr-2">
+                          <b>{l.technique === 'bordir' ? 'Bordir' : 'Sablon'}</b> {l.type === 'text' ? `“${l.text.replace(/\n/g, ' ')}” (${l.font})` : l.name}
+                          <span className="block text-neutral-500">
+                            {SIDE_LABEL[l.side]} · {p.label}
+                          </span>
+                        </td>
+                        {!spk && <td className="py-0.5 text-right tabular-nums">{rupiah(p.price)}</td>}
+                      </tr>
+                    )
+                  })}
+                </tbody>
+              </table>
+            </Info>
+          </div>
+
+          {/* Ukuran */}
+          <Info title="Rincian ukuran" className="mt-5">
+            <table className="w-full border-collapse text-center">
+              <thead>
+                <tr>
+                  {SIZES.map((s) => (
+                    <th key={s} className="border border-neutral-300 bg-neutral-100 py-1 font-medium">
+                      {s}
+                    </th>
+                  ))}
+                  <th className="border border-neutral-300 bg-neutral-900 py-1 font-medium text-white">Total</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  {SIZES.map((s) => (
+                    <td key={s} className="border border-neutral-300 py-1.5 text-sm tabular-nums">
+                      {sizes[s] || '–'}
+                    </td>
+                  ))}
+                  <td className="border border-neutral-300 py-1.5 text-sm font-semibold tabular-nums">{q.qty}</td>
+                </tr>
+              </tbody>
+            </table>
+          </Info>
+
+          {names.length > 0 && (
+            <Info title={`Daftar nama (${names.length})`} className="mt-5">
+              <div className="columns-2 gap-6">
+                {names.map((n, i) => (
+                  <p key={n.id} className="flex break-inside-avoid items-center gap-2 border-b border-neutral-100 py-0.5">
+                    {spk && <span className="inline-block size-2.5 shrink-0 border border-neutral-400" />}
+                    <span className="w-5 text-neutral-400 tabular-nums">{i + 1}.</span>
+                    <span className="flex-1">{n.name}</span>
+                    <b>{n.size}</b>
+                    {n.note && <span className="text-neutral-500">· {n.note}</span>}
+                  </p>
+                ))}
+              </div>
+            </Info>
+          )}
+
+          {order.notes && (
+            <Info title="Catatan" className="mt-5">
+              <p className="whitespace-pre-wrap">{order.notes}</p>
+            </Info>
+          )}
+
+          {spk ? (
+            <Info title="Alur produksi" className="mt-5">
+              <table className="w-full border-collapse">
+                <thead>
+                  <tr className="text-left">
+                    {['Tahap', 'Penanggung jawab', 'Mulai', 'Selesai', 'Paraf'].map((h) => (
+                      <th key={h} className="border border-neutral-300 bg-neutral-100 px-2 py-1 font-medium">
+                        {h}
+                      </th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody>
+                  {['Potong kain', 'Sablon / bordir', 'Jahit', 'Pasang kancing & finishing', 'QC & lipat', 'Packing & kirim'].map((t) => (
+                    <tr key={t}>
+                      <td className="border border-neutral-300 px-2 py-2.5">{t}</td>
+                      {[0, 1, 2, 3].map((i) => (
+                        <td key={i} className="border border-neutral-300" />
+                      ))}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </Info>
+          ) : (
+            <div className="mt-5 ml-auto max-w-[90mm]">
+              <QuoteTable q={q} fabricName={fabricName} />
+              <p className="mt-4 text-[10px] text-neutral-500">DP 50% untuk mulai produksi. Pelunasan sebelum barang dikirim.</p>
+            </div>
+          )}
+
+          <div className="mt-8 grid grid-cols-3 gap-6 text-center text-[10px] text-neutral-500">
+            {(spk ? ['Admin', 'Kepala produksi', 'QC'] : ['Pemesan', '', 'ZY Clothes']).map((r, i) => (
+              <div key={i}>{r && <p className="border-t border-neutral-300 pt-10">{r}</p>}</div>
+            ))}
+          </div>
+        </div>
+      </div>
+    </div>,
+    document.body,
+  )
+}
+
+function Info({ title, children, className }: { title: string; children: React.ReactNode; className?: string }) {
+  return (
+    <div className={className}>
+      <p className="mb-1.5 text-[9px] font-semibold tracking-[0.2em] text-neutral-500 uppercase">{title}</p>
+      {children}
+    </div>
+  )
+}

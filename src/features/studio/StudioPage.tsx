@@ -1,0 +1,523 @@
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
+import { ArrowLeft, ArrowRight, Download, Layers, Palette, Plus, Redo2, Target, Undo2, X, Grid2x2Check } from 'lucide-react'
+import type { PrintZone, ViewSide } from '@/types'
+import { useApp } from '@/app/store'
+import { navigate } from '@/app/router'
+import { Button } from '@/components/ui/button'
+import { CATEGORY_LABEL, SIDE_LABEL, type Product } from '@/lib/catalog'
+import { layerAspect, type Design, type DesignLayer, type ImageLayer, type TextLayer } from '@/lib/design'
+import { garmentPrice, layerPrice, printCostPerPcs } from '@/lib/pricing'
+import { readImageFile, removeWhiteBackground } from '@/lib/assets'
+import { luminance } from '@/features/garment-art/art-data'
+import { rupiah, uid, clamp } from '@/lib/format'
+import { cn } from '@/lib/utils'
+import { useHistory } from './useHistory'
+import { Stage } from './Stage'
+import { AddPanel, ColorPanel, LayerProps, LayersPanel, ZonePanel } from './panels'
+import { exportDesignSheet } from './exportSheet'
+
+type Tool = 'warna' | 'tambah' | 'posisi' | 'lapisan'
+
+const TOOLS: { key: Tool; label: string; icon: typeof Palette }[] = [
+  { key: 'warna', label: 'Warna', icon: Palette },
+  { key: 'tambah', label: 'Tambah', icon: Plus },
+  { key: 'posisi', label: 'Posisi', icon: Target },
+  { key: 'lapisan', label: 'Lapisan', icon: Layers },
+]
+
+const FLAG_SVG = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(
+  '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 200" width="300" height="200"><rect width="300" height="100" fill="#d4111e"/><rect y="100" width="300" height="100" fill="#ffffff"/><rect x="2" y="2" width="296" height="196" fill="none" stroke="#bdbdbd" stroke-width="4"/></svg>',
+)}`
+
+export function StudioPage({ productId }: { productId?: string }) {
+  const { product: find, catalog, design, ready, setLastProductId } = useApp()
+  const product = find(productId) ?? (ready ? catalog[0] : undefined)
+
+  useEffect(() => {
+    if (product) setLastProductId(product.id)
+  }, [product, setLastProductId])
+
+  if (!product) return <div className="grid flex-1 place-items-center text-sm text-muted-foreground">Memuat Studio…</div>
+  return <Studio key={product.id} product={product} initial={design(product)} />
+}
+
+function Studio({ product, initial }: { product: Product; initial: Design }) {
+  const { saveDesign } = useApp()
+  const history = useHistory<Design>(initial)
+  const d = history.present
+  const [side, setSide] = useState<ViewSide>(product.sides[0] ?? 'front')
+  const [selectedId, setSelectedId] = useState<string | null>(null)
+  const [tool, setTool] = useState<Tool>(initial.layers.length ? 'lapisan' : 'tambah')
+  const [sheet, setSheet] = useState<Tool | 'ubah' | null>(null) // lembar bawah (HP)
+  const [showZones, setShowZones] = useState(false)
+  const [busy, setBusy] = useState<string | null>(null)
+
+  // Simpan otomatis
+  const first = useRef(true)
+  useEffect(() => {
+    if (first.current) {
+      first.current = false
+      return
+    }
+    saveDesign({ ...d, updatedAt: Date.now() })
+  }, [d, saveDesign])
+
+  const selected = d.layers.find((l) => l.id === selectedId) ?? null
+  const sideZones = product.printZones.filter((z) => z.side === side)
+  const boxAspect = product.source.type === 'art' ? 310 / 200 : 1.34
+
+  // ---------- Operasi lapisan ----------
+  const setLayers = useCallback(
+    (fn: (layers: DesignLayer[]) => DesignLayer[], live = false) => {
+      const apply = (prev: Design) => ({ ...prev, layers: fn(prev.layers) })
+      if (live) history.preview(apply)
+      else history.update(apply)
+    },
+    [history],
+  )
+  const patch = useCallback(
+    (id: string, p: Partial<DesignLayer>, live = false) => setLayers((ls) => ls.map((l) => (l.id === id ? ({ ...l, ...p } as DesignLayer) : l)), live),
+    [setLayers],
+  )
+
+  const defaultTechnique = ['kaos', 'hoodie'].includes(product.category) ? 'sablon' : 'bordir'
+  const bodyColor = d.colors.body ?? d.colors.base ?? '#ffffff'
+  const contrast = luminance(bodyColor) > 0.45 ? '#0a0a0c' : '#ffffff'
+
+  /** Lebar terbesar (0–1) agar logo muat di kotak titik cetak. */
+  const fitInZone = (zone: PrintZone, aspect: number, maxW = 1) =>
+    clamp(Math.min(maxW, (zone.width / 100) * 0.92, ((zone.height / 100) * boxAspect * 0.92) / aspect), 0.03, 1)
+  const findZone = (re: RegExp) => sideZones.find((z) => re.test(z.name))
+
+  const addLayer = (layer: DesignLayer) => {
+    setLayers((ls) => [...ls, layer])
+    setSelectedId(layer.id)
+    setSheet(null)
+  }
+
+  const baseLayer = (name: string): Omit<DesignLayer, 'type'> & { name: string } => ({
+    id: uid('ly'),
+    side,
+    x: 0.5,
+    y: 0.32,
+    w: 0.22,
+    rotation: 0,
+    flipX: false,
+    opacity: 1,
+    technique: defaultTechnique,
+    name,
+  })
+
+  const onUpload = async (files: File[]) => {
+    setBusy('Memasang logo…')
+    try {
+      for (const [i, file] of files.entries()) {
+        const img = await readImageFile(file)
+        const aspect = img.height / img.width
+        const zone = findZone(/dada kiri|dada|depan|punggung|tengkuk/i)
+        const layer: ImageLayer = {
+          ...baseLayer(file.name.replace(/\.[^.]+$/, '')),
+          type: 'image',
+          src: img.src,
+          aspect,
+          ...(zone && i === 0 ? { x: zone.x / 100, y: zone.y / 100, w: fitInZone(zone, aspect, 0.3) } : { y: 0.32 + i * 0.04 }),
+        }
+        addLayer(layer)
+      }
+    } finally {
+      setBusy(null)
+    }
+  }
+
+  const textLayer = (text: string, extra: Partial<TextLayer> = {}): TextLayer => ({
+    ...baseLayer('Teks'),
+    type: 'text',
+    text,
+    font: 'Montserrat',
+    weight: 700,
+    color: contrast,
+    letterSpacing: 0.04,
+    ...extra,
+  })
+
+  const onText = () => addLayer(textLayer('TEKS ANDA', { w: 0.34, y: 0.3 }))
+  const onName = () => {
+    const zone = findZone(/dada kanan/i) ?? findZone(/dada/i)
+    addLayer(textLayer('NAMA LENGKAP', { technique: 'bordir', w: zone ? Math.min(0.2, (zone.width / 100) * 0.9) : 0.2, x: zone ? zone.x / 100 : 0.62, y: zone ? zone.y / 100 : 0.3, letterSpacing: 0.06 }))
+  }
+  const onFlag = () => {
+    const zone = findZone(/lengan kanan/i) ?? findZone(/lengan/i)
+    addLayer({ ...baseLayer('Bendera Merah Putih'), type: 'image', src: FLAG_SVG, aspect: 2 / 3, technique: 'bordir', w: 0.1, x: zone ? zone.x / 100 : 0.36, y: zone ? zone.y / 100 : 0.24 })
+  }
+
+  const onPlace = (zone: PrintZone) => {
+    if (!selected) return
+    if (zone.side !== side) setSide(zone.side)
+    patch(selected.id, { side: zone.side, x: zone.x / 100, y: zone.y / 100, w: fitInZone(zone, layerAspect(selected), selected.w) })
+  }
+
+  const remove = useCallback((id: string) => {
+    setLayers((ls) => ls.filter((l) => l.id !== id))
+    setSelectedId((s) => (s === id ? null : s))
+  }, [setLayers])
+
+  const duplicate = useCallback(
+    (id: string) => {
+      const src = d.layers.find((l) => l.id === id)
+      if (!src) return
+      const copy = { ...src, id: uid('ly'), x: Math.min(1, src.x + 0.04), y: Math.min(1, src.y + 0.04) }
+      setLayers((ls) => [...ls, copy])
+      setSelectedId(copy.id)
+    },
+    [d.layers, setLayers],
+  )
+
+  const move = (id: string, dir: 1 | -1) =>
+    setLayers((ls) => {
+      const i = ls.findIndex((l) => l.id === id)
+      const j = i + dir
+      if (i < 0 || j < 0 || j >= ls.length) return ls
+      const next = [...ls]
+      ;[next[i], next[j]] = [next[j]!, next[i]!]
+      return next
+    })
+
+  const removeWhite = async () => {
+    if (!selected || selected.type !== 'image') return
+    setBusy('Membersihkan latar…')
+    try {
+      const src = await removeWhiteBackground(selected.src)
+      patch(selected.id, { src })
+    } finally {
+      setBusy(null)
+    }
+  }
+
+  // ---------- Warna ----------
+  const setColor = (key: string, hex: string, live = false) => {
+    const apply = (prev: Design) => ({ ...prev, colors: { ...prev.colors, [key]: hex } })
+    if (live) history.preview(apply)
+    else history.update(apply)
+  }
+
+  // ---------- Pintasan keyboard ----------
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const t = e.target as HTMLElement
+      if (t.closest('input, textarea, select, [contenteditable]')) return
+      const mod = e.ctrlKey || e.metaKey
+      if (mod && e.key.toLowerCase() === 'z') {
+        e.preventDefault()
+        if (e.shiftKey) history.redo()
+        else history.undo()
+      } else if (mod && e.key.toLowerCase() === 'y') {
+        e.preventDefault()
+        history.redo()
+      } else if (mod && e.key.toLowerCase() === 'd' && selectedId) {
+        e.preventDefault()
+        duplicate(selectedId)
+      } else if ((e.key === 'Delete' || e.key === 'Backspace') && selectedId) {
+        e.preventDefault()
+        remove(selectedId)
+      } else if (e.key === 'Escape') {
+        setSelectedId(null)
+        setSheet(null)
+      } else if (e.key.startsWith('Arrow') && selected && !selected.locked) {
+        e.preventDefault()
+        const step = e.shiftKey ? 0.02 : 0.004
+        const dx = e.key === 'ArrowLeft' ? -step : e.key === 'ArrowRight' ? step : 0
+        const dy = e.key === 'ArrowUp' ? -step : e.key === 'ArrowDown' ? step : 0
+        patch(selected.id, { x: selected.x + dx, y: selected.y + dy })
+      }
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [history, selectedId, selected, duplicate, remove, patch])
+
+  // Pilih lapisan di sisi lain → pindah sisi
+  const selectLayer = (l: DesignLayer) => {
+    setSide(l.side)
+    setSelectedId(l.id)
+  }
+
+  // ---------- Harga ----------
+  const garment = garmentPrice(product)
+  const print = printCostPerPcs(d.layers, product.printZones)
+  const perPcs = garment + print
+
+  const exportPng = async () => {
+    setBusy('Menyiapkan gambar…')
+    try {
+      await exportDesignSheet(product, d)
+    } finally {
+      setBusy(null)
+    }
+  }
+
+  const goOrder = () => {
+    history.commit()
+    navigate({ name: 'order' })
+  }
+
+  // ---------- Isi panel ----------
+  const panel = (t: Tool | 'ubah'): ReactNode => {
+    switch (t) {
+      case 'warna':
+        return (
+          <ColorPanel
+            slots={product.colorSlots}
+            colors={d.colors}
+            onPreview={(k, hex) => setColor(k, hex, true)}
+            onCommit={history.commit}
+            onSet={(k, hex) => setColor(k, hex)}
+          />
+        )
+      case 'tambah':
+        return <AddPanel onUpload={onUpload} onText={onText} onName={onName} onFlag={onFlag} />
+      case 'posisi':
+        return <ZonePanel zones={sideZones} selected={selected} side={side} onPlace={onPlace} />
+      case 'lapisan':
+        return (
+          <LayersPanel
+            layers={d.layers}
+            selectedId={selectedId}
+            product={product}
+            onSelect={(l) => {
+              selectLayer(l)
+              setSheet(null)
+            }}
+            onPatch={(id, p) => patch(id, p)}
+            onMove={move}
+            onRemove={remove}
+          />
+        )
+      case 'ubah':
+        return selected ? (
+          <LayerProps
+            layer={selected}
+            product={product}
+            onPreview={(p) => patch(selected.id, p, true)}
+            onCommit={history.commit}
+            onPatch={(p) => patch(selected.id, p)}
+            onRemove={() => remove(selected.id)}
+            onDuplicate={() => duplicate(selected.id)}
+            onRemoveWhite={removeWhite}
+          />
+        ) : null
+    }
+  }
+
+  const layerCount = (s: ViewSide) => d.layers.filter((l) => l.side === s).length
+
+  return (
+    <div className="flex h-[calc(100dvh-4rem)] min-h-[520px] flex-col overflow-hidden lg:flex-row">
+      {/* ===== Kiri (laptop): rel alat + panel ===== */}
+      <aside className="hidden shrink-0 border-r border-border lg:flex">
+        <nav className="flex w-[76px] flex-col items-center gap-1 border-r border-border py-4" aria-label="Alat">
+          {TOOLS.map((t) => (
+            <button
+              key={t.key}
+              onClick={() => setTool(t.key)}
+              aria-pressed={tool === t.key}
+              className={cn(
+                'flex w-16 cursor-pointer flex-col items-center gap-1 rounded-2xl py-2.5 text-[0.68rem] transition-colors',
+                tool === t.key ? 'bg-foreground text-background' : 'text-foreground/55 hover:bg-foreground/[0.05] hover:text-foreground',
+              )}
+            >
+              <t.icon className="size-[1.15rem]" strokeWidth={1.6} />
+              {t.label}
+            </button>
+          ))}
+        </nav>
+        <div className="no-scrollbar w-[300px] overflow-y-auto p-5 xl:w-[320px]">{panel(tool)}</div>
+      </aside>
+
+      {/* ===== Tengah: panggung ===== */}
+      <section className="relative flex min-h-0 min-w-0 flex-1 flex-col bg-[radial-gradient(ellipse_60%_55%_at_50%_45%,oklch(1_0_0),transparent_75%)]">
+        <div className="flex items-center gap-2 px-3 pt-3 sm:px-5">
+          <Button variant="ghost" size="sm" onClick={() => navigate({ name: 'rack', category: product.category })} className="-ml-1">
+            <ArrowLeft /> <span className="hidden sm:inline">Ganti model</span>
+          </Button>
+          <div className="min-w-0 flex-1 text-center">
+            <p className="truncate text-[0.65rem] tracking-[0.2em] text-muted-foreground uppercase">{CATEGORY_LABEL[product.category]}</p>
+            <p className="truncate font-serif text-xl leading-tight">{product.name}</p>
+          </div>
+          <div className="flex items-center">
+            <Button variant="ghost" size="icon-sm" title="Urungkan (Ctrl+Z)" aria-label="Urungkan" disabled={!history.canUndo} onClick={history.undo}>
+              <Undo2 />
+            </Button>
+            <Button variant="ghost" size="icon-sm" title="Ulangi (Ctrl+Y)" aria-label="Ulangi" disabled={!history.canRedo} onClick={history.redo}>
+              <Redo2 />
+            </Button>
+            <Button
+              variant={showZones ? 'primary' : 'ghost'}
+              size="icon-sm"
+              title="Tampilkan titik cetak"
+              aria-label="Tampilkan titik cetak"
+              aria-pressed={showZones}
+              onClick={() => setShowZones((v) => !v)}
+            >
+              <Grid2x2Check />
+            </Button>
+          </div>
+        </div>
+
+        <Stage
+          product={product}
+          side={side}
+          colors={d.colors}
+          layers={d.layers}
+          selectedId={selectedId}
+          onSelect={(id) => {
+            setSelectedId(id)
+            if (!id && sheet === 'ubah') setSheet(null)
+          }}
+          onPreview={(id, p) => patch(id, p, true)}
+          onCommit={history.commit}
+          showZones={showZones || tool === 'posisi' || sheet === 'posisi'}
+          onDropFiles={onUpload}
+          className="flex-1"
+        />
+
+        {/* Pilihan sisi */}
+        {product.sides.length > 1 && (
+          <div className="flex justify-center px-3 pb-3">
+            <div className="flex rounded-full border border-foreground/10 bg-background/80 p-1 backdrop-blur">
+              {product.sides.map((s) => (
+                <button
+                  key={s}
+                  onClick={() => {
+                    setSide(s)
+                    if (selected?.side !== s) setSelectedId(null)
+                  }}
+                  className={cn(
+                    'relative h-8 cursor-pointer rounded-full px-3.5 text-xs transition-colors sm:px-4',
+                    side === s ? 'bg-foreground text-background' : 'text-foreground/60 hover:text-foreground',
+                  )}
+                >
+                  {SIDE_LABEL[s]}
+                  {layerCount(s) > 0 && <span className={cn('ml-1.5 tabular-nums', side === s ? 'text-background/60' : 'text-foreground/40')}>{layerCount(s)}</span>}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {busy && (
+          <div className="absolute top-16 left-1/2 z-20 -translate-x-1/2 rounded-full bg-foreground px-4 py-2 text-xs text-background shadow-lg animate-in fade-in slide-in-from-top-2">{busy}</div>
+        )}
+
+        {/* Lembar bawah (HP & tablet) */}
+        {sheet && (
+          <div className="absolute inset-x-0 bottom-0 z-30 max-h-[62%] overflow-y-auto rounded-t-[1.75rem] border-t border-border bg-background px-5 pt-3 pb-6 shadow-[0_-20px_40px_-20px_rgb(0_0_0/0.25)] animate-in slide-in-from-bottom-6 fade-in duration-300 lg:hidden">
+            <div className="sticky top-0 -mx-5 -mt-3 mb-2 flex justify-between bg-background/95 px-5 pt-3 pb-1 backdrop-blur">
+              <span className="mx-auto h-1 w-10 rounded-full bg-foreground/15" />
+              <button onClick={() => setSheet(null)} aria-label="Tutup" className="absolute top-2 right-3 grid size-8 cursor-pointer place-items-center rounded-full hover:bg-foreground/5">
+                <X className="size-4" />
+              </button>
+            </div>
+            {panel(sheet)}
+          </div>
+        )}
+      </section>
+
+      {/* ===== Kanan (laptop): lapisan terpilih + harga ===== */}
+      <aside className="hidden w-[320px] shrink-0 flex-col border-l border-border lg:flex">
+        <div className="no-scrollbar flex-1 overflow-y-auto p-5">
+          {selected ? (
+            panel('ubah')
+          ) : (
+            <div className="rounded-3xl border border-dashed border-border px-5 py-8 text-center">
+              <p className="font-serif text-2xl leading-tight">Ketuk logo atau teks</p>
+              <p className="mt-2 text-sm text-muted-foreground">untuk mengubah ukuran, teknik (sablon/bordir), dan posisinya. Seret pojok untuk memperbesar, tombol bulat untuk memutar.</p>
+            </div>
+          )}
+        </div>
+        <PriceSummary product={product} layers={d.layers} garment={garment} perPcs={perPcs} onOrder={goOrder} onExport={exportPng} />
+      </aside>
+
+      {/* ===== Bawah (HP & tablet) ===== */}
+      <div className="shrink-0 border-t border-border bg-background lg:hidden">
+        {selected && (
+          <div className="flex items-center gap-2 border-b border-border px-3 py-2">
+            <span className="min-w-0 flex-1 truncate text-sm">
+              {selected.type === 'text' ? selected.text.split('\n')[0] : selected.name}
+              <span className="ml-2 text-xs text-muted-foreground">{rupiah(layerPrice(selected, product.printZones).price)}</span>
+            </span>
+            <Button variant={sheet === 'ubah' ? 'primary' : 'outline'} size="sm" onClick={() => setSheet(sheet === 'ubah' ? null : 'ubah')}>
+              Ubah
+            </Button>
+            <Button variant="ghost" size="icon-sm" aria-label="Hapus" onClick={() => remove(selected.id)}>
+              <X />
+            </Button>
+          </div>
+        )}
+        <div className="flex items-center gap-3 px-4 py-2.5">
+          <div className="min-w-0 flex-1">
+            <p className="text-[0.65rem] tracking-[0.18em] text-muted-foreground uppercase">Per pcs</p>
+            <p className="font-serif text-2xl leading-none tabular-nums">{rupiah(perPcs)}</p>
+          </div>
+          <Button variant="outline" size="icon" aria-label="Unduh gambar desain" onClick={exportPng}>
+            <Download />
+          </Button>
+          <Button size="md" onClick={goOrder}>
+            Pesan <ArrowRight />
+          </Button>
+        </div>
+        <nav className="grid grid-cols-4 border-t border-border pb-[env(safe-area-inset-bottom)]" aria-label="Alat">
+          {TOOLS.map((t) => (
+            <button
+              key={t.key}
+              onClick={() => setSheet(sheet === t.key ? null : t.key)}
+              aria-pressed={sheet === t.key}
+              className={cn('flex cursor-pointer flex-col items-center gap-1 py-2.5 text-[0.7rem] transition-colors', sheet === t.key ? 'text-foreground' : 'text-foreground/50')}
+            >
+              <t.icon className="size-5" strokeWidth={sheet === t.key ? 2 : 1.5} />
+              {t.label}
+            </button>
+          ))}
+        </nav>
+      </div>
+    </div>
+  )
+}
+
+function PriceSummary({ product, layers, garment, perPcs, onOrder, onExport }: { product: Product; layers: DesignLayer[]; garment: number; perPcs: number; onOrder: () => void; onExport: () => void }) {
+  const visible = layers.filter((l) => !l.hidden)
+  return (
+    <div className="border-t border-border bg-card/60 p-5">
+      <p className="text-[0.68rem] font-medium tracking-[0.18em] text-muted-foreground uppercase">Rincian per pcs</p>
+      <div className="mt-3 space-y-1.5 text-sm">
+        <div className="flex justify-between gap-3">
+          <span className="text-muted-foreground">Kain & jahit</span>
+          <span className="tabular-nums">{rupiah(garment)}</span>
+        </div>
+        {visible.map((l) => {
+          const p = layerPrice(l, product.printZones)
+          return (
+            <div key={l.id} className="flex justify-between gap-3">
+              <span className="min-w-0 truncate text-muted-foreground">
+                {l.technique === 'bordir' ? 'Bordir' : 'Sablon'} · {p.label.replace(/\s*\(.*\)/, '')}
+              </span>
+              <span className="shrink-0 tabular-nums">{rupiah(p.price)}</span>
+            </div>
+          )
+        })}
+      </div>
+      <div className="mt-4 flex items-end justify-between border-t border-border pt-4">
+        <span className="text-sm text-muted-foreground">Total / pcs</span>
+        <span className="font-serif text-3xl leading-none tabular-nums">{rupiah(perPcs)}</span>
+      </div>
+      <p className="mt-1.5 text-xs text-muted-foreground">Diskon lusinan & partai dihitung di halaman pesanan.</p>
+      <div className="mt-4 flex gap-2">
+        <Button variant="outline" size="icon" aria-label="Unduh gambar desain" title="Unduh gambar desain" onClick={onExport}>
+          <Download />
+        </Button>
+        <Button size="md" className="flex-1" onClick={onOrder}>
+          Lanjut pesan <ArrowRight />
+        </Button>
+      </div>
+    </div>
+  )
+}
+

@@ -1,0 +1,416 @@
+import { useMemo, useState } from 'react'
+import { ArrowLeft, ClipboardList, FileText, Minus, Plus, Send, Trash2, Users, Ruler } from 'lucide-react'
+import { useApp, type NameRow, type OrderDraft } from '@/app/store'
+import { navigate } from '@/app/router'
+import { waLink } from '@/app/Shell'
+import { Button, Chip, Eyebrow } from '@/components/ui/button'
+import { CATEGORY_LABEL, SIDE_LABEL, type Product } from '@/lib/catalog'
+import type { Design } from '@/lib/design'
+import { fabricsFor, layerPrice, quote, SIZES, SIZE_SURCHARGE, type Size, type Quote } from '@/lib/pricing'
+import { rupiah, uid } from '@/lib/format'
+import { cn } from '@/lib/utils'
+import { SHOP } from '@/config/shop'
+import { exportDesignSheet } from '@/features/studio/exportSheet'
+import { useDesignPreviews } from './useDesignPreviews'
+import { PrintSheet } from './PrintSheet'
+import { QuoteTable } from './QuoteTable'
+
+/** Jumlah per ukuran: dari daftar nama (bila dipakai) atau dari isian langsung. */
+export function sizesOf(order: OrderDraft): Partial<Record<Size, number>> {
+  if (!order.useNames) return order.sizes
+  const out: Partial<Record<Size, number>> = {}
+  for (const row of order.names) if (row.name.trim()) out[row.size] = (out[row.size] ?? 0) + 1
+  return out
+}
+
+export function OrderPage() {
+  const { product: find, lastProductId, design: designOf, order, setOrder } = useApp()
+  const product = find(lastProductId)
+  const design = product ? designOf(product) : undefined
+
+  if (!product || !design) {
+    return (
+      <div className="mx-auto flex max-w-lg flex-1 flex-col items-center justify-center gap-4 px-6 py-24 text-center">
+        <Eyebrow>Pesanan</Eyebrow>
+        <h1 className="font-serif text-5xl leading-none">Belum ada desain</h1>
+        <p className="text-muted-foreground">Pilih model seragam di rak lalu desain di Studio. Setelah itu, pesanan bisa dilengkapi di sini.</p>
+        <Button size="lg" onClick={() => navigate({ name: 'rack' })}>
+          Ke rak seragam
+        </Button>
+      </div>
+    )
+  }
+  return <OrderForm product={product} design={design} order={order} setOrder={setOrder} />
+}
+
+function OrderForm({ product, design, order, setOrder }: { product: Product; design: Design; order: OrderDraft; setOrder: (fn: (o: OrderDraft) => OrderDraft) => void }) {
+  const fabrics = fabricsFor(product)
+  const fabricId = fabrics.some((f) => f.id === order.fabricId) ? order.fabricId! : fabrics[0]!.id
+  const fabric = fabrics.find((f) => f.id === fabricId)!
+  const sizes = sizesOf(order)
+  const q = quote(product, design.layers, sizes, fabricId)
+  const previews = useDesignPreviews(product, design)
+  const [print, setPrint] = useState<'spk' | 'invoice' | null>(null)
+  const [sending, setSending] = useState(false)
+  const cheapest = Math.min(...fabrics.map((f) => f.basePrice))
+  const update = (p: Partial<OrderDraft>) => setOrder((o) => ({ ...o, ...p }))
+  const setCustomer = (p: Partial<OrderDraft['customer']>) => setOrder((o) => ({ ...o, customer: { ...o.customer, ...p } }))
+
+  const number = useMemo(() => {
+    const d = new Date()
+    const ymd = `${String(d.getFullYear()).slice(2)}${String(d.getMonth() + 1).padStart(2, '0')}${String(d.getDate()).padStart(2, '0')}`
+    return `ZY-${ymd}-${(order.customer.name || 'X').slice(0, 3).toUpperCase().padEnd(3, 'X')}${String(q.qty).padStart(3, '0')}`
+  }, [order.customer.name, q.qty])
+
+  const message = buildMessage({ product, design, order, sizes, q, fabricName: fabric.name, number })
+  const canSend = q.qty > 0 && order.customer.name.trim() && order.customer.phone.trim()
+
+  const send = async () => {
+    setSending(true)
+    try {
+      await exportDesignSheet(product, design)
+    } catch {
+      /* gambar gagal dibuat: tetap kirim teks */
+    }
+    window.open(waLink(message), '_blank', 'noopener')
+    setSending(false)
+  }
+
+  return (
+    <div className="mx-auto w-full max-w-7xl px-4 pt-6 pb-28 sm:px-6 lg:pb-16">
+      <button onClick={() => navigate({ name: 'studio', productId: product.id })} className="inline-flex cursor-pointer items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground">
+        <ArrowLeft className="size-4" /> Kembali ke Studio
+      </button>
+      <div className="mt-4 mb-8">
+        <Eyebrow>Pesanan · {CATEGORY_LABEL[product.category]}</Eyebrow>
+        <h1 className="mt-2 font-serif text-5xl leading-none sm:text-6xl">Lengkapi pesanan</h1>
+      </div>
+
+      <div className="grid items-start gap-8 lg:grid-cols-[1fr_380px]">
+        <div className="min-w-0 space-y-6">
+          {/* Desain */}
+          <Section title="Desain Anda" action={<Button variant="outline" size="sm" onClick={() => navigate({ name: 'studio', productId: product.id })}>Ubah desain</Button>}>
+            <div className="flex gap-3 overflow-x-auto pb-1">
+              {previews.length === 0 && <div className="h-44 w-32 animate-pulse rounded-2xl bg-foreground/5" />}
+              {previews.map((p) => (
+                <figure key={p.side} className="shrink-0 text-center">
+                  <img src={p.src} alt={`Tampak ${SIDE_LABEL[p.side]}`} className="h-44 w-auto rounded-2xl bg-[radial-gradient(circle,white,transparent_75%)] object-contain sm:h-52" />
+                  <figcaption className="mt-1 text-xs text-muted-foreground">{SIDE_LABEL[p.side]}</figcaption>
+                </figure>
+              ))}
+            </div>
+            <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2">
+              <div>
+                <p className="mb-2 text-xs text-muted-foreground">{product.name}</p>
+                <div className="flex flex-wrap gap-1.5">
+                  {product.colorSlots.map((s) => (
+                    <span key={s.key} className="inline-flex items-center gap-1.5 rounded-full border border-border bg-card py-1 pr-2.5 pl-1 text-xs">
+                      <span className="size-4 rounded-full border border-foreground/15" style={{ background: design.colors[s.key] }} />
+                      {s.label}
+                    </span>
+                  ))}
+                </div>
+              </div>
+              <ul className="space-y-1 text-sm">
+                {design.layers.filter((l) => !l.hidden).length === 0 && <li className="text-muted-foreground">Polos, tanpa logo.</li>}
+                {design.layers
+                  .filter((l) => !l.hidden)
+                  .map((l) => {
+                    const p = layerPrice(l, product.printZones)
+                    return (
+                      <li key={l.id} className="flex justify-between gap-3">
+                        <span className="min-w-0 truncate">
+                          {l.technique === 'bordir' ? 'Bordir' : 'Sablon'} {l.type === 'text' ? `“${l.text.split('\n')[0]}”` : l.name}
+                          <span className="text-muted-foreground"> · {p.label.replace(/\s*\(.*\)/, '')}</span>
+                        </span>
+                        <span className="shrink-0 tabular-nums">{rupiah(p.price)}</span>
+                      </li>
+                    )
+                  })}
+              </ul>
+            </div>
+          </Section>
+
+          {/* Bahan */}
+          <Section title="Bahan kain">
+            <div className="grid gap-2 sm:grid-cols-2">
+              {fabrics.map((f) => (
+                <button
+                  key={f.id}
+                  onClick={() => update({ fabricId: f.id })}
+                  className={cn('cursor-pointer rounded-2xl border p-4 text-left transition-colors', f.id === fabricId ? 'border-foreground bg-card' : 'border-border hover:border-foreground/35')}
+                >
+                  <span className="flex items-start justify-between gap-3">
+                    <span className="text-sm font-medium">{f.name}</span>
+                    <span className="shrink-0 text-xs tabular-nums text-muted-foreground">{f.basePrice > cheapest ? `+${rupiah(f.basePrice - cheapest)}` : 'Termasuk'}</span>
+                  </span>
+                  <span className="mt-1 line-clamp-2 block text-xs leading-relaxed text-muted-foreground">{f.description}</span>
+                </button>
+              ))}
+            </div>
+          </Section>
+
+          {/* Ukuran */}
+          <Section
+            title="Jumlah & ukuran"
+            action={
+              <div className="flex gap-1.5">
+                <Chip active={!order.useNames} onClick={() => update({ useNames: false })}>
+                  <Ruler /> Per ukuran
+                </Chip>
+                <Chip active={order.useNames} onClick={() => update({ useNames: true })}>
+                  <Users /> Daftar nama
+                </Chip>
+              </div>
+            }
+          >
+            {order.useNames ? (
+              <NamesTable rows={order.names} onChange={(names) => update({ names })} />
+            ) : (
+              <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+                {SIZES.map((s) => (
+                  <Stepper
+                    key={s}
+                    label={s}
+                    note={SIZE_SURCHARGE[s] ? `+${SIZE_SURCHARGE[s] / 1000}rb` : undefined}
+                    value={order.sizes[s] ?? 0}
+                    onChange={(v) => update({ sizes: { ...order.sizes, [s]: v } })}
+                  />
+                ))}
+              </div>
+            )}
+            <p className="mt-3 text-xs text-muted-foreground">
+              Total {q.qty} pcs{q.qty > 0 && q.qty < SHOP.minOrder && ` · minimal pemesanan ${SHOP.minOrder} pcs`} · Diskon mulai 12 pcs (lusinan), 50 pcs, dan 100 pcs.
+            </p>
+          </Section>
+
+          {/* Pemesan */}
+          <Section title="Data pemesan">
+            <div className="grid gap-3 sm:grid-cols-2">
+              <Field label="Nama pemesan *" value={order.customer.name} onChange={(v) => setCustomer({ name: v })} placeholder="Nama lengkap" />
+              <Field label="Instansi / komunitas" value={order.customer.company} onChange={(v) => setCustomer({ company: v })} placeholder="Opsional" />
+              <Field label="Nomor WhatsApp *" value={order.customer.phone} onChange={(v) => setCustomer({ phone: v })} placeholder="08…" inputMode="tel" />
+              <Field label="Target selesai" type="date" value={order.targetDate} onChange={(v) => update({ targetDate: v })} />
+              <Field className="sm:col-span-2" label="Alamat pengiriman" value={order.customer.address} onChange={(v) => setCustomer({ address: v })} placeholder="Jalan, kota, kode pos" />
+              <label className="block sm:col-span-2">
+                <span className="mb-1.5 block text-xs text-muted-foreground">Catatan</span>
+                <textarea
+                  value={order.notes}
+                  onChange={(e) => update({ notes: e.target.value })}
+                  rows={3}
+                  placeholder="Mis. kancing hitam, lengan pendek untuk 5 pcs…"
+                  className="w-full resize-none rounded-2xl border border-border bg-card px-4 py-3 text-sm outline-none focus:border-foreground/50"
+                />
+              </label>
+            </div>
+          </Section>
+        </div>
+
+        {/* Ringkasan */}
+        <aside className="min-w-0 lg:sticky lg:top-20">
+          <div className="paper p-6">
+            <Eyebrow>Ringkasan biaya</Eyebrow>
+            <QuoteTable q={q} fabricName={fabric.name} />
+            <Button size="lg" className="mt-5 w-full" disabled={!canSend || sending} onClick={send}>
+              <Send /> {sending ? 'Menyiapkan…' : 'Kirim pesanan via WhatsApp'}
+            </Button>
+            {!canSend && <p className="mt-2 text-center text-xs text-muted-foreground">Isi jumlah, nama, dan nomor WhatsApp dulu.</p>}
+            {canSend && <p className="mt-2 text-center text-xs text-muted-foreground">Gambar desain ikut terunduh — lampirkan di chat.</p>}
+            <div className="mt-4 grid grid-cols-2 gap-2 border-t border-border pt-4">
+              <Button variant="outline" size="sm" disabled={q.qty === 0} onClick={() => setPrint('spk')}>
+                <ClipboardList /> SPK produksi
+              </Button>
+              <Button variant="outline" size="sm" disabled={q.qty === 0} onClick={() => setPrint('invoice')}>
+                <FileText /> Invoice
+              </Button>
+            </div>
+          </div>
+        </aside>
+      </div>
+
+      {/* Bilah bawah HP */}
+      <div className="fixed inset-x-0 bottom-0 z-40 flex items-center gap-3 border-t border-border bg-background/95 px-4 py-3 backdrop-blur lg:hidden">
+        <div className="min-w-0 flex-1">
+          <p className="text-[0.65rem] tracking-[0.18em] text-muted-foreground uppercase">Total · {q.qty} pcs</p>
+          <p className="font-serif text-2xl leading-none tabular-nums">{rupiah(q.total)}</p>
+        </div>
+        <Button disabled={!canSend || sending} onClick={send}>
+          <Send /> WhatsApp
+        </Button>
+      </div>
+
+      {print && (
+        <PrintSheet
+          mode={print}
+          onClose={() => setPrint(null)}
+          onMode={setPrint}
+          number={number}
+          product={product}
+          design={design}
+          order={order}
+          sizes={sizes}
+          q={q}
+          fabricName={fabric.name}
+          previews={previews}
+        />
+      )}
+    </div>
+  )
+}
+
+function Section({ title, action, children }: { title: string; action?: React.ReactNode; children: React.ReactNode }) {
+  return (
+    <section className="paper p-5 sm:p-6">
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+        <h2 className="font-serif text-[1.75rem] leading-none">{title}</h2>
+        {action}
+      </div>
+      {children}
+    </section>
+  )
+}
+
+function Field({ label, className, onChange, ...props }: { label: string; className?: string; value: string; onChange: (v: string) => void } & Omit<React.InputHTMLAttributes<HTMLInputElement>, 'onChange' | 'value'>) {
+  return (
+    <label className={cn('block', className)}>
+      <span className="mb-1.5 block text-xs text-muted-foreground">{label}</span>
+      <input {...props} onChange={(e) => onChange(e.target.value)} className="h-11 w-full rounded-2xl border border-border bg-card px-4 text-sm outline-none focus:border-foreground/50" />
+    </label>
+  )
+}
+
+function Stepper({ label, note, value, onChange }: { label: string; note?: string; value: number; onChange: (v: number) => void }) {
+  return (
+    <div className={cn('rounded-2xl border p-3 transition-colors', value > 0 ? 'border-foreground/40 bg-card' : 'border-border')}>
+      <div className="flex items-baseline justify-between">
+        <span className="text-sm font-semibold">{label}</span>
+        {note && <span className="text-[0.65rem] text-muted-foreground">{note}</span>}
+      </div>
+      <div className="mt-2 flex items-center justify-between gap-1">
+        <button aria-label={`Kurangi ${label}`} onClick={() => onChange(Math.max(0, value - 1))} className="grid size-8 cursor-pointer place-items-center rounded-full border border-border hover:border-foreground/40">
+          <Minus className="size-3.5" />
+        </button>
+        <input
+          aria-label={`Jumlah ${label}`}
+          inputMode="numeric"
+          value={value}
+          onChange={(e) => onChange(Math.max(0, Number(e.target.value.replace(/\D/g, '')) || 0))}
+          className="w-10 bg-transparent text-center text-lg tabular-nums outline-none"
+        />
+        <button aria-label={`Tambah ${label}`} onClick={() => onChange(value + 1)} className="grid size-8 cursor-pointer place-items-center rounded-full border border-border hover:border-foreground/40">
+          <Plus className="size-3.5" />
+        </button>
+      </div>
+    </div>
+  )
+}
+
+function NamesTable({ rows, onChange }: { rows: NameRow[]; onChange: (rows: NameRow[]) => void }) {
+  const [paste, setPaste] = useState('')
+  const add = () => onChange([...rows, { id: uid('nm'), name: '', size: 'L', note: '' }])
+  const set = (id: string, p: Partial<NameRow>) => onChange(rows.map((r) => (r.id === id ? { ...r, ...p } : r)))
+  const importPaste = () => {
+    const parsed: NameRow[] = paste
+      .split('\n')
+      .map((line) => line.split(/\t|;|,/).map((c) => c.trim()))
+      .filter((c) => c[0])
+      .map((c) => {
+        const size = (SIZES.find((s) => s.toLowerCase() === (c[1] ?? '').toLowerCase()) ?? 'L') as Size
+        return { id: uid('nm'), name: c[0]!, size, note: c[2] ?? '' }
+      })
+    onChange([...rows.filter((r) => r.name.trim()), ...parsed])
+    setPaste('')
+  }
+  return (
+    <div>
+      <div className="overflow-hidden rounded-2xl border border-border">
+        <table className="w-full text-sm">
+          <thead className="bg-foreground/[0.03] text-left text-xs text-muted-foreground">
+            <tr>
+              <th className="w-8 px-3 py-2.5 font-medium">#</th>
+              <th className="px-3 py-2.5 font-medium">Nama (untuk bordir)</th>
+              <th className="w-24 px-3 py-2.5 font-medium">Ukuran</th>
+              <th className="hidden px-3 py-2.5 font-medium sm:table-cell">Catatan</th>
+              <th className="w-10" />
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((r, i) => (
+              <tr key={r.id} className="border-t border-border">
+                <td className="px-3 text-xs text-muted-foreground tabular-nums">{i + 1}</td>
+                <td className="px-1.5">
+                  <input value={r.name} onChange={(e) => set(r.id, { name: e.target.value })} placeholder="Nama" className="h-10 w-full bg-transparent px-1.5 outline-none" />
+                </td>
+                <td className="px-1.5">
+                  <select value={r.size} onChange={(e) => set(r.id, { size: e.target.value as Size })} className="h-10 w-full cursor-pointer bg-transparent px-1 outline-none">
+                    {SIZES.map((s) => (
+                      <option key={s}>{s}</option>
+                    ))}
+                  </select>
+                </td>
+                <td className="hidden px-1.5 sm:table-cell">
+                  <input value={r.note} onChange={(e) => set(r.id, { note: e.target.value })} placeholder="—" className="h-10 w-full bg-transparent px-1.5 outline-none" />
+                </td>
+                <td className="pr-2">
+                  <button aria-label="Hapus baris" onClick={() => onChange(rows.filter((x) => x.id !== r.id))} className="grid size-8 cursor-pointer place-items-center rounded-full text-foreground/40 hover:bg-foreground/5 hover:text-foreground">
+                    <Trash2 className="size-3.5" />
+                  </button>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+        <button onClick={add} className="flex w-full cursor-pointer items-center justify-center gap-1.5 border-t border-border py-3 text-sm text-foreground/70 hover:bg-foreground/[0.03] hover:text-foreground">
+          <Plus className="size-4" /> Tambah nama
+        </button>
+      </div>
+      <details className="mt-3 rounded-2xl border border-dashed border-border px-4 py-3">
+        <summary className="cursor-pointer text-sm text-muted-foreground">Tempel daftar dari Excel / WhatsApp</summary>
+        <p className="mt-2 text-xs text-muted-foreground">Satu orang per baris: Nama, Ukuran, Catatan (dipisah koma atau tab).</p>
+        <textarea value={paste} onChange={(e) => setPaste(e.target.value)} rows={4} placeholder={'Budi Santoso, L\nSiti Aminah, M, lengan pendek'} className="mt-2 w-full resize-none rounded-xl border border-border bg-card px-3 py-2 text-sm outline-none" />
+        <Button size="sm" variant="outline" disabled={!paste.trim()} onClick={importPaste}>
+          Masukkan ke daftar
+        </Button>
+      </details>
+    </div>
+  )
+}
+
+function buildMessage({ product, design, order, sizes, q, fabricName, number }: { product: Product; design: Design; order: OrderDraft; sizes: Partial<Record<Size, number>>; q: Quote; fabricName: string; number: string }) {
+  const lines: string[] = []
+  lines.push(`*PESANAN SERAGAM — ${number}*`)
+  lines.push('')
+  lines.push(`Model: ${product.name}`)
+  lines.push(`Bahan: ${fabricName}`)
+  lines.push(`Warna: ${product.colorSlots.map((s) => `${s.label} ${(design.colors[s.key] ?? s.default).toUpperCase()}`).join(', ')}`)
+  const layers = design.layers.filter((l) => !l.hidden)
+  if (layers.length) {
+    lines.push('')
+    lines.push('*Desain:*')
+    for (const l of layers) {
+      const p = layerPrice(l, product.printZones)
+      lines.push(`• ${l.technique === 'bordir' ? 'Bordir' : 'Sablon'} ${l.type === 'text' ? `"${l.text.replace(/\n/g, ' ')}"` : l.name} — ${SIDE_LABEL[l.side]}, ${p.label} (${rupiah(p.price)})`)
+    }
+  }
+  lines.push('')
+  lines.push('*Ukuran:*')
+  lines.push(SIZES.filter((s) => sizes[s]).map((s) => `${s}: ${sizes[s]}`).join(' · ') || '-')
+  if (order.useNames && order.names.some((n) => n.name.trim())) {
+    lines.push('')
+    lines.push('*Daftar nama:*')
+    order.names.filter((n) => n.name.trim()).forEach((n, i) => lines.push(`${i + 1}. ${n.name} (${n.size})${n.note ? ` — ${n.note}` : ''}`))
+  }
+  lines.push('')
+  lines.push(`Jumlah: ${q.qty} pcs`)
+  if (q.discount) lines.push(`Diskon: ${q.discountLabel} −${rupiah(q.discount)}`)
+  lines.push(`*Total: ${rupiah(q.total)}* (rata-rata ${rupiah(q.average)}/pcs)`)
+  lines.push('')
+  lines.push(`Pemesan: ${order.customer.name}${order.customer.company ? ` (${order.customer.company})` : ''}`)
+  lines.push(`WA: ${order.customer.phone}`)
+  if (order.customer.address) lines.push(`Alamat: ${order.customer.address}`)
+  if (order.targetDate) lines.push(`Target selesai: ${new Date(order.targetDate).toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' })}`)
+  if (order.notes) lines.push(`Catatan: ${order.notes}`)
+  lines.push('')
+  lines.push('(Gambar desain saya lampirkan.)')
+  return lines.join('\n')
+}

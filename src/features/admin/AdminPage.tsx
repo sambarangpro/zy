@@ -1,0 +1,88 @@
+import { useMemo } from 'react'
+import { ExternalLink, Images, Lock, LockOpen, Ruler, Tag } from 'lucide-react'
+import { useApp } from '@/app/store'
+import { navigate } from '@/app/router'
+import { Button, Eyebrow } from '@/components/ui/button'
+import { MockupDashboard } from '@/components/MockupDashboard'
+import { setActiveMockupId } from '@/services/mockupStorage'
+
+export function AdminPage() {
+  const { admin, setAdmin, mockups, setMockups, catalog } = useApp()
+  const stats = useMemo(() => {
+    const real = mockups.filter((m) => !m.id.startsWith('demo_'))
+    return {
+      models: catalog.length,
+      photos: real.length,
+      zones: real.reduce((n, m) => n + (m.printZones?.length ?? 0), 0),
+      parts: real.reduce((n, m) => n + (m.colorParts?.length ?? 0), 0),
+    }
+  }, [mockups, catalog])
+
+  if (!admin) {
+    return (
+      <div className="mx-auto flex max-w-md flex-1 flex-col items-center justify-center gap-4 px-6 py-24 text-center">
+        <Eyebrow>Admin</Eyebrow>
+        <h1 className="font-serif text-5xl leading-none">Khusus pemilik toko</h1>
+        <p className="text-muted-foreground">Halaman ini untuk mengatur foto mockup, titik cetak, dan harga.</p>
+        <Button size="lg" onClick={() => setAdmin(true)}>
+          <LockOpen /> Masuk mode admin
+        </Button>
+      </div>
+    )
+  }
+
+  return (
+    <div className="mx-auto w-full max-w-7xl px-4 pt-8 pb-16 sm:px-6">
+      <div className="flex flex-col gap-6 md:flex-row md:items-end md:justify-between">
+        <div>
+          <Eyebrow>Dasbor admin</Eyebrow>
+          <h1 className="mt-2 font-serif text-5xl leading-none sm:text-6xl">Kelola katalog</h1>
+          <p className="mt-3 max-w-xl text-muted-foreground">
+            Unggah foto seragam (4 sisi untuk Studio, depan & samping bergantungan untuk rak), tandai bagian kain yang bisa diwarnai, dan atur titik cetak beserta harganya.
+          </p>
+        </div>
+        <div className="flex gap-2">
+          <Button variant="outline" onClick={() => navigate({ name: 'rack' })}>
+            <ExternalLink /> Lihat rak
+          </Button>
+          <Button
+            variant="ghost"
+            onClick={() => {
+              setAdmin(false)
+              navigate({ name: 'rack' })
+            }}
+          >
+            <Lock /> Keluar admin
+          </Button>
+        </div>
+      </div>
+
+      <div className="mt-8 grid grid-cols-2 gap-3 md:grid-cols-4">
+        {[
+          { icon: Tag, label: 'Model di rak', value: stats.models },
+          { icon: Images, label: 'Mockup foto', value: stats.photos },
+          { icon: Ruler, label: 'Titik cetak', value: stats.zones },
+          { icon: Tag, label: 'Bagian berwarna', value: stats.parts },
+        ].map((s) => (
+          <div key={s.label} className="paper p-5">
+            <s.icon className="size-4 text-muted-foreground" />
+            <p className="mt-3 font-serif text-4xl leading-none tabular-nums">{s.value}</p>
+            <p className="mt-1 text-xs text-muted-foreground">{s.label}</p>
+          </div>
+        ))}
+      </div>
+
+      <div className="zy-legacy mt-10">
+        <MockupDashboard
+          mockups={mockups}
+          activeMockupId={null}
+          onMockupsChange={setMockups}
+          onSelectAndOpenCanvas={(id) => {
+            setActiveMockupId(id)
+            navigate({ name: 'studio', productId: `m-${id}` })
+          }}
+        />
+      </div>
+    </div>
+  )
+}

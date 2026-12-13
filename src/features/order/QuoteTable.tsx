@@ -1,0 +1,32 @@
+import type { Quote } from '@/lib/pricing'
+import { rupiah } from '@/lib/format'
+
+export function QuoteTable({ q, fabricName }: { q: Quote; fabricName: string }) {
+  return (
+    <div className="mt-4 space-y-2 text-sm">
+      <Row label={`Kain · ${fabricName}`} value={rupiah(q.garment)} hint="/pcs" />
+      <Row label="Sablon / bordir" value={rupiah(q.print)} hint="/pcs" />
+      <Row label={`${q.qty} pcs × ${rupiah(q.unit)}`} value={rupiah(q.qty * q.unit)} />
+      {q.surcharge > 0 && <Row label="Ukuran besar (XXL ke atas)" value={`+${rupiah(q.surcharge)}`} />}
+      {q.discount > 0 && <Row label={`Diskon ${q.discountLabel}`} value={`−${rupiah(q.discount)}`} />}
+      <div className="flex items-end justify-between border-t border-border pt-3">
+        <span className="text-muted-foreground">Total</span>
+        <span className="font-serif text-4xl leading-none tabular-nums">{rupiah(q.total)}</span>
+      </div>
+      {q.qty > 0 && <p className="text-right text-xs text-muted-foreground">rata-rata {rupiah(q.average)} / pcs</p>}
+    </div>
+  )
+}
+
+function Row({ label, value, hint }: { label: string; value: string; hint?: string }) {
+  return (
+    <div className="flex justify-between gap-3">
+      <span className="min-w-0 truncate text-muted-foreground">{label}</span>
+      <span className="shrink-0 tabular-nums">
+        {value}
+        {hint && <span className="text-xs text-muted-foreground">{hint}</span>}
+      </span>
+    </div>
+  )
+}
+
