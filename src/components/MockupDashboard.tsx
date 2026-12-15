@@ -175,14 +175,14 @@ interface DashboardSnapshot {
 function ensureAllSleeveZones(existing: PrintZone[]): PrintZone[] {
   const result = [...existing]
 
-  // 1. Front: Bahu / Lengan Kanan (Menyamping)
+  // 1. Front: Lengan Kanan
   const hasFrontRight = result.some(
     (z) => z.side === 'front' && (z.name.toLowerCase().includes('lengan kanan') || z.name.toLowerCase().includes('bahu kanan') || (z.x < 40 && z.name.toLowerCase().includes('lengan')))
   )
   if (!hasFrontRight) {
     result.push({
       id: 'z_front_sleeve_right',
-      name: 'Bahu / Lengan Kanan (Menyamping)',
+      name: 'Lengan Kanan',
       x: 23,
       y: 34,
       width: 14,
@@ -198,14 +198,14 @@ function ensureAllSleeveZones(existing: PrintZone[]): PrintZone[] {
     })
   }
 
-  // 2. Front: Bahu / Lengan Kiri (Menyamping)
+  // 2. Front: Lengan Kiri
   const hasFrontLeft = result.some(
     (z) => z.side === 'front' && (z.name.toLowerCase().includes('lengan kiri') || z.name.toLowerCase().includes('bahu kiri') || (z.x > 60 && z.name.toLowerCase().includes('lengan')))
   )
   if (!hasFrontLeft) {
     result.push({
       id: 'z_front_sleeve_left',
-      name: 'Bahu / Lengan Kiri (Menyamping)',
+      name: 'Lengan Kiri',
       x: 77,
       y: 34,
       width: 14,
@@ -221,14 +221,14 @@ function ensureAllSleeveZones(existing: PrintZone[]): PrintZone[] {
     })
   }
 
-  // 3. Back: Bahu / Lengan Kiri (Belakang)
+  // 3. Back: Lengan Kiri
   const hasBackLeft = result.some(
     (z) => z.side === 'back' && (z.name.toLowerCase().includes('lengan kiri') || z.name.toLowerCase().includes('bahu kiri') || (z.x < 40 && z.name.toLowerCase().includes('lengan')))
   )
   if (!hasBackLeft) {
     result.push({
       id: 'z_back_sleeve_left',
-      name: 'Bahu / Lengan Kiri (Belakang)',
+      name: 'Lengan Kiri',
       x: 23,
       y: 34,
       width: 14,
@@ -244,14 +244,14 @@ function ensureAllSleeveZones(existing: PrintZone[]): PrintZone[] {
     })
   }
 
-  // 4. Back: Bahu / Lengan Kanan (Belakang)
+  // 4. Back: Lengan Kanan
   const hasBackRight = result.some(
     (z) => z.side === 'back' && (z.name.toLowerCase().includes('lengan kanan') || z.name.toLowerCase().includes('bahu kanan') || (z.x > 60 && z.name.toLowerCase().includes('lengan')))
   )
   if (!hasBackRight) {
     result.push({
       id: 'z_back_sleeve_right',
-      name: 'Bahu / Lengan Kanan (Belakang)',
+      name: 'Lengan Kanan',
       x: 77,
       y: 34,
       width: 14,
@@ -267,14 +267,14 @@ function ensureAllSleeveZones(existing: PrintZone[]): PrintZone[] {
     })
   }
 
-  // 5. Left: Area Patch Lengan Kiri
+  // 5. Left: Lengan Kiri
   const hasLeftSleeve = result.some(
     (z) => z.side === 'left' && (z.name.toLowerCase().includes('lengan') || z.name.toLowerCase().includes('sleeve'))
   )
   if (!hasLeftSleeve) {
     result.push({
       id: 'z_left_sleeve',
-      name: 'Area Patch Lengan Kiri',
+      name: 'Lengan Kiri',
       x: 50,
       y: 35,
       width: 40,
@@ -289,14 +289,14 @@ function ensureAllSleeveZones(existing: PrintZone[]): PrintZone[] {
     })
   }
 
-  // 6. Right: Area Patch Lengan Kanan
+  // 6. Right: Lengan Kanan
   const hasRightSleeve = result.some(
     (z) => z.side === 'right' && (z.name.toLowerCase().includes('lengan') || z.name.toLowerCase().includes('sleeve'))
   )
   if (!hasRightSleeve) {
     result.push({
       id: 'z_right_sleeve',
-      name: 'Area Patch Lengan Kanan',
+      name: 'Lengan Kanan',
       x: 50,
       y: 35,
       width: 40,
@@ -547,10 +547,12 @@ export const MockupDashboard: React.FC<MockupDashboardProps> = ({
       name:
         preset?.name ||
         (selectedSide === 'front'
-          ? 'Dada Kiri (10×10cm)'
+          ? 'Dada Kiri'
           : selectedSide === 'back'
-          ? 'Punggung A3'
-          : 'Patch Lengan'),
+          ? 'Punggung'
+          : selectedSide === 'left'
+          ? 'Lengan Kiri'
+          : 'Lengan Kanan'),
       x: preset?.x ?? (selectedSide === 'front' ? 68 : 50),
       y: preset?.y ?? (selectedSide === 'front' ? 32 : 45),
       width: preset?.width ?? 20,
@@ -3231,7 +3233,7 @@ export const MockupDashboard: React.FC<MockupDashboardProps> = ({
                                 type="button"
                                 onClick={() =>
                                   handleAddPrintZone({
-                                    name: 'Dada Kiri (10×10cm)',
+                                    name: 'Dada Kiri',
                                     x: 68,
                                     y: 32,
                                     width: 20,
@@ -3248,7 +3250,7 @@ export const MockupDashboard: React.FC<MockupDashboardProps> = ({
                                 type="button"
                                 onClick={() =>
                                   handleAddPrintZone({
-                                    name: 'Dada Kanan (10×10cm)',
+                                    name: 'Dada Kanan',
                                     x: 32,
                                     y: 32,
                                     width: 20,
@@ -3265,7 +3267,7 @@ export const MockupDashboard: React.FC<MockupDashboardProps> = ({
                                 type="button"
                                 onClick={() =>
                                   handleAddPrintZone({
-                                    name: 'Area Cetak Depan Maks (A3)',
+                                    name: 'Depan penuh',
                                     x: 50,
                                     y: 45,
                                     width: 52,
@@ -3282,7 +3284,7 @@ export const MockupDashboard: React.FC<MockupDashboardProps> = ({
                                 type="button"
                                 onClick={() =>
                                   handleAddPrintZone({
-                                    name: 'Bahu / Lengan Kanan (Menyamping)',
+                                    name: 'Lengan Kanan',
                                     x: 23,
                                     y: 34,
                                     width: 14,
@@ -3302,7 +3304,7 @@ export const MockupDashboard: React.FC<MockupDashboardProps> = ({
                                 type="button"
                                 onClick={() =>
                                   handleAddPrintZone({
-                                    name: 'Bahu / Lengan Kiri (Menyamping)',
+                                    name: 'Lengan Kiri',
                                     x: 77,
                                     y: 34,
                                     width: 14,
@@ -3325,7 +3327,7 @@ export const MockupDashboard: React.FC<MockupDashboardProps> = ({
                                 type="button"
                                 onClick={() =>
                                   handleAddPrintZone({
-                                    name: 'Area Punggung Maks (A3+)',
+                                    name: 'Punggung penuh',
                                     x: 50,
                                     y: 45,
                                     width: 54,
@@ -3342,7 +3344,7 @@ export const MockupDashboard: React.FC<MockupDashboardProps> = ({
                                 type="button"
                                 onClick={() =>
                                   handleAddPrintZone({
-                                    name: 'Tengkuk Belakang (8×8cm)',
+                                    name: 'Tengkuk',
                                     x: 50,
                                     y: 16,
                                     width: 16,
@@ -3359,7 +3361,7 @@ export const MockupDashboard: React.FC<MockupDashboardProps> = ({
                                 type="button"
                                 onClick={() =>
                                   handleAddPrintZone({
-                                    name: 'Bahu / Lengan Kiri (Belakang)',
+                                    name: 'Lengan Kiri',
                                     x: 23,
                                     y: 34,
                                     width: 14,
@@ -3379,7 +3381,7 @@ export const MockupDashboard: React.FC<MockupDashboardProps> = ({
                                 type="button"
                                 onClick={() =>
                                   handleAddPrintZone({
-                                    name: 'Bahu / Lengan Kanan (Belakang)',
+                                    name: 'Lengan Kanan',
                                     x: 77,
                                     y: 34,
                                     width: 14,

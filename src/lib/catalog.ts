@@ -59,7 +59,6 @@ const ART_ZONES: PrintZone[] = PRINT_ZONES.filter(
   // Siluet ilustrasi lebih sempit dari foto: rapatkan titik dada.
   x: z.x === 68 ? 64 : z.x === 32 ? 36 : z.x,
   y: z.y === 32 ? 30 : z.y,
-  name: z.name.replace('(10×10cm)', '').replace(/Area Cetak (Depan|Punggung) Maks/, '$1 penuh').trim(),
 }))
 
 function artSlots(kind: GarmentKind, body: string, sleeves: string, trim: string): ColorSlot[] {
