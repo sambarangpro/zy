@@ -7,7 +7,7 @@ import type { ViewSide } from '@/types'
 import { ZyLogo } from '@/components/brand/ZyLogo'
 import { Button, Chip } from '@/components/ui/button'
 import { SIDE_LABEL, type Product } from '@/lib/catalog'
-import type { Design } from '@/lib/design'
+import { finishNotes, techniqueLabel, type Design } from '@/lib/design'
 import { activeSeams } from '@/lib/model3d'
 import { layerPrice, SIZES, type Quote, type Size } from '@/lib/pricing'
 import { rupiah } from '@/lib/format'
@@ -140,10 +140,15 @@ export function PrintSheet({ mode, onMode, onClose, number, product, design, ord
                       <tr key={l.id} className="border-b border-neutral-100 align-top">
                         <td className="py-0.5 pr-2 text-neutral-400">{i + 1}</td>
                         <td className="py-0.5 pr-2">
-                          <b>{l.technique === 'bordir' ? 'Bordir' : 'Sablon'}</b> {l.type === 'text' ? `“${l.text.replace(/\n/g, ' ')}” (${l.font})` : l.name}
+                          <b>{techniqueLabel(l)}</b> {l.type === 'text' ? `“${l.text.replace(/\n/g, ' ')}” (${l.font})` : l.name}
                           <span className="block text-neutral-500">
                             {SIDE_LABEL[l.side]} · {p.label}
                           </span>
+                          {finishNotes(l).map((n) => (
+                            <span key={n} className="block text-neutral-500">
+                              – {n}
+                            </span>
+                          ))}
                         </td>
                         {!spk && <td className="py-0.5 text-right tabular-nums">{rupiah(p.price)}</td>}
                       </tr>

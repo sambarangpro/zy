@@ -14,6 +14,8 @@ export function useHistory<T>(initial: T, limit = 80) {
   const presentRef = useRef(present)
   presentRef.current = present
   const [, force] = useState(0)
+  /** Sedang preview (menyeret / menggeser slider), belum dicatat. */
+  const [previewing, setPreviewing] = useState(false)
 
   const push = (prev: T) => {
     past.current.push(prev)
@@ -28,10 +30,14 @@ export function useHistory<T>(initial: T, limit = 80) {
     push(prev)
     presentRef.current = value
     setPresent(value)
+    setPreviewing(false)
   }, [])
 
   const preview = useCallback((next: T | ((prev: T) => T)) => {
-    if (anchor.current === null) anchor.current = presentRef.current
+    if (anchor.current === null) {
+      anchor.current = presentRef.current
+      setPreviewing(true)
+    }
     const value = typeof next === 'function' ? (next as (p: T) => T)(presentRef.current) : next
     presentRef.current = value
     setPresent(value)
@@ -41,6 +47,7 @@ export function useHistory<T>(initial: T, limit = 80) {
     if (anchor.current === null) return
     if (anchor.current !== presentRef.current) push(anchor.current)
     anchor.current = null
+    setPreviewing(false)
     force((n) => n + 1)
   }, [])
 
@@ -67,6 +74,7 @@ export function useHistory<T>(initial: T, limit = 80) {
     anchor.current = null
     presentRef.current = value
     setPresent(value)
+    setPreviewing(false)
   }, [])
 
   return {
@@ -78,6 +86,7 @@ export function useHistory<T>(initial: T, limit = 80) {
     redo,
     reset,
     canUndo: past.current.length > 0 || anchor.current !== null,
+    previewing,
     canRedo: future.current.length > 0,
   }
 }

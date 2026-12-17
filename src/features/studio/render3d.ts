@@ -5,7 +5,7 @@
 // ==========================================================
 import type { PrintZone, ViewSide } from '@/types'
 import type { Product } from '@/lib/catalog'
-import type { Design, DesignLayer } from '@/lib/design'
+import { layerAspect, stitchColorsOf, type Design, type DesignLayer, type StitchColor, type TextLayer } from '@/lib/design'
 import { assetUrl } from '@/lib/assets'
 import { layerCm, seamInfo, SEAM_SIDES, SIDE_POLA, SIDE_VIEW, YOKE_KEY, type Model3DSpec, type View3D, type Viewer3D } from '@/lib/model3d'
 import { loadLayerAssets, paintLayer, type LayerAssets } from './render'
@@ -65,6 +65,51 @@ export interface DrawDesignOptions {
   zones?: PrintZone[]
   /** Lapisan terpilih diberi kotak putus-putus. */
   selectedId?: string | null
+  /** Penampil pemilik kanvas: bila model punya efek teknik (PDH), lapisan digambar lewat drawLayer(). */
+  viewer?: Viewer3D
+  /** Selama ukuran/posisi digeser: efek bordir lama direntang (cepat), dihitung ulang saat dilepas. */
+  draft?: boolean
+}
+
+// ---------------------------------------------------------------
+// Sumber gambar untuk drawLayer(): harus objek yang sama selama isinya sama, karena
+// penampil menyimpan hasil hitungan efek (relief bordir) per objek sumber.
+// ---------------------------------------------------------------
+const flipped = new WeakMap<HTMLImageElement, HTMLCanvasElement>()
+const textSources = new Map<string, HTMLCanvasElement>()
+
+function textSource(l: TextLayer) {
+  const key = JSON.stringify([l.text, l.font, l.weight, l.color, l.letterSpacing, l.flipX])
+  let c = textSources.get(key)
+  if (!c) {
+    const W = 1600
+    c = document.createElement('canvas')
+    c.width = W
+    c.height = Math.max(8, Math.round(W * layerAspect(l)))
+    const g = c.getContext('2d')!
+    g.translate(W / 2, c.height / 2)
+    paintLayer(g, { ...l, rotation: 0 }, W, { images: new Map() })
+    if (textSources.size > 40) textSources.delete(textSources.keys().next().value!)
+    textSources.set(key, c)
+  }
+  return c
+}
+
+function layerSource(l: DesignLayer, assets: LayerAssets): CanvasImageSource | null {
+  if (l.type === 'text') return textSource(l)
+  const img = assets.images.get(l.src)
+  if (!img || !l.flipX) return img ?? null
+  let c = flipped.get(img)
+  if (!c) {
+    c = document.createElement('canvas')
+    c.width = img.naturalWidth
+    c.height = img.naturalHeight
+    const g = c.getContext('2d')!
+    g.scale(-1, 1)
+    g.drawImage(img, -c.width, 0)
+    flipped.set(img, c)
+  }
+  return c
 }
 
 /** Gambar semua lapisan ke kanvas atlas (size × size piksel = sisi_cm × sisi_cm). */
@@ -74,27 +119,55 @@ export function drawDesign3D(
   model: Model3DSpec,
   layers: DesignLayer[],
   assets: LayerAssets,
-  { mask, zones = [], selectedId = null }: DrawDesignOptions,
+  { mask, zones = [], selectedId = null, viewer, draft = false }: DrawDesignOptions,
 ) {
   const k = size / model.info.atlas.sisi_cm
   ctx.setTransform(1, 0, 0, 1, 0, 0)
   ctx.globalAlpha = 1
   ctx.globalCompositeOperation = 'source-over'
-  ctx.clearRect(0, 0, size, size)
 
-  for (const l of layers) {
-    if (l.hidden) continue
-    const [rx, ry, rw, rh] = model.info.pola[SIDE_POLA[l.side]].rect_cm
-    const b = layerCm(model, l)
-    ctx.save()
-    ctx.beginPath()
-    ctx.rect(rx * k, ry * k, rw * k, rh * k)
-    ctx.clip()
-    ctx.translate(b.cx * k, b.cy * k)
-    ctx.globalAlpha = l.opacity
-    paintLayer(ctx, l, b.w * k, assets)
-    ctx.restore()
+  if (model.effects && viewer?.drawLayer && viewer.clearDesign) {
+    // PDH: penampil menggambar tiap lapisan beserta efek sablon/bordirnya
+    viewer.clearDesign()
+    for (const l of layers) {
+      if (l.hidden) continue
+      const src = layerSource(l, assets)
+      if (!src) continue
+      const b = layerCm(model, l)
+      ctx.globalAlpha = l.opacity
+      viewer.drawLayer(src, {
+        x: b.cx,
+        y: b.cy,
+        w: b.w,
+        h: b.h,
+        rot: l.rotation,
+        pola: SIDE_POLA[l.side],
+        technique: l.finish,
+        colors: stitchColorsOf(l),
+        threadSize: l.threadSize,
+        patch: l.patch,
+        draft,
+      })
+      ctx.globalAlpha = 1
+    }
+  } else {
+    ctx.clearRect(0, 0, size, size)
+    for (const l of layers) {
+      if (l.hidden) continue
+      const [rx, ry, rw, rh] = model.info.pola[SIDE_POLA[l.side]].rect_cm
+      const b = layerCm(model, l)
+      ctx.save()
+      ctx.beginPath()
+      ctx.rect(rx * k, ry * k, rw * k, rh * k)
+      ctx.clip()
+      ctx.translate(b.cx * k, b.cy * k)
+      ctx.globalAlpha = l.opacity
+      paintLayer(ctx, l, b.w * k, assets)
+      ctx.restore()
+    }
   }
+  ctx.setTransform(1, 0, 0, 1, 0, 0)
+  ctx.globalAlpha = 1
   // Potong mengikuti potongan pola
   ctx.globalCompositeOperation = 'destination-in'
   ctx.drawImage(mask, 0, 0, size, size)
@@ -174,7 +247,7 @@ export function render3DFront(model: Model3DSpec, colors: Record<string, string>
   const job = queue.then(async () => {
     const { kaos, box } = await hiddenViewer(model)
     applyColors(kaos, model, colors)
-    drawDesign3D(kaos.designCtx, kaos.designCanvas.width, model, [], { images: new Map() }, { mask: kaos.maskImage })
+    drawDesign3D(kaos.designCtx, kaos.designCanvas.width, model, [], { images: new Map() }, { mask: kaos.maskImage, viewer: kaos })
     kaos.updateDesign()
     await viewNow(kaos, 'depan')
     const scale = height / (Math.max(1, box.clientHeight) * kaos.renderer.getPixelRatio())
@@ -193,7 +266,7 @@ export function render3DSides(product: Product, design: Design, height: number) 
     applyColors(kaos, model, design.colors, design.seams)
     const layers = design.layers.filter((l) => !l.hidden)
     const assets = await loadLayerAssets(layers)
-    drawDesign3D(kaos.designCtx, kaos.designCanvas.width, model, layers, assets, { mask: kaos.maskImage })
+    drawDesign3D(kaos.designCtx, kaos.designCanvas.width, model, layers, assets, { mask: kaos.maskImage, viewer: kaos })
     kaos.updateDesign()
 
     const used = new Set(layers.map((l) => l.side))
@@ -213,4 +286,19 @@ export function render3DSides(product: Product, design: Design, height: number) 
   })
   queue = job.catch(() => null)
   return job
+}
+
+/**
+ * Warna-warna gambar untuk bordir (PDH): dipisah per warna, tiap warna diberi tusukan bawaan
+ * (garis & huruf yang lebih sempit dari ±7 mm ditarik, bidang lebar diarsir, arah 45°).
+ */
+export async function analyzeStitchColors(src: string, widthCm: number): Promise<StitchColor[]> {
+  const [{ analyzeColors }, img] = await Promise.all([import('@/lib/pdh3d'), loadLayerAssets([{ type: 'image', src } as DesignLayer])])
+  const el = img.images.get(src)
+  if (!el) return []
+  try {
+    return analyzeColors(el).map((c) => ({ hex: c.hex, angle: 45, stitch: c.stroke * widthCm * 10 < 7 ? 'tarik' : 'arsir' }))
+  } catch {
+    return [] // gambar tanpa izin baca piksel (CORS): bordir tanpa pemisahan warna
+  }
 }

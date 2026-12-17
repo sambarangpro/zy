@@ -1,0 +1,121 @@
+// ==========================================================
+// Foto gantung dari admin diseragamkan ke kanvas 200 × 310 yang sama,
+// supaya baju tidak berubah ukuran saat berputar dari samping ke depan,
+// dan kawat pengait di foto tepat di bawah tali / rel rak (tengah atas kanvas).
+// ==========================================================
+import { loadImage } from '@/lib/assets'
+
+const RAIL_RATIO = 200 / 310
+const MAX_FIT_H = 960
+const fittedCache = new Map<string, Promise<(string | undefined)[]>>()
+
+export interface HookSpot {
+  /** Tengah kawat pengait (px asli foto). */
+  x: number
+  /** Baris teratas pengait (px asli); bagian kosong di atasnya dipotong. */
+  top: number
+}
+
+/**
+ * Cari kawat pengait: baris berisi paling atas pada foto berlatar transparan, lalu kolom
+ * terpadat di pita tipis di bawahnya. Foto berlatar pekat (tanpa transparansi) → tengah atas.
+ */
+export function findHook(img: HTMLImageElement): HookSpot {
+  const w = img.naturalWidth
+  const h = img.naturalHeight
+  const fallback = { x: w / 2, top: 0 }
+  try {
+    const band = Math.max(8, Math.round(h * 0.25))
+    const canvas = document.createElement('canvas')
+    canvas.width = w
+    canvas.height = band
+    const ctx = canvas.getContext('2d', { willReadFrequently: true })
+    if (!ctx) return fallback
+    ctx.drawImage(img, 0, 0)
+    const data = ctx.getImageData(0, 0, w, band).data
+    const solid = (x: number, y: number) => data[(y * w + x) * 4 + 3] > 160
+    if (solid(0, 0) && solid(w - 1, 0)) return fallback
+
+    let first = -1
+    for (let y = 0; y < band && first < 0; y++) {
+      for (let x = 0; x < w; x++) {
+        if (solid(x, y)) {
+          first = y
+          break
+        }
+      }
+    }
+    if (first < 0) return fallback
+
+    // Kolom terpadat di pita setinggi ±3% foto = batang kawat pengait
+    const end = Math.min(band, first + Math.max(6, Math.round(h * 0.03)))
+    const counts = new Array<number>(w).fill(0)
+    for (let y = first; y < end; y++) for (let x = 0; x < w; x++) if (solid(x, y)) counts[x]++
+    const max = Math.max(...counts)
+    let sum = 0
+    let n = 0
+    counts.forEach((c, x) => {
+      if (c >= max * 0.5) {
+        sum += (x + 0.5) * c
+        n += c
+      }
+    })
+    if (!n) return fallback
+    const x = sum / n
+
+    // Puncak kawat itu sendiri (abaikan bintik lepas di tempat lain)
+    const x0 = Math.max(0, Math.floor(x) - 3)
+    const x1 = Math.min(w - 1, Math.ceil(x) + 3)
+    let top = first
+    search: for (let y = first; y < band; y++) {
+      for (let xx = x0; xx <= x1; xx++) {
+        if (solid(xx, y)) {
+          top = y
+          break search
+        }
+      }
+    }
+    return { x, top }
+  } catch {
+    // Foto lintas domain tidak bisa dibaca pikselnya
+    return fallback
+  }
+}
+
+export function fitPhotoSet(srcs: (string | undefined)[]) {
+  const key = srcs.map((s) => (s ? `${s.length}:${s.slice(0, 64)}:${s.slice(-64)}` : '')).join('|')
+  const cached = fittedCache.get(key)
+  if (cached) return cached
+  const job = (async () => {
+    try {
+      const imgs = await Promise.all(srcs.map((s) => (s ? loadImage(s) : Promise.resolve(null))))
+      const spots = imgs.map((img) => (img ? findHook(img) : null))
+      const real = imgs.flatMap((img, i) => (img && spots[i] ? [{ img, spot: spots[i] }] : []))
+      if (!real.length) return srcs
+      // Lebar cukup untuk tiap foto setelah pengaitnya ditaruh di tengah
+      const needW = Math.max(...real.map(({ img, spot }) => 2 * Math.max(spot.x, img.naturalWidth - spot.x)))
+      const h = Math.max(...real.map(({ img, spot }) => img.naturalHeight - spot.top), needW / RAIL_RATIO)
+      const canvasW = h * RAIL_RATIO
+      const k = Math.min(1, MAX_FIT_H / h)
+      return await Promise.all(
+        imgs.map(async (img, idx) => {
+          const spot = spots[idx]
+          if (!img || !spot) return srcs[idx]
+          const canvas = document.createElement('canvas')
+          canvas.width = Math.round(canvasW * k)
+          canvas.height = Math.round(h * k)
+          const ctx = canvas.getContext('2d')
+          if (!ctx) return srcs[idx]
+          ctx.imageSmoothingQuality = 'high'
+          ctx.drawImage(img, canvas.width / 2 - spot.x * k, -spot.top * k, img.naturalWidth * k, img.naturalHeight * k)
+          const blob = await new Promise<Blob | null>((r) => canvas.toBlob(r, 'image/png'))
+          return blob ? URL.createObjectURL(blob) : srcs[idx]
+        }),
+      )
+    } catch {
+      return srcs
+    }
+  })()
+  fittedCache.set(key, job)
+  return job
+}

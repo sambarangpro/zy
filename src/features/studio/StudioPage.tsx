@@ -5,11 +5,11 @@ import { useApp } from '@/app/store'
 import { navigate } from '@/app/router'
 import { Button } from '@/components/ui/button'
 import { CATEGORY_LABEL, SIDE_LABEL, type Product } from '@/lib/catalog'
-import { layerAspect, type Design, type DesignLayer, type DesignSeam, type ImageLayer, type TextLayer } from '@/lib/design'
+import { finishFamily, isEmbroidery, layerAspect, techniqueLabel, type Design, type DesignLayer, type DesignSeam, type Finish, type ImageLayer, type TextLayer } from '@/lib/design'
 import { garmentPrice, layerPrice, printCostPerPcs } from '@/lib/pricing'
 import { readImageFile, removeWhiteBackground } from '@/lib/assets'
 import { luminance } from '@/features/garment-art/art-data'
-import { polaAspect, seamInfo, SEAM_LABEL, SEAM_SIDE_VIEW, SEAM_SIDES, YOKE_KEY, type SeamSide } from '@/lib/model3d'
+import { polaAspect, polaWidth, seamInfo, SEAM_LABEL, SEAM_SIDE_VIEW, SEAM_SIDES, YOKE_KEY, type SeamSide } from '@/lib/model3d'
 import { rupiah, uid, clamp } from '@/lib/format'
 import { cn } from '@/lib/utils'
 import { useHistory } from './useHistory'
@@ -55,6 +55,10 @@ function Studio({ product, initial }: { product: Product; initial: Design }) {
   const [sheet, setSheet] = useState<Tool | 'ubah' | null>(null) // lembar bawah (HP)
   const [showZones, setShowZones] = useState(false)
   const [busy, setBusy] = useState<string | null>(null)
+  // PDH 3D (model dengan efek teknik): teknik gambar berikutnya = yang terakhir dipilih; letak gambar baru
+  const effects = !!product.model3d?.effects
+  const [lastFinish, setLastFinish] = useState<Finish | undefined>('bordir')
+  const [placeAt, setPlaceAt] = useState('')
 
   // Simpan otomatis
   const first = useRef(true)
@@ -92,12 +96,38 @@ function Studio({ product, initial }: { product: Product; initial: Design }) {
   /** Lebar terbesar (0–1) agar logo muat di kotak titik cetak. */
   const fitInZone = (zone: PrintZone, aspect: number, maxW = 1) =>
     clamp(Math.min(maxW, (zone.width / 100) * 0.92, ((zone.height / 100) * boxAspect(zone.side) * 0.92) / aspect), 0.03, 1)
-  const findZone = (re: RegExp) => sideZones.find((z) => re.test(z.name))
+  /** Titik cetak yang dipilih di "Letak" (PDH), atau titik bawaan yang cocok di sisi ini. */
+  const chosenZone = effects ? product.printZones.find((z) => z.id === placeAt) : undefined
+  const findZone = (re: RegExp) => chosenZone ?? sideZones.find((z) => re.test(z.name))
 
-  const addLayer = (layer: DesignLayer) => {
+  /** Warna bordir gambar (PDH): dipisah per warna, lebar dalam cm menentukan tusukan bawaannya. */
+  const analyzeFor = async (l: ImageLayer, src = l.src) => {
+    const model = product.model3d
+    if (!model) return undefined
+    const colors = await (await import('./render3d')).analyzeStitchColors(src, l.w * polaWidth(model, l.side))
+    return colors.length ? colors : undefined
+  }
+
+  const addLayer = async (raw: DesignLayer) => {
+    let layer = raw
+    if (effects) {
+      // Teknik terakhir yang dipilih; gambar bordir langsung dipisah per warnanya
+      layer = lastFinish ? { ...layer, finish: lastFinish, technique: finishFamily(lastFinish) } : { ...layer, finish: undefined }
+      if (chosenZone && layer.side !== chosenZone.side) layer = { ...layer, side: chosenZone.side }
+      if (layer.type === 'image' && isEmbroidery(layer.finish)) layer = { ...layer, stitchColors: await analyzeFor(layer) }
+      if (chosenZone && chosenZone.side !== side) setSide(chosenZone.side)
+    }
     setLayers((ls) => [...ls, layer])
     setSelectedId(layer.id)
     setSheet(null)
+  }
+
+  /** Ganti teknik lapisan (PDH); pilihan ini juga dipakai gambar berikutnya. */
+  const setFinish = async (l: DesignLayer, f?: Finish) => {
+    setLastFinish(f)
+    if (!f) return patch(l.id, { finish: undefined })
+    const colors = l.type === 'image' && isEmbroidery(f) && !l.stitchColors?.length ? await analyzeFor(l) : l.stitchColors
+    patch(l.id, { finish: f, technique: finishFamily(f), stitchColors: colors })
   }
 
   const baseLayer = (name: string): Omit<DesignLayer, 'type'> & { name: string } => ({
@@ -127,7 +157,7 @@ function Studio({ product, initial }: { product: Product; initial: Design }) {
           aspect,
           ...(zone && i === 0 ? { x: zone.x / 100, y: zone.y / 100, w: fitInZone(zone, aspect, 0.3) } : { y: 0.32 + i * 0.04 }),
         }
-        addLayer(layer)
+        await addLayer(layer)
       }
     } finally {
       setBusy(null)
@@ -145,7 +175,11 @@ function Studio({ product, initial }: { product: Product; initial: Design }) {
     ...extra,
   })
 
-  const onText = () => addLayer(textLayer('TEKS ANDA', { w: 0.34, y: 0.3 }))
+  const onText = () => {
+    const zone = chosenZone
+    const t = textLayer('TEKS ANDA', { w: 0.34, y: 0.3 })
+    addLayer(zone ? { ...t, x: zone.x / 100, y: zone.y / 100, w: fitInZone(zone, layerAspect(t), 0.34) } : t)
+  }
   const onName = () => {
     const zone = findZone(/dada kanan/i) ?? findZone(/atas saku kanan/i) ?? findZone(/dada/i)
     addLayer(textLayer('NAMA LENGKAP', { technique: 'bordir', w: zone ? Math.min(0.2, (zone.width / 100) * 0.9) : 0.2, x: zone ? zone.x / 100 : 0.62, y: zone ? zone.y / 100 : 0.3, letterSpacing: 0.06 }))
@@ -205,7 +239,9 @@ function Studio({ product, initial }: { product: Product; initial: Design }) {
     setBusy('Membersihkan latar…')
     try {
       const src = await removeWhiteBackground(selected.src)
-      patch(selected.id, { src })
+      // Warna bordir dihitung ulang dari gambar yang sudah bersih
+      const stitchColors = effects && selected.stitchColors?.length ? await analyzeFor(selected, src) : selected.stitchColors
+      patch(selected.id, { src, stitchColors })
     } finally {
       setBusy(null)
     }
@@ -327,7 +363,15 @@ function Studio({ product, initial }: { product: Product; initial: Design }) {
           />
         )
       case 'tambah':
-        return <AddPanel onUpload={onUpload} onText={onText} onName={onName} onFlag={onFlag} />
+        return (
+          <AddPanel
+            onUpload={onUpload}
+            onText={onText}
+            onName={onName}
+            onFlag={onFlag}
+            place={effects ? { zones: product.printZones, value: placeAt, onChange: setPlaceAt } : undefined}
+          />
+        )
       case 'posisi':
         return <ZonePanel zones={sideZones} selected={selected} side={side} onPlace={onPlace} />
       case 'lapisan':
@@ -356,6 +400,7 @@ function Studio({ product, initial }: { product: Product; initial: Design }) {
             onRemove={() => remove(selected.id)}
             onDuplicate={() => duplicate(selected.id)}
             onRemoveWhite={removeWhite}
+            onFinish={effects ? (f) => setFinish(selected, f) : undefined}
           />
         ) : null
     }
@@ -434,6 +479,7 @@ function Studio({ product, initial }: { product: Product; initial: Design }) {
               onCommit={history.commit}
               showZones={showZones || tool === 'posisi' || sheet === 'posisi'}
               onDropFiles={onUpload}
+              draft={history.previewing}
               className="flex-1"
             />
           </Suspense>
@@ -578,7 +624,7 @@ function PriceSummary({ product, layers, garment, perPcs, onOrder, onExport }: {
           return (
             <div key={l.id} className="flex justify-between gap-3">
               <span className="min-w-0 truncate text-muted-foreground">
-                {l.technique === 'bordir' ? 'Bordir' : 'Sablon'} · {p.label.replace(/\s*\(.*\)/, '')}
+                {techniqueLabel(l)} · {p.label.replace(/\s*\(.*\)/, '')}
               </span>
               <span className="shrink-0 tabular-nums">{rupiah(p.price)}</span>
             </div>

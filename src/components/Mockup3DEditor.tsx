@@ -9,6 +9,7 @@ import { Box, Eye, Save, Upload, X } from 'lucide-react'
 import type { MockupTemplate, PrintZone, ViewSide } from '@/types'
 import { MODELS_3D, SIDE_VIEW, type Model3DKey, type Viewer3D } from '@/lib/model3d'
 import { SIDE_LABEL, zonesOf3D } from '@/lib/catalog'
+import { FINISHES, FINISH_LABEL, type Finish } from '@/lib/design'
 import { applyColors, createViewer, drawDesign3D } from '@/features/studio/render3d'
 
 interface Props {
@@ -103,6 +104,7 @@ export function Mockup3DEditor({ item, onClose, onSave }: Props) {
   const [d50, setD50] = useState(item.discount50 ?? 10000)
   const [d100, setD100] = useState(item.discount100 ?? 15000)
   const [zones, setZones] = useState<PrintZone[]>(() => zonesOf3D(key, item))
+  const [finishPrices, setFinishPrices] = useState<Partial<Record<Finish, number>>>(item.finishPrices ?? {})
   // Foto gantungan untuk rak beranda (menggantikan ilustrasi bawaan)
   const [hangerFront, setHangerFront] = useState(item.hangerFrontImg)
   const [hangerSide, setHangerSide] = useState(item.hangerSideImg)
@@ -206,6 +208,7 @@ export function Mockup3DEditor({ item, onClose, onSave }: Props) {
         discount50: Number(d50) || 0,
         discount100: Number(d100) || 0,
         printZones: zones.map((z) => ({ ...z, name: z.name.trim() || z.id, price: Number(z.price) || 0 })),
+        finishPrices: model.effects ? Object.fromEntries(FINISHES.map((f) => [f, Number(finishPrices[f]) || 0])) : item.finishPrices,
         createdAt: item.createdAt || Date.now(),
       },
       openStudio,
@@ -435,6 +438,34 @@ export function Mockup3DEditor({ item, onClose, onSave }: Props) {
               ))}
             </div>
           </section>
+
+          {model.effects && (
+            <section className="space-y-2 border-b border-border p-4">
+              <div>
+                <p className="text-[12px] font-semibold">Tambahan harga per teknik</p>
+                <p className="text-[10px] text-muted-foreground">Ditambahkan ke harga titik cetak, untuk tiap gambar. Rp 0 = tanpa tambahan; “Tanpa efek” selalu tanpa tambahan.</p>
+              </div>
+              <div className="space-y-1.5">
+                {FINISHES.map((f) => (
+                  <label key={f} className="flex items-center justify-between gap-2 rounded-xl border border-border bg-card px-2.5 py-2">
+                    <span className="min-w-0 truncate text-[12px] font-semibold">{FINISH_LABEL[f]}</span>
+                    <span className="flex items-center gap-1 rounded-lg border border-border bg-background px-1.5 py-1 text-[11px] tabular-nums">
+                      <span className="text-muted-foreground">+Rp</span>
+                      <input
+                        type="number"
+                        min={0}
+                        step={1000}
+                        value={finishPrices[f] ?? 0}
+                        onChange={(e) => setFinishPrices((p) => ({ ...p, [f]: Number(e.target.value) }))}
+                        className="w-16 bg-transparent text-right font-bold outline-none"
+                        aria-label={`Tambahan harga ${FINISH_LABEL[f]}`}
+                      />
+                    </span>
+                  </label>
+                ))}
+              </div>
+            </section>
+          )}
 
           <section className="space-y-2 p-4">
             <div>

@@ -5,6 +5,49 @@ import type { ViewSide } from '@/types'
 
 export type Technique = 'sablon' | 'bordir'
 
+// ---------------------------------------------------------------
+// Teknik rinci (model 3D yang mendukung efek, yaitu PDH 3D). Kuncinya sama dengan
+// TECHNIQUES / STITCHES / THREAD_SIZES di pdh3d.js, jadi langsung dipakai drawLayer().
+// ---------------------------------------------------------------
+export type Finish = 'sablon_dtf' | 'sablon_plastisol' | 'bordir' | 'bordir_3d' | 'bordir_tempel'
+export type Stitch = 'arsir' | 'tarik' | 'kontur'
+export type ThreadSize = 'halus' | 'sedang' | 'tebal'
+
+/** Satu warna gambar yang dibordir. */
+export interface StitchColor {
+  /** Warna di gambar (dari analyzeColors) — untuk mengenali bidangnya. */
+  hex: string
+  stitch: Stitch
+  /** Arah benang (derajat): 0 mendatar, 90 tegak. Tidak dipakai untuk kontur. */
+  angle: number
+  /** Bordir 3D untuk warna ini; kosong = ikut teknik (3D hanya pada bordir_3d). */
+  raised?: boolean
+  /** Warna benang bila beda dari warna gambar. */
+  thread?: string
+}
+
+/** Latar bordir tempel (emblem). */
+export interface PatchStyle {
+  cloth: string
+  border: string
+}
+
+export const FINISHES: Finish[] = ['sablon_dtf', 'sablon_plastisol', 'bordir', 'bordir_3d', 'bordir_tempel']
+export const FINISH_LABEL: Record<Finish, string> = {
+  sablon_dtf: 'Sablon DTF',
+  sablon_plastisol: 'Sablon plastisol',
+  bordir: 'Bordir langsung',
+  bordir_3d: 'Bordir 3D (timbul)',
+  bordir_tempel: 'Bordir tempel (emblem)',
+}
+export const STITCH_LABEL: Record<Stitch, string> = { arsir: 'Arsiran', tarik: 'Tarikan', kontur: 'Kontur' }
+export const THREAD_LABEL: Record<ThreadSize, string> = { halus: 'Halus', sedang: 'Sedang', tebal: 'Tebal' }
+export const DEFAULT_PATCH: PatchStyle = { cloth: '#17181a', border: '#c9a227' }
+
+export const isEmbroidery = (f?: Finish) => f === 'bordir' || f === 'bordir_3d' || f === 'bordir_tempel'
+/** Teknik rinci → keluarga teknik (dipakai harga & label lama). */
+export const finishFamily = (f: Finish): Technique => (isEmbroidery(f) ? 'bordir' : 'sablon')
+
 interface LayerBase {
   id: string
   side: ViewSide
@@ -17,6 +60,14 @@ interface LayerBase {
   flipX: boolean
   opacity: number
   technique: Technique
+  /** Teknik rinci + efeknya di kain (hanya model 3D yang mendukung efek). Kosong = tanpa efek. */
+  finish?: Finish
+  /** Bordir: tebal helai benang untuk seluruh gambar (bawaan sedang). */
+  threadSize?: ThreadSize
+  /** Bordir: jenis tusukan tiap warna gambar (teks: satu warna, mengikuti warna teks). */
+  stitchColors?: StitchColor[]
+  /** Bordir tempel: kain dasar & benang tepi emblem. */
+  patch?: PatchStyle
   name: string
   hidden?: boolean
   locked?: boolean
@@ -90,4 +141,35 @@ export function textAspect(layer: Pick<TextLayer, 'text' | 'font' | 'weight' | '
 
 export function layerAspect(layer: DesignLayer) {
   return layer.type === 'image' ? layer.aspect : textAspect(layer)
+}
+
+/** Nama teknik satu lapisan (rinci bila ada). */
+export function techniqueLabel(layer: DesignLayer) {
+  return layer.finish ? FINISH_LABEL[layer.finish] : layer.technique === 'bordir' ? 'Bordir' : 'Sablon'
+}
+
+/** Warna bordir yang dipakai: teks selalu satu warna = warna teksnya. */
+export function stitchColorsOf(layer: DesignLayer): StitchColor[] | undefined {
+  if (!isEmbroidery(layer.finish)) return undefined
+  if (layer.type === 'text') return [{ stitch: 'tarik', angle: 0, ...layer.stitchColors?.[0], hex: layer.color }]
+  return layer.stitchColors
+}
+
+/** Catatan untuk operator produksi: tebal benang, tusukan tiap warna, latar emblem. */
+export function finishNotes(layer: DesignLayer): string[] {
+  if (!isEmbroidery(layer.finish)) return []
+  const notes = [`Benang ${THREAD_LABEL[layer.threadSize ?? 'sedang'].toLowerCase()}`]
+  for (const c of stitchColorsOf(layer) ?? []) {
+    const raised = c.raised ?? layer.finish === 'bordir_3d'
+    const parts = [STITCH_LABEL[c.stitch]]
+    if (c.stitch !== 'kontur') parts.push(`arah ${Math.round(c.angle)}°`)
+    if (raised) parts.push('3D')
+    parts.push(`benang ${(c.thread ?? c.hex).toUpperCase()}`)
+    notes.push(`${c.hex.toUpperCase()}: ${parts.join(', ')}`)
+  }
+  if (layer.finish === 'bordir_tempel') {
+    const p = layer.patch ?? DEFAULT_PATCH
+    notes.push(`Emblem: kain ${p.cloth.toUpperCase()}, tepi ${p.border.toUpperCase()}`)
+  }
+  return notes
 }

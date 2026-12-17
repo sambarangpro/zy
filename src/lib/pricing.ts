@@ -62,6 +62,14 @@ export interface LayerPrice {
 const FIXED_ZONE_MAX_WIDTH = 30
 
 export function layerPrice(layer: DesignLayer, product: Product): LayerPrice {
+  const base = placementPrice(layer, product)
+  // Tambahan teknik (PDH 3D): tetap per titik, diatur owner di Dasbor Admin
+  const extra = layer.finish ? (product.finishPrices?.[layer.finish] ?? 0) : 0
+  return extra > 0 ? { ...base, price: base.price + extra } : base
+}
+
+/** Harga menurut letak & ukuran saja (tanpa tambahan teknik). */
+function placementPrice(layer: DesignLayer, product: Product): LayerPrice {
   const zone = zoneAt(layer, product.printZones)
   // Lebar disetarakan ke sisi depan (lengan model 3D lebih sempit, jadi 0,2 di lengan ≠ 0,2 di dada).
   const w = layer.w * (product.sideScale?.[layer.side] ?? 1)

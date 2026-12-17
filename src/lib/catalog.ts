@@ -6,6 +6,7 @@
 // diskon, dan harga titik cetaknya diambil dari rekaman admin bila sudah disimpan.
 // ==========================================================
 import type { GarmentType, MockupTemplate, PrintZone, ViewSide } from '@/types'
+import type { Finish } from '@/lib/design'
 import type { GarmentKind } from '@/features/garment-art/art-data'
 import { FABRICS, PRINT_ZONES } from '@/data/garments'
 import { assetUrl } from '@/lib/assets'
@@ -38,6 +39,8 @@ export interface Product {
   colorSlots: ColorSlot[]
   sides: ViewSide[]
   printZones: PrintZone[]
+  /** Tambahan harga per titik menurut teknik (hanya model 3D berefek, diisi di Dasbor Admin). */
+  finishPrices?: Partial<Record<Finish, number>>
   /** Foto gantung (rak) untuk produk foto. */
   rackFront?: string
   rackSide?: string
@@ -140,7 +143,7 @@ const ART_SEEDS: ArtSeed[] = [
     name: 'Kemeja PDH / PDL',
     description: 'Seragam dinas berkerah dengan dua saku flap. Siap bordir nama dan logo instansi.',
     details: ['American Drill', 'Bordir nama', 'Pratinjau 3D'],
-    body: '#c2b08a',
+    body: '#ffffff',
     trim: '#3b3326',
     model3d: 'pdh-lengan-panjang',
   },
@@ -225,6 +228,7 @@ function artProduct(seed: ArtSeed, record?: MockupTemplate): Product {
       : artSlots(seed.kind, base || seed.body, base || seed.sleeves || seed.body, base || seed.trim),
     sides: model ? ['front', 'back', 'left', 'right'] : ['front', 'back'],
     printZones: seed.model3d ? zonesOf3D(seed.model3d, record) : ART_ZONES,
+    finishPrices: model?.effects ? record?.finishPrices : undefined,
     // Foto gantungan dari admin menggantikan ilustrasi di rak
     rackFront: assetUrl(record?.hangerFrontImg),
     rackSide: assetUrl(record?.hangerSideImg),

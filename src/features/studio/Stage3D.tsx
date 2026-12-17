@@ -27,6 +27,8 @@ interface Stage3DProps {
   onCommit: () => void
   showZones: boolean
   onDropFiles: (files: File[]) => void
+  /** Ukuran/posisi sedang digeser (belum dilepas): efek bordir digambar cepat. */
+  draft?: boolean
   className?: string
 }
 
@@ -38,7 +40,7 @@ interface Drag {
   oy: number
 }
 
-export function Stage3D({ product, model, side, colors, seams, layers, selectedId, onSelect, onPreview, onCommit, showZones, onDropFiles, className }: Stage3DProps) {
+export function Stage3D({ product, model, side, colors, seams, layers, selectedId, onSelect, onPreview, onCommit, showZones, onDropFiles, draft = false, className }: Stage3DProps) {
   const wrap = useRef<HTMLDivElement>(null)
   const box = useRef<HTMLDivElement>(null)
   const kaosRef = useRef<Viewer3D | null>(null)
@@ -113,11 +115,13 @@ export function Stage3D({ product, model, side, colors, seams, layers, selectedI
         mask: k.maskImage,
         zones: zonesVisible ? product.printZones : [],
         selectedId,
+        viewer: k,
+        draft: draft || dragging,
       })
       k.updateDesign()
     })
     return () => cancelAnimationFrame(id)
-  }, [status, model, layers, assets, selectedId, zonesVisible, product.printZones])
+  }, [status, model, layers, assets, selectedId, zonesVisible, product.printZones, draft, dragging])
 
   // ---- Sentuhan: ketuk logo = pilih, seret logo = pindah, seret kain = putar kaos ----
   const onPointerDownCapture = (e: React.PointerEvent) => {

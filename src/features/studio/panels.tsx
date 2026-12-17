@@ -23,7 +23,26 @@ import {
 import type { PrintZone, ViewSide } from '@/types'
 import { FABRIC_COLOR_DATABASE } from '@/data/fabricColors'
 import { SIDE_LABEL, type ColorSlot, type Product } from '@/lib/catalog'
-import { TEXT_FONTS, type DesignLayer, type DesignSeam, type ImageLayer, type TextLayer, type Technique } from '@/lib/design'
+import {
+  DEFAULT_PATCH,
+  FINISHES,
+  FINISH_LABEL,
+  isEmbroidery,
+  STITCH_LABEL,
+  stitchColorsOf,
+  techniqueLabel,
+  TEXT_FONTS,
+  THREAD_LABEL,
+  type DesignLayer,
+  type DesignSeam,
+  type Finish,
+  type ImageLayer,
+  type Stitch,
+  type StitchColor,
+  type TextLayer,
+  type Technique,
+  type ThreadSize,
+} from '@/lib/design'
 import { polaWidth, type SeamSide } from '@/lib/model3d'
 import { layerPrice, zoneAt } from '@/lib/pricing'
 import { rupiah } from '@/lib/format'
@@ -226,11 +245,62 @@ export function ColorPanel({
 // ---------------------------------------------------------------
 // Tambah logo / teks / preset
 // ---------------------------------------------------------------
-export function AddPanel({ onUpload, onText, onName, onFlag }: { onUpload: (files: File[]) => void; onText: () => void; onName: () => void; onFlag: () => void }) {
+/** Judul langkah bernomor (urutan pilihan PDH 3D). */
+function StepHead({ n, children }: { n: number; children: ReactNode }) {
+  return (
+    <div className="flex items-center gap-2.5">
+      <span className="grid size-6 shrink-0 place-items-center rounded-full bg-foreground text-[0.7rem] font-semibold text-background tabular-nums">{n}</span>
+      <h4 className="text-sm font-medium">{children}</h4>
+    </div>
+  )
+}
+
+export function AddPanel({
+  onUpload,
+  onText,
+  onName,
+  onFlag,
+  place,
+}: {
+  onUpload: (files: File[]) => void
+  onText: () => void
+  onName: () => void
+  onFlag: () => void
+  /** PDH 3D: letak gambar baru (titik cetak); kosong = titik yang cocok otomatis. */
+  place?: { zones: PrintZone[]; value: string; onChange: (id: string) => void }
+}) {
   const input = useRef<HTMLInputElement>(null)
   return (
     <div>
       <PanelTitle hint="Logo PNG transparan paling rapi. Logo berlatar putih bisa dibersihkan otomatis.">Tambah desain</PanelTitle>
+      {place && (
+        <div className="mb-4 space-y-3">
+          <StepHead n={1}>Jenis gambar & letaknya</StepHead>
+          <label className="block">
+            <span className="mb-1.5 block text-xs text-muted-foreground">Letak</span>
+            <select
+              value={place.value}
+              onChange={(e) => place.onChange(e.target.value)}
+              className="h-10 w-full cursor-pointer rounded-full border border-border bg-card px-3.5 text-sm outline-none focus:border-foreground/50"
+            >
+              <option value="">Otomatis (titik yang cocok)</option>
+              {(['front', 'back', 'left', 'right'] as ViewSide[]).map((s) => {
+                const zs = place.zones.filter((z) => z.side === s)
+                return zs.length ? (
+                  <optgroup key={s} label={SIDE_LABEL[s]}>
+                    {zs.map((z) => (
+                      <option key={z.id} value={z.id}>
+                        {z.name}
+                        {z.maxSizeCm ? ` · ${z.maxSizeCm}` : ''}
+                      </option>
+                    ))}
+                  </optgroup>
+                ) : null
+              })}
+            </select>
+          </label>
+        </div>
+      )}
       <button
         onClick={() => input.current?.click()}
         className="group flex w-full cursor-pointer flex-col items-center gap-2 rounded-3xl border border-dashed border-foreground/25 bg-card px-4 py-7 text-center transition-colors hover:border-foreground/60"
@@ -258,6 +328,11 @@ export function AddPanel({ onUpload, onText, onName, onFlag }: { onUpload: (file
         <QuickTile icon={<UserRound />} label="Nama dada" onClick={onName} />
         <QuickTile icon={<Flag />} label="Bendera" onClick={onFlag} />
       </div>
+      {place && (
+        <p className="mt-4 text-xs leading-relaxed text-muted-foreground">
+          Setelah gambar masuk, pilih tekniknya (sablon atau bordir), lalu ukuran dan posisinya di panel gambar.
+        </p>
+      )}
     </div>
   )
 }
@@ -368,7 +443,7 @@ export function LayersPanel({
               <span className="min-w-0 flex-1">
                 <span className="block truncate text-sm">{l.type === 'text' ? l.text.split('\n')[0] : l.name}</span>
                 <span className="block truncate text-[0.7rem] text-muted-foreground">
-                  {SIDE_LABEL[l.side]} · {l.technique === 'bordir' ? 'Bordir' : 'Sablon'} · {rupiah(price.price)}
+                  {SIDE_LABEL[l.side]} · {techniqueLabel(l)} · {rupiah(price.price)}
                 </span>
               </span>
               <span className="flex shrink-0 items-center" onClick={(e) => e.stopPropagation()}>
@@ -423,6 +498,7 @@ export function LayerProps({
   onRemove,
   onDuplicate,
   onRemoveWhite,
+  onFinish,
 }: {
   layer: DesignLayer
   product: Product
@@ -432,8 +508,11 @@ export function LayerProps({
   onRemove: () => void
   onDuplicate: () => void
   onRemoveWhite: () => void
+  /** PDH 3D: ganti teknik rinci (kosong = tanpa efek). Ada = panel memakai urutan langkah 1–4. */
+  onFinish?: (finish?: Finish) => void
 }) {
   const [advanced, setAdvanced] = useState(false)
+  const steps = !!onFinish
   const price = layerPrice(layer, product)
   const cmPerUnit = product.model3d ? polaWidth(product.model3d, layer.side) : 0
   const tech = (t: Technique) => (
@@ -464,24 +543,39 @@ export function LayerProps({
         </div>
       </div>
 
-      <div className="flex rounded-full border border-foreground/12 p-0.5">
-        {tech('sablon')}
-        {tech('bordir')}
-      </div>
-
-      {layer.type === 'text' && <TextFields layer={layer} onPreview={onPreview} onCommit={onCommit} onPatch={onPatch} />}
-
-      {cmPerUnit ? (
-        // Model 3D: ukuran dalam cm sesungguhnya (1,0 = selebar pola sisi itu)
-        <Slider label="Lebar" value={Math.round(layer.w * cmPerUnit)} min={2} max={Math.round(cmPerUnit)} suffix=" cm" onChange={(v) => onPreview({ w: v / cmPerUnit })} onCommit={onCommit} />
+      {steps && onFinish ? (
+        <FinishSteps
+          layer={layer}
+          cmPerUnit={cmPerUnit}
+          extras={product.finishPrices}
+          onPreview={onPreview}
+          onCommit={onCommit}
+          onPatch={onPatch}
+          onFinish={onFinish}
+          onRemoveWhite={onRemoveWhite}
+        />
       ) : (
-        <Slider label="Ukuran" value={Math.round(layer.w * 100)} min={3} max={100} suffix="%" onChange={(v) => onPreview({ w: v / 100 })} onCommit={onCommit} />
-      )}
+        <>
+          <div className="flex rounded-full border border-foreground/12 p-0.5">
+            {tech('sablon')}
+            {tech('bordir')}
+          </div>
 
-      {layer.type === 'image' && (
-        <Button variant="outline" size="sm" className="w-full" onClick={onRemoveWhite}>
-          <Eraser /> Hapus latar putih logo
-        </Button>
+          {layer.type === 'text' && <TextFields layer={layer} onPreview={onPreview} onCommit={onCommit} onPatch={onPatch} />}
+
+          {cmPerUnit ? (
+            // Model 3D: ukuran dalam cm sesungguhnya (1,0 = selebar pola sisi itu)
+            <Slider label="Lebar" value={Math.round(layer.w * cmPerUnit)} min={2} max={Math.round(cmPerUnit)} suffix=" cm" onChange={(v) => onPreview({ w: v / cmPerUnit })} onCommit={onCommit} />
+          ) : (
+            <Slider label="Ukuran" value={Math.round(layer.w * 100)} min={3} max={100} suffix="%" onChange={(v) => onPreview({ w: v / 100 })} onCommit={onCommit} />
+          )}
+
+          {layer.type === 'image' && (
+            <Button variant="outline" size="sm" className="w-full" onClick={onRemoveWhite}>
+              <Eraser /> Hapus latar putih logo
+            </Button>
+          )}
+        </>
       )}
 
       <div className="flex items-center justify-between rounded-2xl bg-foreground/[0.04] px-3.5 py-3 text-sm">
@@ -496,7 +590,7 @@ export function LayerProps({
         </button>
         {advanced && (
           <div className="mt-3 space-y-4 animate-in fade-in slide-in-from-top-1 duration-200">
-            <Slider label="Putar" value={Math.round(layer.rotation)} min={-180} max={180} suffix="°" onChange={(v) => onPreview({ rotation: v })} onCommit={onCommit} />
+            {!steps && <Slider label="Putar" value={Math.round(layer.rotation)} min={-180} max={180} suffix="°" onChange={(v) => onPreview({ rotation: v })} onCommit={onCommit} />}
             <Slider label="Transparansi" value={Math.round(layer.opacity * 100)} min={10} max={100} suffix="%" onChange={(v) => onPreview({ opacity: v / 100 })} onCommit={onCommit} />
             <div className="flex gap-2">
               <Button variant="outline" size="sm" className="flex-1" onClick={() => onPatch({ flipX: !layer.flipX })}>
@@ -518,6 +612,167 @@ export function LayerProps({
         )}
       </div>
     </div>
+  )
+}
+
+// ---------------------------------------------------------------
+// Urutan pilihan PDH 3D: 1 gambar/teks · 2 teknik (+ latar emblem) · 3 bordir tiap warna · 4 ukuran & posisi
+// ---------------------------------------------------------------
+function FinishSteps({
+  layer,
+  cmPerUnit,
+  extras,
+  onPreview,
+  onCommit,
+  onPatch,
+  onFinish,
+  onRemoveWhite,
+}: {
+  layer: DesignLayer
+  cmPerUnit: number
+  /** Tambahan harga per teknik (Dasbor Admin). */
+  extras?: Partial<Record<Finish, number>>
+  onPreview: (patch: Partial<DesignLayer>) => void
+  onCommit: () => void
+  onPatch: (patch: Partial<DesignLayer>) => void
+  onFinish: (finish?: Finish) => void
+  onRemoveWhite: () => void
+}) {
+  const embroidery = isEmbroidery(layer.finish)
+  const colors = stitchColorsOf(layer) ?? []
+  const patchStyle = layer.patch ?? DEFAULT_PATCH
+  const thread = layer.threadSize ?? 'sedang'
+  const setColorAt = (i: number, p: Partial<StitchColor>, live = false) => {
+    const next = colors.map((c, j) => (j === i ? { ...c, ...p } : c))
+    if (live) onPreview({ stitchColors: next })
+    else onPatch({ stitchColors: next })
+  }
+  const option = (key: Finish | undefined, label: string) => {
+    const extra = key ? (extras?.[key] ?? 0) : 0
+    return (
+      <button
+        key={key ?? 'none'}
+        onClick={() => onFinish(key)}
+        className={cn(
+          'min-h-9 cursor-pointer rounded-2xl border px-3 py-2 text-left text-xs leading-tight transition-colors',
+          layer.finish === key ? 'border-foreground bg-foreground text-background' : 'border-foreground/12 hover:border-foreground/35',
+        )}
+      >
+        {label}
+        {extra > 0 && <span className="block pt-0.5 text-[0.68rem] tabular-nums opacity-60">+{rupiah(extra)}</span>}
+      </button>
+    )
+  }
+  return (
+    <div className="space-y-6">
+      <section className="space-y-3">
+        <StepHead n={1}>{layer.type === 'image' ? 'Gambar' : 'Teks'}</StepHead>
+        {layer.type === 'text' ? (
+          <TextFields layer={layer} onPreview={onPreview} onCommit={onCommit} onPatch={onPatch} />
+        ) : (
+          <Button variant="outline" size="sm" className="w-full" onClick={onRemoveWhite}>
+            <Eraser /> Hapus latar putih logo
+          </Button>
+        )}
+      </section>
+
+      <section className="space-y-3">
+        <StepHead n={2}>Teknik</StepHead>
+        <div className="grid grid-cols-2 gap-1.5">
+          {FINISHES.map((f) => option(f, FINISH_LABEL[f]))}
+          {option(undefined, 'Tanpa efek')}
+        </div>
+        {layer.finish === 'bordir_tempel' && (
+          <div className="space-y-2 rounded-2xl bg-foreground/[0.04] p-3">
+            <p className="text-xs font-medium">Latar emblem</p>
+            <div className="flex flex-wrap gap-2">
+              <ColorPick label="Kain dasar" value={patchStyle.cloth} onPreview={(v) => onPreview({ patch: { ...patchStyle, cloth: v } })} onCommit={onCommit} />
+              <ColorPick label="Benang tepi" value={patchStyle.border} onPreview={(v) => onPreview({ patch: { ...patchStyle, border: v } })} onCommit={onCommit} />
+            </div>
+          </div>
+        )}
+      </section>
+
+      {embroidery && (
+        <section className="space-y-3">
+          <StepHead n={3}>{colors.length > 1 ? 'Jenis bordir tiap warna' : 'Jenis bordir'}</StepHead>
+          <div>
+            <p className="mb-1.5 text-xs text-muted-foreground">Tebal benang (seluruh gambar)</p>
+            <div className="flex rounded-full border border-foreground/12 p-0.5">
+              {(Object.keys(THREAD_LABEL) as ThreadSize[]).map((t) => (
+                <button
+                  key={t}
+                  onClick={() => onPatch({ threadSize: t })}
+                  className={cn('h-8 flex-1 cursor-pointer rounded-full text-xs transition-colors', thread === t ? 'bg-foreground text-background' : 'text-foreground/60 hover:text-foreground')}
+                >
+                  {THREAD_LABEL[t]}
+                </button>
+              ))}
+            </div>
+          </div>
+          {colors.map((c, i) => {
+            const raised = c.raised ?? layer.finish === 'bordir_3d'
+            return (
+              <div key={`${c.hex}-${i}`} className="space-y-2.5 rounded-2xl border border-border bg-card p-3">
+                <div className="flex items-center gap-2">
+                  <span className="size-5 shrink-0 rounded-full border border-foreground/15" style={{ background: c.hex }} />
+                  <span className="min-w-0 flex-1 truncate text-xs text-muted-foreground">{colors.length > 1 ? `Warna ${i + 1}` : 'Seluruh gambar'}</span>
+                  {layer.type === 'image' && (
+                    <ColorPick label="Benang" value={c.thread ?? c.hex} onPreview={(v) => setColorAt(i, { thread: v }, true)} onCommit={onCommit} />
+                  )}
+                </div>
+                <div className="flex rounded-full border border-foreground/12 p-0.5">
+                  {(Object.keys(STITCH_LABEL) as Stitch[]).map((st) => (
+                    <button
+                      key={st}
+                      onClick={() => setColorAt(i, { stitch: st })}
+                      className={cn('h-8 flex-1 cursor-pointer rounded-full text-xs transition-colors', c.stitch === st ? 'bg-foreground text-background' : 'text-foreground/60 hover:text-foreground')}
+                    >
+                      {STITCH_LABEL[st]}
+                    </button>
+                  ))}
+                </div>
+                <div className="flex items-center justify-between gap-3">
+                  <span className="text-xs">Timbul (3D)</span>
+                  <button
+                    role="switch"
+                    aria-checked={raised}
+                    aria-label={`Bordir 3D ${colors.length > 1 ? `warna ${i + 1}` : ''}`.trim()}
+                    onClick={() => setColorAt(i, { raised: !raised })}
+                    className={cn('relative h-6 w-11 shrink-0 cursor-pointer rounded-full transition-colors', raised ? 'bg-foreground' : 'bg-foreground/15')}
+                  >
+                    <span className={cn('absolute top-0.5 left-0.5 size-5 rounded-full bg-background shadow transition-transform', raised && 'translate-x-5')} />
+                  </button>
+                </div>
+                {c.stitch !== 'kontur' && (
+                  <Slider label="Arah benang" value={Math.round(c.angle)} min={0} max={180} step={5} suffix="°" onChange={(v) => setColorAt(i, { angle: v }, true)} onCommit={onCommit} />
+                )}
+              </div>
+            )
+          })}
+          <p className="text-xs leading-relaxed text-muted-foreground">
+            Arsiran untuk bidang lebar, tarikan untuk huruf & garis, kontur mengikuti bentuk tepi. Garis yang lebih tipis dari ±1 mm ditebalkan seperti bordir sungguhan; perbesar PDH untuk melihat helai benangnya.
+          </p>
+        </section>
+      )}
+
+      <section className="space-y-3">
+        <StepHead n={embroidery ? 4 : 3}>Ukuran dan posisi</StepHead>
+        <Slider label="Lebar" value={Math.round(layer.w * cmPerUnit)} min={2} max={Math.round(cmPerUnit)} suffix=" cm" onChange={(v) => onPreview({ w: v / cmPerUnit })} onCommit={onCommit} />
+        <Slider label="Putar" value={Math.round(layer.rotation)} min={-180} max={180} suffix="°" onChange={(v) => onPreview({ rotation: v })} onCommit={onCommit} />
+        <p className="text-xs leading-relaxed text-muted-foreground">Untuk memindahkan: tekan gambarnya di PDH lalu seret. Seret di kain lain hanya memutar PDH.</p>
+      </section>
+    </div>
+  )
+}
+
+function ColorPick({ label, value, onPreview, onCommit }: { label: string; value: string; onPreview: (hex: string) => void; onCommit: () => void }) {
+  return (
+    <label className="relative inline-flex h-8 shrink-0 cursor-pointer items-center gap-2 rounded-full border border-foreground/15 pr-3 pl-1.5 text-xs hover:border-foreground/40">
+      <span className="size-5 rounded-full border border-foreground/15" style={{ background: value }} />
+      {label}
+      <input type="color" value={value} onInput={(e) => onPreview((e.target as HTMLInputElement).value)} onChange={onCommit} className="absolute inset-0 cursor-pointer opacity-0" />
+    </label>
   )
 }
 

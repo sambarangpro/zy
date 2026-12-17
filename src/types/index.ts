@@ -1,3 +1,5 @@
+import type { Finish } from '@/lib/design'
+
 // 4 Sudut Pandang (Depan, Belakang, Kiri, Kanan)
 export type ViewSide = 'front' | 'back' | 'left' | 'right'
 
@@ -152,6 +154,8 @@ export interface MockupTemplate {
   discount100?: number // default: 15000
   /** Mockup 3D bawaan (kunci model, mis. "kaos-oneck"): tanpa foto & masker; nama, harga, dan harga titik cetak diatur di sini. */
   model3d?: string
+  /** Model 3D dengan efek teknik (PDH): tambahan harga per titik untuk tiap teknik, di atas harga titik cetak. Kosong = Rp 0. */
+  finishPrices?: Partial<Record<Finish, number>>
   createdAt: number
 }
 

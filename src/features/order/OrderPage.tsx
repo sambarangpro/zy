@@ -5,7 +5,7 @@ import { navigate } from '@/app/router'
 import { waLink } from '@/app/Shell'
 import { Button, Chip, Eyebrow } from '@/components/ui/button'
 import { CATEGORY_LABEL, SIDE_LABEL, type Product } from '@/lib/catalog'
-import type { Design } from '@/lib/design'
+import { finishNotes, techniqueLabel, type Design } from '@/lib/design'
 import { activeSeams } from '@/lib/model3d'
 import { fabricsFor, layerPrice, quote, SIZES, SIZE_SURCHARGE, type Size, type Quote } from '@/lib/pricing'
 import { rupiah, uid } from '@/lib/format'
@@ -127,7 +127,7 @@ function OrderForm({ product, design, order, setOrder }: { product: Product; des
                     return (
                       <li key={l.id} className="flex justify-between gap-3">
                         <span className="min-w-0 truncate">
-                          {l.technique === 'bordir' ? 'Bordir' : 'Sablon'} {l.type === 'text' ? `“${l.text.split('\n')[0]}”` : l.name}
+                          {techniqueLabel(l)} {l.type === 'text' ? `“${l.text.split('\n')[0]}”` : l.name}
                           <span className="text-muted-foreground"> · {p.label.replace(/\s*\(.*\)/, '')}</span>
                         </span>
                         <span className="shrink-0 tabular-nums">{rupiah(p.price)}</span>
@@ -397,7 +397,8 @@ function buildMessage({ product, design, order, sizes, q, fabricName, number }: 
     lines.push('*Desain:*')
     for (const l of layers) {
       const p = layerPrice(l, product)
-      lines.push(`• ${l.technique === 'bordir' ? 'Bordir' : 'Sablon'} ${l.type === 'text' ? `"${l.text.replace(/\n/g, ' ')}"` : l.name} — ${SIDE_LABEL[l.side]}, ${p.label} (${rupiah(p.price)})`)
+      lines.push(`• ${techniqueLabel(l)} ${l.type === 'text' ? `"${l.text.replace(/\n/g, ' ')}"` : l.name} — ${SIDE_LABEL[l.side]}, ${p.label} (${rupiah(p.price)})`)
+      for (const n of finishNotes(l)) lines.push(`   - ${n}`)
     }
   }
   lines.push('')

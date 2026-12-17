@@ -1,11 +1,25 @@
-// Deklarasi tipe untuk pdh3d.js (penampil PDH lengan panjang 3D, three.js).
+// Deklarasi tipe untuk pdh3d.js 4.8 (penampil PDH lengan panjang 3D, three.js).
 // Modulnya disalin apa adanya dari paket_3d_pdh; perbaikan dikerjakan di paketnya.
-import type { Model3DInfo, PickHit3D, SeamSide, SeamState, View3D } from './model3d'
+import type { DrawLayerOptions, Model3DInfo, PickHit3D, SeamSide, SeamState, View3D } from './model3d'
 
 export type PDHPart = 'Badan' | 'LenganKanan' | 'LenganKiri' | 'Kerah' | 'Manset' | 'Saku' | 'TutupSaku' | 'LidahBahu' | 'Kancing'
 
 export const PARTS: PDHPart[]
 export const FABRIC_PARTS: PDHPart[]
+/** Nama teknik, jenis tusukan, dan tebal benang (4.8). */
+export const TECHNIQUES: Record<string, string>
+export const STITCHES: Record<string, string>
+export const THREAD_SIZES: Record<string, string>
+
+export interface ColorInfo {
+  hex: string
+  /** Bagian luas gambar (0–1). */
+  share: number
+  /** Perkiraan lebar garis warna itu sebagai bagian dari lebar gambar. */
+  stroke: number
+}
+/** Daftar warna sebuah gambar (maks. `max`), dari yang terluas. */
+export function analyzeColors(src: CanvasImageSource, max?: number): ColorInfo[]
 
 export interface PDH3DOptions {
   /** Folder aset model (pdh_draco.glb, pdh.json, tekstur/). */
@@ -49,6 +63,10 @@ export interface PDH3D {
   pick(clientX: number, clientY: number): (PickHit3D & { colorPart: string }) | null
   panelAt(xCm: number, yCm: number): string | null
   setView(name: View3D, ms?: number): void
+  setViewNow(name: View3D): void
+  clearDesign(): void
+  drawLayer(src: CanvasImageSource, opt: DrawLayerOptions): boolean
+  analyzeColors(src: CanvasImageSource, max?: number): ColorInfo[]
   setDragMode(mode: 'putar' | 'geser'): void
   getDragMode(): 'putar' | 'geser'
   screenshot(opts?: { scale?: number; type?: string }): string

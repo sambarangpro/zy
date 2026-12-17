@@ -12,57 +12,13 @@ import { waLink } from '@/app/Shell'
 import type { Product } from '@/lib/catalog'
 import { rupiah, rupiahShort } from '@/lib/format'
 import { loadImage } from '@/lib/assets'
+import { fitPhotoSet } from './fitPhotos'
 import { garmentSvg, svgDataUrl } from '@/features/garment-art/art-svg'
 
 const LABELS = { front: 'Depan', back: 'Belakang', close: 'Tutup', show: 'Tampilkan' }
 
 /** Model yang sudah punya gambar bawaan di komponen rak. */
 const BUILT_IN: RailKind[] = ['tee', 'knit', 'hoodie', 'shirt', 'jacket', 'coat']
-
-// ----------------------------------------------------------
-// Foto gantung dari admin diseragamkan ke kanvas 200 × 310 yang sama,
-// supaya baju tidak berubah ukuran saat berputar dari samping ke depan.
-// ----------------------------------------------------------
-const RAIL_RATIO = 200 / 310
-const MAX_FIT_H = 960
-const fittedCache = new Map<string, Promise<(string | undefined)[]>>()
-
-function fitPhotoSet(srcs: (string | undefined)[]) {
-  const key = srcs.map((s) => (s ? `${s.length}:${s.slice(0, 64)}:${s.slice(-64)}` : '')).join('|')
-  const cached = fittedCache.get(key)
-  if (cached) return cached
-  const job = (async () => {
-    try {
-      const imgs = await Promise.all(srcs.map((s) => (s ? loadImage(s) : Promise.resolve(null))))
-      const real = imgs.filter((i): i is HTMLImageElement => !!i)
-      if (!real.length) return srcs
-      const w = Math.max(...real.map((i) => i.naturalWidth))
-      const h = Math.max(...real.map((i) => i.naturalHeight), w / RAIL_RATIO)
-      const canvasW = h * RAIL_RATIO
-      const k = Math.min(1, MAX_FIT_H / h)
-      return await Promise.all(
-        imgs.map(async (img, idx) => {
-          if (!img) return srcs[idx]
-          const canvas = document.createElement('canvas')
-          canvas.width = Math.round(canvasW * k)
-          canvas.height = Math.round(h * k)
-          const ctx = canvas.getContext('2d')
-          if (!ctx) return srcs[idx]
-          ctx.imageSmoothingQuality = 'high'
-          const dw = img.naturalWidth * k
-          const dh = img.naturalHeight * k
-          ctx.drawImage(img, (canvas.width - dw) / 2, 0, dw, dh)
-          const blob = await new Promise<Blob | null>((r) => canvas.toBlob(r, 'image/png'))
-          return blob ? URL.createObjectURL(blob) : srcs[idx]
-        }),
-      )
-    } catch {
-      return srcs
-    }
-  })()
-  fittedCache.set(key, job)
-  return job
-}
 
 /** Ubah satu produk katalog menjadi baju di rak. */
 async function toRailItem(p: Product, colors: Record<string, string>): Promise<RailGarment | null> {

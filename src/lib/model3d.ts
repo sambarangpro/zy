@@ -8,7 +8,7 @@
 // Lapisan Studio tetap memakai koordinat 0–1, relatif terhadap kotak pola sisinya.
 // ==========================================================
 import type { PrintZone, ViewSide } from '@/types'
-import { layerAspect, type Design, type DesignLayer } from '@/lib/design'
+import { layerAspect, type Design, type DesignLayer, type Finish, type PatchStyle, type StitchColor, type ThreadSize } from '@/lib/design'
 import kaosRaw from '@/data/kaos-oneck.json'
 import pdhRaw from '@/data/pdh.json'
 
@@ -78,7 +78,7 @@ export interface Viewer3D {
   updateDesign(): void
   pick(clientX: number, clientY: number): PickHit3D | null
   setView(name: View3D, ms?: number): void
-  /** Hanya kaos3d.js; PDH memakai setView singkat lalu menunggu satu-dua frame. */
+  /** Pindah sudut pandang seketika (kaos3d.js, pdh3d.js 4.8+). */
   setViewNow?(name: View3D): void
   screenshot(opts?: { scale?: number; type?: string }): string
   requestRender(): void
@@ -87,6 +87,26 @@ export interface Viewer3D {
   setSeam?(side: SeamSide, opt: { on?: boolean; heightCm?: number; color?: string | null }): SeamState | null
   /** Hanya model yang kanvasnya bisa digeser (PDH). */
   setDragMode?(mode: 'putar' | 'geser'): void
+  /** Hanya model dengan efek teknik (PDH 4.8+): kosongkan kanvas desain + efeknya. */
+  clearDesign?(): void
+  /** Hanya model dengan efek teknik: gambar satu lapisan beserta efek sablon/bordirnya. */
+  drawLayer?(src: CanvasImageSource, opt: DrawLayerOptions): boolean
+}
+
+export interface DrawLayerOptions {
+  /** Titik tengah & ukuran (cm di atlas), putaran (derajat), pola = batas potong. */
+  x: number
+  y: number
+  w: number
+  h?: number
+  rot?: number
+  pola?: Pola
+  technique?: Finish
+  colors?: StitchColor[]
+  threadSize?: ThreadSize
+  patch?: Partial<PatchStyle> & { marginMm?: number; borderMm?: number }
+  /** Selama ukuran digeser: efek lama direntang (cepat). */
+  draft?: boolean
 }
 
 /** Slot warna produk 3D. `fabric` = ikut "warna dasar kain" dari Dasbor Admin. */
@@ -113,6 +133,8 @@ export interface Model3DSpec {
   parts: Record<string, string[]>
   /** Titik cetak yang dipakai: nama & harga bawaan per id area_cetak (yang tidak ada di sini tidak ditampilkan). */
   zoneMeta: Record<string, { name: string; price: number }>
+  /** Penampilnya bisa menampilkan efek teknik (sablon DTF/plastisol, bordir, bordir 3D, emblem). */
+  effects: boolean
 }
 
 export const SIDE_POLA: Record<ViewSide, Pola> = { front: 'depan', back: 'belakang', left: 'lengan_kiri', right: 'lengan_kanan' }
@@ -156,6 +178,7 @@ export const KAOS_ONECK: Model3DSpec = {
     { key: 'trim', label: 'Kerah rib', default: '#ffffff', fabric: true },
   ],
   parts: { body: ['Badan'], sleeves: ['LenganKanan', 'LenganKiri'], trim: ['Kerah'] },
+  effects: false,
   // Area A4 di JSON tidak ditampilkan
   zoneMeta: {
     dada_kiri: { name: 'Dada Kiri', price: 15000 },
@@ -168,7 +191,8 @@ export const KAOS_ONECK: Model3DSpec = {
   },
 }
 
-const PDH_FABRIC = '#c2b08a'
+/** Semua bagian PDH (termasuk kancing) mulai putih polos; warnanya dipilih pelanggan sendiri. */
+const PDH_FABRIC = '#ffffff'
 
 export const PDH_LENGAN_PANJANG: Model3DSpec = {
   label: 'PDH',
@@ -184,7 +208,7 @@ export const PDH_LENGAN_PANJANG: Model3DSpec = {
     { key: 'pocket', label: 'Saku', default: PDH_FABRIC, fabric: true },
     { key: 'flap', label: 'Tutup saku', default: PDH_FABRIC, fabric: true },
     { key: 'epaulette', label: 'Lidah bahu', default: PDH_FABRIC, fabric: true },
-    { key: 'buttons', label: 'Kancing', default: '#3b3326', fabric: false },
+    { key: 'buttons', label: 'Kancing', default: '#ffffff', fabric: false },
   ],
   parts: {
     body: ['Badan'],
@@ -196,6 +220,7 @@ export const PDH_LENGAN_PANJANG: Model3DSpec = {
     epaulette: ['LidahBahu'],
     buttons: ['Kancing'],
   },
+  effects: true,
   zoneMeta: {
     atas_saku_kiri: { name: 'Atas Saku Kiri', price: 10000 },
     atas_saku_kanan: { name: 'Atas Saku Kanan', price: 10000 },
@@ -269,7 +294,8 @@ export function layerAtCm(model: Model3DSpec, layers: DesignLayer[], pola: Pola,
     const dy = yCm - b.cy
     const lx = dx * Math.cos(a) - dy * Math.sin(a)
     const ly = dx * Math.sin(a) + dy * Math.cos(a)
-    if (Math.abs(lx) <= b.w / 2 + padCm && Math.abs(ly) <= b.h / 2 + padCm) return l
+    // Minimal 1 cm ke tiap arah, agar teks tipis & logo kecil mudah ditekan
+    if (Math.abs(lx) <= Math.max(b.w / 2 + padCm, 1) && Math.abs(ly) <= Math.max(b.h / 2 + padCm, 1)) return l
   }
   return null
 }
