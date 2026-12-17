@@ -105,8 +105,8 @@ const ART_SEEDS: ArtSeed[] = [
     name: 'Kaos Combed',
     description: 'Kaos harian untuk komunitas, event, dan merchandise. Sablon plastisol atau DTF.',
     details: ['Combed 24s / 30s', 'Sablon & DTF', 'Pratinjau 3D'],
-    body: '#1d1d1f',
-    trim: '#1d1d1f',
+    body: '#ffffff',
+    trim: '#ffffff',
     model3d: KAOS_ONECK,
   },
   {
