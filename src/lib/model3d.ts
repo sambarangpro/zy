@@ -78,6 +78,10 @@ export const KAOS_ONECK: Model3DSpec = {
   parts: { body: ['Badan'], sleeves: ['LenganKanan', 'LenganKiri'], trim: ['Kerah'] },
 }
 
+/** Semua model 3D yang tersedia; kuncinya disimpan di MockupTemplate.model3d. */
+export const MODELS_3D = { 'kaos-oneck': KAOS_ONECK } as const
+export type Model3DKey = keyof typeof MODELS_3D
+
 /** Rasio tinggi/lebar kotak pola satu sisi (pengganti rasio foto). */
 export function polaAspect(model: Model3DSpec, side: ViewSide) {
   const [, , w, h] = model.info.pola[SIDE_POLA[side]].rect_cm

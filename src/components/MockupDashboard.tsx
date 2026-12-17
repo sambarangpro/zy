@@ -3,6 +3,8 @@ import type { MockupTemplate, ViewSide, ColorablePart, PrintZone, GarmentRig } f
 import { PRINT_ZONES } from '../data/garments'
 import { rigFor } from '../lib/garmentRig'
 import { ProjectionPreview } from './ProjectionPreview'
+import { Mockup3DEditor } from './Mockup3DEditor'
+import { garmentSvg, svgDataUrl } from '../features/garment-art/art-svg'
 import {
   saveMockup,
   deleteMockup,
@@ -10,6 +12,7 @@ import {
   createDemoSampleMockup,
   exportMockupDatabase,
   importMockupDatabase,
+  getMockupList,
 } from '../services/mockupStorage'
 import { findClosestFabricSwatch } from '../data/fabricColors'
 import {
@@ -54,6 +57,7 @@ import {
   Grid3x3,
   SeparatorVertical,
   ImagePlus,
+  Box,
 } from 'lucide-react'
 
 /** Nama sisi dalam bahasa Indonesia untuk label di editor. */
@@ -359,6 +363,8 @@ export const MockupDashboard: React.FC<MockupDashboardProps> = ({
   onClearInitialEditTarget,
 }) => {
   const [isEditing, setIsEditing] = useState<boolean>(false)
+  // Mockup 3D bawaan (kaos) punya editor ringkas sendiri: tanpa foto & masker
+  const [editing3D, setEditing3D] = useState<MockupTemplate | null>(null)
   const [editFormData, setEditFormData] = useState<Partial<MockupTemplate>>({
     name: '',
     category: 'Kaos',
@@ -842,6 +848,10 @@ export const MockupDashboard: React.FC<MockupDashboardProps> = ({
   }
 
   const handleOpenEdit = (item: MockupTemplate) => {
+    if (item.model3d) {
+      setEditing3D(item)
+      return
+    }
     const parts = item.colorParts ? [...item.colorParts] : []
     const zones = ensureAllSleeveZones(
       item.printZones && item.printZones.length > 0 ? [...item.printZones] : [...PRINT_ZONES]
@@ -861,6 +871,21 @@ export const MockupDashboard: React.FC<MockupDashboardProps> = ({
       const updated = deleteMockup(id)
       onMockupsChange(updated)
     }
+  }
+
+  // Mockup 3D bawaan tidak bisa dihapus; yang dihapus hanya perubahan admin (kembali ke bawaan)
+  const handleReset3D = (id: string, name: string) => {
+    if (confirm(`Kembalikan mockup 3D "${name}" ke pengaturan bawaan? Nama, harga, dan harga titik cetak yang Anda ubah akan dihapus.`)) {
+      const updated = deleteMockup(id)
+      onMockupsChange(updated)
+    }
+  }
+
+  const handleSave3D = (mockup: MockupTemplate, openStudio: boolean) => {
+    const updated = saveMockup(mockup)
+    onMockupsChange(updated)
+    setEditing3D(null)
+    if (openStudio) onSelectAndOpenCanvas(mockup.id)
   }
 
   const handleLoadDemoSample = () => {
@@ -2261,6 +2286,9 @@ export const MockupDashboard: React.FC<MockupDashboardProps> = ({
         className="hidden"
       />
 
+      {/* Editor ringkas untuk mockup 3D bawaan */}
+      {editing3D && <Mockup3DEditor key={editing3D.id} item={editing3D} onClose={() => setEditing3D(null)} onSave={handleSave3D} />}
+
       {/* Header Banner Dashboard */}
       <div className="bg-foreground text-white rounded-3xl p-6 sm:p-8 border border-foreground shadow-xl flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
@@ -2272,7 +2300,7 @@ export const MockupDashboard: React.FC<MockupDashboardProps> = ({
             Kelola & Editor Mockup Seragam
           </h2>
           <p className="text-xs sm:text-sm text-muted-foreground mt-1 max-w-2xl leading-relaxed">
-            Buat katalog seragam Anda sendiri dengan meng-upload foto realistis tampak Depan, Belakang, Sisi Kiri, dan Sisi Kanan. Atur harga dasar serta diskon lusinan.
+            Buat katalog seragam Anda sendiri dengan meng-upload foto realistis tampak Depan, Belakang, Sisi Kiri, dan Sisi Kanan. Kaos 3D bawaan juga ada di daftar: atur nama, harga dasar, diskon, dan harga tiap titik cetaknya.
           </p>
         </div>
 
@@ -4970,15 +4998,15 @@ export const MockupDashboard: React.FC<MockupDashboardProps> = ({
           )}
         </div>
 
-        {mockups.length === 0 ? (
-          /* Empty State */
-          <div className="p-12 text-center flex flex-col items-center justify-center max-w-md mx-auto space-y-4">
+        {mockups.every((m) => m.model3d) && (
+          /* Empty State: belum ada mockup foto (kaos 3D bawaan tetap tampil di bawah) */
+          <div className="p-8 text-center flex flex-col items-center justify-center max-w-md mx-auto space-y-4 mb-6">
             <div className="w-16 h-16 rounded-3xl bg-secondary text-foreground flex items-center justify-center shadow-xs">
               <FolderPlus className="w-8 h-8" />
             </div>
             <div>
               <h4 className="font-semibold text-base text-foreground">
-                Belum Ada Mockup Seragam yang Dibuat
+                Belum Ada Mockup Foto yang Dibuat
               </h4>
               <p className="text-xs text-muted-foreground mt-1 leading-relaxed">
                 Anda dapat menambahkan model seragam baru menggunakan foto realistis Anda sendiri (tampak depan, belakang, kiri, kanan) lalu mengatur harga dasarnya.
@@ -5001,7 +5029,8 @@ export const MockupDashboard: React.FC<MockupDashboardProps> = ({
               </button>
             </div>
           </div>
-        ) : (
+        )}
+        {mockups.length > 0 && (
           /* Grid Mockup Cards */
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6">
             {mockups.map((item) => {
@@ -5009,6 +5038,18 @@ export const MockupDashboard: React.FC<MockupDashboardProps> = ({
               const anglesCount = [item.frontImg, item.backImg, item.leftImg, item.rightImg].filter(
                 Boolean
               ).length
+              const is3D = !!item.model3d
+              // Mockup 3D bawaan: tombol "kembalikan bawaan" hanya bila admin pernah menyimpan perubahan
+              const isStored = !is3D || getMockupList().some((m) => m.id === item.id)
+              const thumb = is3D
+                ? svgDataUrl(
+                    garmentSvg({
+                      kind: 'tee',
+                      face: 'front',
+                      colors: { body: item.defaultBaseColor || '#ffffff', trim: item.defaultBaseColor || '#ffffff' },
+                    })
+                  )
+                : item.frontImg
 
               return (
                 <div
@@ -5022,9 +5063,9 @@ export const MockupDashboard: React.FC<MockupDashboardProps> = ({
                   <div>
                     {/* Thumbnail Image */}
                     <div className="aspect-4/3 rounded-2xl bg-secondary border border-border overflow-hidden p-2 flex items-center justify-center relative mb-3">
-                      {item.frontImg ? (
+                      {thumb ? (
                         <img
-                          src={item.frontImg}
+                          src={thumb}
                           alt={item.name}
                           className="w-full h-full object-contain group-hover:scale-105 transition-transform"
                         />
@@ -5041,8 +5082,15 @@ export const MockupDashboard: React.FC<MockupDashboardProps> = ({
                       )}
 
                       {/* Angles indicator */}
-                      <span className="absolute bottom-2 right-2 bg-foreground/75 text-white text-[10px] tabular-nums px-2 py-0.5 rounded-md font-bold">
-                        {anglesCount} Sisi Foto
+                      <span className="absolute bottom-2 right-2 bg-foreground/75 text-white text-[10px] tabular-nums px-2 py-0.5 rounded-md font-bold flex items-center gap-1">
+                        {is3D ? (
+                          <>
+                            <Box className="w-3 h-3" />
+                            Model 3D · 4 Sisi
+                          </>
+                        ) : (
+                          `${anglesCount} Sisi Foto`
+                        )}
                       </span>
                     </div>
 
@@ -5051,6 +5099,12 @@ export const MockupDashboard: React.FC<MockupDashboardProps> = ({
                         <span className="text-[10px] font-semibold uppercase tracking-wider text-foreground bg-secondary px-2 py-0.5 rounded">
                           {item.category}
                         </span>
+                        {is3D && (
+                          <span className="text-[10px] font-semibold text-foreground bg-secondary px-2 py-0.5 rounded flex items-center gap-1">
+                            <Frame className="w-2.5 h-2.5" />
+                            {(item.printZones || []).length} Titik Cetak
+                          </span>
+                        )}
                         {item.colorParts && item.colorParts.length > 0 && (
                           <span className="text-[10px] font-semibold text-foreground bg-secondary px-2 py-0.5 rounded flex items-center gap-1">
                             <Palette className="w-2.5 h-2.5" />
@@ -5099,13 +5153,25 @@ export const MockupDashboard: React.FC<MockupDashboardProps> = ({
                         <Edit3 className="w-3 h-3" />
                         Edit
                       </button>
-                      <button
-                        onClick={() => handleDelete(item.id, item.name)}
-                        className="p-2 hover:bg-destructive/10 text-muted-foreground hover:text-destructive rounded-xl transition-colors"
-                        title="Hapus Mockup"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </button>
+                      {is3D ? (
+                        isStored && (
+                          <button
+                            onClick={() => handleReset3D(item.id, item.name)}
+                            className="p-2 hover:bg-destructive/10 text-muted-foreground hover:text-destructive rounded-xl transition-colors"
+                            title="Kembalikan ke pengaturan bawaan"
+                          >
+                            <RotateCcw className="w-3.5 h-3.5" />
+                          </button>
+                        )
+                      ) : (
+                        <button
+                          onClick={() => handleDelete(item.id, item.name)}
+                          className="p-2 hover:bg-destructive/10 text-muted-foreground hover:text-destructive rounded-xl transition-colors"
+                          title="Hapus Mockup"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      )}
                     </div>
                   </div>
                 </div>

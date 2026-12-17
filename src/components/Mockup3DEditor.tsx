@@ -1,0 +1,361 @@
+// ==========================================================
+// Editor owner untuk mockup 3D bawaan (kaos). Tidak ada foto atau masker yang
+// diunggah: bentuk dan letak titik cetak sudah dari modelnya. Yang diatur di sini
+// hanya nama, kategori, deskripsi, warna dasar, harga, diskon, dan harga tiap titik.
+// Pratinjau 3D-nya memakai penampil yang sama dengan Studio pelanggan.
+// ==========================================================
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { Box, Eye, Save, X } from 'lucide-react'
+import type { MockupTemplate, PrintZone, ViewSide } from '@/types'
+import type { Kaos3D } from '@/lib/kaos3d'
+import { MODELS_3D, SIDE_VIEW, type Model3DKey } from '@/lib/model3d'
+import { SIDE_LABEL, zonesOf3D } from '@/lib/catalog'
+import { applyColors, createViewer, drawDesign3D } from '@/features/studio/render3d'
+
+interface Props {
+  item: MockupTemplate
+  onClose: () => void
+  /** Simpan; `openStudio` = lanjut buka kanvas pelanggan setelah tersimpan. */
+  onSave: (mockup: MockupTemplate, openStudio: boolean) => void
+}
+
+const SIDES: ViewSide[] = ['front', 'back', 'left', 'right']
+
+const CATEGORIES = ['Kaos / T-Shirt', 'Polo Shirt', 'Kemeja PDH/PDL', 'Kemeja Formal', 'Jaket / Hoodie', 'Rompi K3', 'Jas / Blazer']
+
+const rupiah = (n: number) => 'Rp ' + (n || 0).toLocaleString('id-ID')
+
+const field =
+  'w-full rounded-xl border border-border bg-card px-3 py-2 text-[13px] font-medium outline-none transition-colors focus:border-foreground/40'
+
+export function Mockup3DEditor({ item, onClose, onSave }: Props) {
+  const key = item.model3d as Model3DKey
+  const model = MODELS_3D[key]
+
+  const [name, setName] = useState(item.name)
+  const [category, setCategory] = useState(item.category || CATEGORIES[0])
+  const [description, setDescription] = useState(item.description ?? '')
+  const [basePrice, setBasePrice] = useState(item.basePrice)
+  const [baseColor, setBaseColor] = useState(item.defaultBaseColor || '#ffffff')
+  const [d12, setD12] = useState(item.discount12 ?? 5000)
+  const [d50, setD50] = useState(item.discount50 ?? 10000)
+  const [d100, setD100] = useState(item.discount100 ?? 15000)
+  const [zones, setZones] = useState<PrintZone[]>(() => zonesOf3D(key, item))
+  const [selectedZone, setSelectedZone] = useState<string | null>(null)
+  const [side, setSide] = useState<ViewSide>('front')
+
+  const box = useRef<HTMLDivElement>(null)
+  const kaosRef = useRef<Kaos3D | null>(null)
+  const [status, setStatus] = useState<'loading' | 'ready' | 'error'>('loading')
+
+  // Penampil 3D
+  useEffect(() => {
+    const el = box.current
+    if (!el) return
+    let alive = true
+    let kaos: Kaos3D | null = null
+    createViewer(el, model)
+      .then((k) => {
+        if (!alive) {
+          k.dispose()
+          return
+        }
+        kaos = k
+        kaosRef.current = k
+        setStatus('ready')
+      })
+      .catch(() => alive && setStatus('error'))
+    return () => {
+      alive = false
+      kaosRef.current = null
+      kaos?.dispose()
+    }
+  }, [model])
+
+  useEffect(() => {
+    const k = kaosRef.current
+    if (k && status === 'ready') applyColors(k, model, { body: baseColor })
+  }, [status, model, baseColor])
+
+  useEffect(() => {
+    if (status === 'ready') kaosRef.current?.setView(SIDE_VIEW[side])
+  }, [status, side])
+
+  // Garis bantu titik cetak: semua, atau hanya yang sedang dipilih
+  const shownZones = useMemo(() => (selectedZone ? zones.filter((z) => z.id === selectedZone) : zones), [zones, selectedZone])
+  useEffect(() => {
+    const k = kaosRef.current
+    if (!k || status !== 'ready') return
+    const id = requestAnimationFrame(() => {
+      drawDesign3D(k.designCtx, k.designCanvas.width, model, [], { images: new Map() }, { mask: k.maskImage, zones: shownZones })
+      k.updateDesign()
+    })
+    return () => cancelAnimationFrame(id)
+  }, [status, model, shownZones])
+
+  const updateZone = (id: string, patch: Partial<PrintZone>) =>
+    setZones((prev) => prev.map((z) => (z.id === id ? { ...z, ...patch } : z)))
+
+  const pickZone = (z: PrintZone) => {
+    setSelectedZone((prev) => (prev === z.id ? null : z.id))
+    setSide(z.side)
+  }
+
+  const save = (openStudio: boolean) => {
+    if (!name.trim()) {
+      alert('Mohon isi nama model terlebih dahulu.')
+      return
+    }
+    onSave(
+      {
+        ...item,
+        name: name.trim(),
+        category,
+        description: description.trim(),
+        basePrice: Number(basePrice) || item.basePrice,
+        defaultBaseColor: baseColor,
+        discount12: Number(d12) || 0,
+        discount50: Number(d50) || 0,
+        discount100: Number(d100) || 0,
+        printZones: zones.map((z) => ({ ...z, name: z.name.trim() || z.id, price: Number(z.price) || 0 })),
+        createdAt: item.createdAt || Date.now(),
+      },
+      openStudio,
+    )
+  }
+
+  return (
+    <div className="fixed inset-0 z-50 flex h-screen w-screen flex-col overflow-hidden bg-background font-body text-[13px] text-foreground antialiased select-none">
+      <header className="z-50 flex h-16 shrink-0 items-center gap-3 border-b border-border bg-background/90 px-3 backdrop-blur-xl lg:px-4">
+        <button
+          type="button"
+          onClick={onClose}
+          className="grid size-9 shrink-0 cursor-pointer place-items-center rounded-full text-muted-foreground transition-colors hover:bg-foreground/5 hover:text-foreground"
+          title="Tutup editor"
+        >
+          <X className="size-4" />
+        </button>
+        <div className="min-w-0 shrink">
+          <p className="truncate text-[10px] font-medium tracking-[0.2em] text-muted-foreground uppercase">
+            Mockup 3D · {category} · {zones.length} titik cetak
+          </p>
+          <h1 className="truncate font-display text-lg leading-tight">{name || 'Kaos 3D'}</h1>
+        </div>
+
+        <div className="mx-auto flex shrink-0 items-center gap-0.5 rounded-full border border-border bg-card p-1">
+          {SIDES.map((s) => (
+            <button
+              key={s}
+              type="button"
+              onClick={() => {
+                setSide(s)
+                setSelectedZone(null)
+              }}
+              className={`cursor-pointer rounded-full px-3.5 py-1.5 text-[12px] font-medium whitespace-nowrap transition-colors ${
+                side === s ? 'bg-foreground text-background' : 'text-muted-foreground hover:text-foreground'
+              }`}
+            >
+              {SIDE_LABEL[s]}
+            </button>
+          ))}
+        </div>
+
+        <div className="flex shrink-0 items-center gap-1.5">
+          <button
+            type="button"
+            onClick={() => save(true)}
+            className="flex h-9 cursor-pointer items-center gap-1.5 rounded-full border border-border bg-card px-3 text-[12px] font-medium whitespace-nowrap transition-colors hover:bg-foreground/5"
+            title="Simpan lalu lihat seperti yang dilihat pelanggan"
+          >
+            <Eye className="size-3.5" />
+            <span className="hidden xl:inline">Pratinjau</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => save(false)}
+            className="flex h-9 cursor-pointer items-center gap-1.5 rounded-full bg-foreground px-4 text-[12px] font-medium whitespace-nowrap text-background transition-colors hover:bg-foreground/85"
+          >
+            <Save className="size-3.5" />
+            Simpan
+          </button>
+        </div>
+      </header>
+
+      <div className="relative flex flex-1 flex-row overflow-hidden">
+        {/* Pratinjau 3D */}
+        <main className="relative flex-1 overflow-hidden bg-background">
+          <div ref={box} className="absolute inset-0" />
+          {status === 'loading' && (
+            <div className="pointer-events-none absolute inset-0 grid place-items-center">
+              <div className="flex items-center gap-2 rounded-full border border-border bg-card/90 px-4 py-2 text-xs text-muted-foreground shadow-sm">
+                <span className="size-3 animate-spin rounded-full border-2 border-foreground/20 border-t-foreground" />
+                Menyiapkan kaos 3D…
+              </div>
+            </div>
+          )}
+          {status === 'error' && (
+            <div className="absolute inset-0 grid place-items-center p-6 text-center text-xs text-muted-foreground">
+              Model 3D tidak bisa dimuat. Periksa koneksi lalu buka lagi editor ini.
+            </div>
+          )}
+          {status === 'ready' && (
+            <div className="pointer-events-none absolute bottom-4 left-1/2 -translate-x-1/2 rounded-full border border-border bg-card/90 px-3.5 py-1.5 text-[11px] text-muted-foreground shadow-sm">
+              Seret kain untuk memutar · klik titik di daftar untuk melihat letaknya
+            </div>
+          )}
+        </main>
+
+        {/* Pengaturan */}
+        <aside className="z-30 flex w-[360px] shrink-0 flex-col overflow-y-auto border-l border-border bg-background">
+          <section className="space-y-3 border-b border-border p-4">
+            <div className="flex items-center gap-2">
+              <span className="grid size-7 place-items-center rounded-lg bg-secondary text-foreground">
+                <Box className="size-3.5" />
+              </span>
+              <div>
+                <p className="text-[12px] font-semibold">Identitas & harga</p>
+                <p className="text-[10px] text-muted-foreground">Tampil di rak, Studio, dan form pesanan</p>
+              </div>
+            </div>
+
+            <label className="block">
+              <span className="mb-1 block text-[11px] font-semibold">Nama model</span>
+              <input value={name} onChange={(e) => setName(e.target.value)} placeholder="Contoh: Kaos Combed 30s" className={field} />
+            </label>
+
+            <div className="grid grid-cols-2 gap-2.5">
+              <label className="block">
+                <span className="mb-1 block text-[11px] font-semibold">Kategori</span>
+                <select value={category} onChange={(e) => setCategory(e.target.value)} className={field}>
+                  {(CATEGORIES.includes(category) ? CATEGORIES : [category, ...CATEGORIES]).map((c) => (
+                    <option key={c} value={c}>
+                      {c}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="block">
+                <span className="mb-1 block text-[11px] font-semibold">Harga dasar (Rp)</span>
+                <input
+                  type="number"
+                  min={0}
+                  step={1000}
+                  value={basePrice}
+                  onChange={(e) => setBasePrice(Number(e.target.value))}
+                  className={`${field} tabular-nums`}
+                />
+              </label>
+            </div>
+
+            <label className="block">
+              <span className="mb-1 block text-[11px] font-semibold">Deskripsi</span>
+              <textarea
+                value={description}
+                onChange={(e) => setDescription(e.target.value)}
+                rows={3}
+                placeholder="Kalimat singkat yang tampil di rak"
+                className={`${field} resize-none leading-relaxed`}
+              />
+            </label>
+
+            <label className="flex items-center justify-between gap-3">
+              <span>
+                <span className="block text-[11px] font-semibold">Warna dasar kain</span>
+                <span className="block text-[10px] text-muted-foreground">Warna awal saat pelanggan membuka kaos</span>
+              </span>
+              <span className="flex items-center gap-2 rounded-full border border-border bg-card py-1 pr-3 pl-1">
+                <input
+                  type="color"
+                  value={baseColor}
+                  onChange={(e) => setBaseColor(e.target.value)}
+                  className="size-6 cursor-pointer rounded-full border-0 bg-transparent p-0"
+                  aria-label="Warna dasar"
+                />
+                <span className="text-[11px] font-medium tabular-nums uppercase">{baseColor}</span>
+              </span>
+            </label>
+
+            <div className="space-y-2 rounded-xl border border-border bg-secondary p-3">
+              <span className="block text-[11px] font-semibold">Potongan harga satuan (diskon kuantitas)</span>
+              <div className="grid grid-cols-3 gap-2">
+                {(
+                  [
+                    ['Min. 12 pcs', d12, setD12],
+                    ['Min. 50 pcs', d50, setD50],
+                    ['Min. 100 pcs', d100, setD100],
+                  ] as const
+                ).map(([label, value, set]) => (
+                  <label key={label} className="block">
+                    <span className="mb-0.5 block text-[10px] text-muted-foreground">{label}</span>
+                    <input
+                      type="number"
+                      min={0}
+                      step={1000}
+                      value={value}
+                      onChange={(e) => set(Number(e.target.value))}
+                      className="w-full rounded-lg border border-border bg-card px-2 py-1.5 text-xs font-bold tabular-nums outline-none focus:border-foreground/40"
+                    />
+                  </label>
+                ))}
+              </div>
+            </div>
+          </section>
+
+          <section className="space-y-2 p-4">
+            <div>
+              <p className="text-[12px] font-semibold">Titik cetak & harga</p>
+              <p className="text-[10px] text-muted-foreground">Letak & ukuran mengikuti model 3D; ubah nama dan harganya di sini.</p>
+            </div>
+            {SIDES.map((s) => {
+              const list = zones.filter((z) => z.side === s)
+              if (!list.length) return null
+              return (
+                <div key={s} className="space-y-1.5">
+                  <p className="pt-1.5 text-[10px] font-medium tracking-[0.18em] text-muted-foreground uppercase">{SIDE_LABEL[s]}</p>
+                  {list.map((z) => {
+                    const on = selectedZone === z.id
+                    return (
+                      <div
+                        key={z.id}
+                        onClick={() => pickZone(z)}
+                        className={`cursor-pointer rounded-xl border p-2.5 transition-colors ${
+                          on ? 'border-foreground bg-card ring-1 ring-foreground/20' : 'border-border bg-card hover:border-foreground/30'
+                        }`}
+                      >
+                        <div className="flex items-center gap-2">
+                          <input
+                            value={z.name}
+                            onClick={(e) => e.stopPropagation()}
+                            onChange={(e) => updateZone(z.id, { name: e.target.value })}
+                            className="min-w-0 flex-1 rounded-lg border border-transparent bg-transparent px-1.5 py-1 text-[12px] font-semibold outline-none hover:border-border focus:border-foreground/40"
+                            aria-label="Nama titik cetak"
+                          />
+                          <span className="flex items-center gap-1 rounded-lg border border-border bg-background px-1.5 py-1 text-[11px] tabular-nums">
+                            <span className="text-muted-foreground">Rp</span>
+                            <input
+                              type="number"
+                              min={0}
+                              step={1000}
+                              value={z.price}
+                              onClick={(e) => e.stopPropagation()}
+                              onChange={(e) => updateZone(z.id, { price: Number(e.target.value) })}
+                              className="w-16 bg-transparent text-right font-bold outline-none"
+                              aria-label="Harga titik cetak"
+                            />
+                          </span>
+                        </div>
+                        <p className="mt-1 px-1.5 text-[10px] text-muted-foreground">
+                          Maks. {z.maxSizeCm ?? '—'} · {rupiah(z.price)} per pcs
+                        </p>
+                      </div>
+                    )
+                  })}
+                </div>
+              )
+            })}
+          </section>
+        </aside>
+      </div>
+    </div>
+  )
+}

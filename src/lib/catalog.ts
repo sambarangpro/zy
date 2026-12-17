@@ -1,12 +1,15 @@
 // ==========================================================
 // Katalog seragam: gabungan model ilustrasi bawaan + mockup foto dari Dasbor Admin.
 // Satu daftar yang sama dipakai rak hanger, Studio, dan form pesanan.
+//
+// Model 3D (kaos) juga tampil di Dasbor Admin sebagai mockup bawaan: nama, harga,
+// diskon, dan harga titik cetaknya diambil dari rekaman admin bila sudah disimpan.
 // ==========================================================
 import type { GarmentType, MockupTemplate, PrintZone, ViewSide } from '@/types'
 import type { GarmentKind } from '@/features/garment-art/art-data'
 import { FABRICS, PRINT_ZONES } from '@/data/garments'
 import { assetUrl } from '@/lib/assets'
-import { KAOS_ONECK, sideScale3d, zones3d, type Model3DSpec } from '@/lib/model3d'
+import { MODELS_3D, sideScale3d, zones3d, type Model3DKey, type Model3DSpec } from '@/lib/model3d'
 
 export type ProductSource =
   | { type: 'art'; kind: GarmentKind }
@@ -94,7 +97,7 @@ interface ArtSeed {
   sleeves?: string
   trim: string
   /** Kanvas Studio memakai model 3D ini (4 sisi, titik cetak dari modelnya). */
-  model3d?: Model3DSpec
+  model3d?: Model3DKey
 }
 
 const ART_SEEDS: ArtSeed[] = [
@@ -107,7 +110,7 @@ const ART_SEEDS: ArtSeed[] = [
     details: ['Combed 24s / 30s', 'Sablon & DTF', 'Pratinjau 3D'],
     body: '#ffffff',
     trim: '#ffffff',
-    model3d: KAOS_ONECK,
+    model3d: 'kaos-oneck',
   },
   {
     id: 'polo',
@@ -191,22 +194,73 @@ const ART_SEEDS: ArtSeed[] = [
   },
 ]
 
-function artProduct(seed: ArtSeed): Product {
+/**
+ * Titik cetak model 3D: letak & ukuran selalu dari modelnya, nama & harga dari
+ * rekaman admin bila ada (agar perubahan model tidak merusak data tersimpan).
+ */
+export function zonesOf3D(key: Model3DKey, record?: MockupTemplate): PrintZone[] {
+  return zones3d(MODELS_3D[key].info).map((z) => {
+    const saved = record?.printZones?.find((p) => p.id === z.id)
+    return saved ? { ...z, name: saved.name || z.name, price: saved.price } : z
+  })
+}
+
+function artProduct(seed: ArtSeed, record?: MockupTemplate): Product {
+  const model = seed.model3d ? MODELS_3D[seed.model3d] : undefined
+  const base = record?.defaultBaseColor
   return {
     id: seed.id,
     category: seed.category,
-    name: seed.name,
-    description: seed.description,
+    name: record?.name.trim() || seed.name,
+    description: record?.description || seed.description,
     details: seed.details,
-    basePrice: cheapestFabric(seed.category === 'kemeja' ? 'kemeja' : seed.category),
+    basePrice: record?.basePrice || cheapestFabric(seed.category === 'kemeja' ? 'kemeja' : seed.category),
     source: { type: 'art', kind: seed.kind },
-    model3d: seed.model3d,
-    sideScale: seed.model3d ? sideScale3d(seed.model3d) : undefined,
-    colorSlots: artSlots(seed.kind, seed.body, seed.sleeves ?? seed.body, seed.trim),
-    sides: seed.model3d ? ['front', 'back', 'left', 'right'] : ['front', 'back'],
-    printZones: seed.model3d ? zones3d(seed.model3d.info) : ART_ZONES,
-    discounts: DEFAULT_DISCOUNTS,
+    model3d: model,
+    sideScale: model ? sideScale3d(model) : undefined,
+    colorSlots: artSlots(seed.kind, base || seed.body, base || seed.sleeves || seed.body, base || seed.trim),
+    sides: model ? ['front', 'back', 'left', 'right'] : ['front', 'back'],
+    printZones: seed.model3d ? zonesOf3D(seed.model3d, record) : ART_ZONES,
+    discounts: record
+      ? {
+          d12: record.discount12 ?? DEFAULT_DISCOUNTS.d12,
+          d50: record.discount50 ?? DEFAULT_DISCOUNTS.d50,
+          d100: record.discount100 ?? DEFAULT_DISCOUNTS.d100,
+        }
+      : DEFAULT_DISCOUNTS,
   }
+}
+
+/** Nama kategori seperti pilihan di Dasbor Admin. */
+const ADMIN_CATEGORY: Partial<Record<GarmentType, string>> = { kaos: 'Kaos / T-Shirt', polo: 'Polo Shirt', pdh: 'Kemeja PDH/PDL' }
+
+/** Rekaman admin bawaan untuk tiap model 3D (dipakai bila admin belum menyimpan versinya sendiri). */
+export function builtinMockups(): MockupTemplate[] {
+  return ART_SEEDS.filter((s) => s.model3d).map((s) => ({
+    id: s.id,
+    model3d: s.model3d,
+    name: s.name,
+    category: ADMIN_CATEGORY[s.category] ?? CATEGORY_LABEL[s.category],
+    basePrice: cheapestFabric(s.category),
+    description: s.description,
+    defaultBaseColor: s.body,
+    printZones: zonesOf3D(s.model3d!),
+    discount12: DEFAULT_DISCOUNTS.d12,
+    discount50: DEFAULT_DISCOUNTS.d50,
+    discount100: DEFAULT_DISCOUNTS.d100,
+    createdAt: 0,
+  }))
+}
+
+/** Daftar mockup untuk Dasbor Admin: model 3D bawaan di depan, lalu mockup foto. */
+export function withBuiltinMockups(stored: MockupTemplate[]): MockupTemplate[] {
+  const models = builtinMockups().map((b) => stored.find((m) => m.model3d === b.model3d) ?? b)
+  return [...models, ...stored.filter((m) => !m.model3d)]
+}
+
+/** Id produk katalog untuk satu rekaman mockup (model 3D memakai id yang sama). */
+export function productIdOf(m: MockupTemplate): string {
+  return m.model3d ? m.id : `m-${m.id}`
 }
 
 function categoryOf(m: MockupTemplate): GarmentType {
@@ -260,12 +314,14 @@ function photoProduct(m: MockupTemplate): Product {
  * disembunyikan bila sudah ada mockup asli.
  */
 export function buildCatalog(mockups: MockupTemplate[]): Product[] {
-  const real = mockups.filter((m) => !m.id.startsWith('demo_'))
-  const usable = (real.length ? real : mockups).filter((m) => m.frontImg)
+  const models = mockups.filter((m) => m.model3d)
+  const photoMockups = mockups.filter((m) => !m.model3d)
+  const real = photoMockups.filter((m) => !m.id.startsWith('demo_'))
+  const usable = (real.length ? real : photoMockups).filter((m) => m.frontImg)
   const photos = usable.map(photoProduct)
   const photoCats = new Set(photos.map((p) => p.category))
-  const arts = ART_SEEDS.filter((s) => !(s.kind === 'shirt' && s.category === 'pdh' && photoCats.has('pdh'))).map(
-    artProduct,
+  const arts = ART_SEEDS.filter((s) => !(s.kind === 'shirt' && s.category === 'pdh' && photoCats.has('pdh'))).map((s) =>
+    artProduct(s, s.model3d ? models.find((m) => m.model3d === s.model3d) : undefined),
   )
   // Urutan rak: foto asli di tengah agar jadi pusat perhatian.
   const mid = Math.floor(arts.length / 2)

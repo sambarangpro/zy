@@ -149,6 +149,8 @@ export interface MockupTemplate {
   discount12?: number // default: 5000
   discount50?: number // default: 10000
   discount100?: number // default: 15000
+  /** Mockup 3D bawaan (kunci model, mis. "kaos-oneck"): tanpa foto & masker; nama, harga, dan harga titik cetak diatur di sini. */
+  model3d?: string
   createdAt: number
 }
 

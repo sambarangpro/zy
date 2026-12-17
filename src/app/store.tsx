@@ -4,7 +4,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import type { MockupTemplate } from '@/types'
 import { getMockupList, syncMockupsWithDisk } from '@/services/mockupStorage'
-import { buildCatalog, defaultColors, type Product } from '@/lib/catalog'
+import { buildCatalog, defaultColors, withBuiltinMockups, type Product } from '@/lib/catalog'
 import type { Design } from '@/lib/design'
 import type { Size } from '@/lib/pricing'
 import { kvGet, kvSet, local } from '@/lib/kv'
@@ -57,7 +57,9 @@ const Ctx = createContext<AppState | null>(null)
 const DESIGNS_KEY = 'designs_v2'
 
 export function AppProvider({ children }: { children: ReactNode }) {
-  const [mockups, setMockups] = useState<MockupTemplate[]>(() => getMockupList())
+  const [stored, setMockups] = useState<MockupTemplate[]>(() => getMockupList())
+  // Mockup 3D bawaan selalu ikut (agar kaos 3D bisa diatur dari Dasbor Admin)
+  const mockups = useMemo(() => withBuiltinMockups(stored), [stored])
   const [designs, setDesigns] = useState<Record<string, Design>>({})
   const [ready, setReady] = useState(false)
   const [lastProductId, setLastProductIdState] = useState<string | undefined>(() => local.get('zy_last_product', undefined))

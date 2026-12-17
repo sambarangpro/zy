@@ -5,11 +5,12 @@ import { navigate } from '@/app/router'
 import { Button, Eyebrow } from '@/components/ui/button'
 import { MockupDashboard } from '@/components/MockupDashboard'
 import { setActiveMockupId } from '@/services/mockupStorage'
+import { productIdOf } from '@/lib/catalog'
 
 export function AdminPage() {
   const { admin, setAdmin, mockups, setMockups, catalog } = useApp()
   const stats = useMemo(() => {
-    const real = mockups.filter((m) => !m.id.startsWith('demo_'))
+    const real = mockups.filter((m) => !m.id.startsWith('demo_') && !m.model3d)
     return {
       models: catalog.length,
       photos: real.length,
@@ -38,7 +39,7 @@ export function AdminPage() {
           <Eyebrow>Dasbor admin</Eyebrow>
           <h1 className="mt-2 font-display text-5xl leading-none sm:text-6xl">Kelola katalog</h1>
           <p className="mt-3 max-w-xl text-muted-foreground">
-            Unggah foto seragam (4 sisi untuk Studio, depan & samping bergantungan untuk rak), tandai bagian kain yang bisa diwarnai, dan atur titik cetak beserta harganya.
+            Unggah foto seragam (4 sisi untuk Studio, depan & samping bergantungan untuk rak), tandai bagian kain yang bisa diwarnai, dan atur titik cetak beserta harganya. Kaos 3D bawaan ikut di daftar: nama, harga, dan harga titik cetaknya diatur di sini juga.
           </p>
         </div>
         <div className="flex gap-2">
@@ -79,7 +80,8 @@ export function AdminPage() {
           onMockupsChange={setMockups}
           onSelectAndOpenCanvas={(id) => {
             setActiveMockupId(id)
-            navigate({ name: 'studio', productId: `m-${id}` })
+            const m = mockups.find((x) => x.id === id)
+            navigate({ name: 'studio', productId: m ? productIdOf(m) : `m-${id}` })
           }}
         />
       </div>
