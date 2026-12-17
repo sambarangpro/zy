@@ -39,7 +39,7 @@ export function AdminPage() {
           <Eyebrow>Dasbor admin</Eyebrow>
           <h1 className="mt-2 font-display text-5xl leading-none sm:text-6xl">Kelola katalog</h1>
           <p className="mt-3 max-w-xl text-muted-foreground">
-            Unggah foto seragam (4 sisi untuk Studio, depan & samping bergantungan untuk rak), tandai bagian kain yang bisa diwarnai, dan atur titik cetak beserta harganya. Kaos 3D bawaan ikut di daftar: nama, harga, dan harga titik cetaknya diatur di sini juga.
+            Unggah foto seragam (4 sisi untuk Studio, depan & samping bergantungan untuk rak), tandai bagian kain yang bisa diwarnai, dan atur titik cetak beserta harganya. Kaos 3D dan PDH 3D bawaan ikut di daftar: nama, harga, dan harga titik cetaknya diatur di sini juga.
           </p>
         </div>
         <div className="flex gap-2">

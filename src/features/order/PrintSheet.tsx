@@ -8,6 +8,7 @@ import { ZyLogo } from '@/components/brand/ZyLogo'
 import { Button, Chip } from '@/components/ui/button'
 import { SIDE_LABEL, type Product } from '@/lib/catalog'
 import type { Design } from '@/lib/design'
+import { activeSeams } from '@/lib/model3d'
 import { layerPrice, SIZES, type Quote, type Size } from '@/lib/pricing'
 import { rupiah } from '@/lib/format'
 import { SHOP } from '@/config/shop'
@@ -122,6 +123,12 @@ export function PrintSheet({ mode, onMode, onClose, number, product, design, ord
                   </p>
                 )
               })}
+              {activeSeams(product.model3d, design).map((g) => (
+                <p key={g.side} className="flex items-center gap-2">
+                  <span className="inline-block size-3 rounded-full border border-neutral-300" style={{ background: g.color }} />
+                  Garis {g.label.toLowerCase()} {g.text} · atas <span className="tabular-nums text-neutral-500">{g.color.toUpperCase()}</span>
+                </p>
+              ))}
             </Info>
             <Info title="Detail sablon / bordir">
               {layers.length === 0 && <p>Polos.</p>}

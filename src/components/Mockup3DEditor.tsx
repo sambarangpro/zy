@@ -1,5 +1,5 @@
 // ==========================================================
-// Editor owner untuk mockup 3D bawaan (kaos). Tidak ada foto atau masker yang
+// Editor owner untuk mockup 3D bawaan (kaos, PDH). Tidak ada foto atau masker yang
 // diunggah: bentuk dan letak titik cetak sudah dari modelnya. Yang diatur di sini
 // hanya nama, kategori, deskripsi, warna dasar, harga, diskon, dan harga tiap titik.
 // Pratinjau 3D-nya memakai penampil yang sama dengan Studio pelanggan.
@@ -7,8 +7,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Box, Eye, Save, Upload, X } from 'lucide-react'
 import type { MockupTemplate, PrintZone, ViewSide } from '@/types'
-import type { Kaos3D } from '@/lib/kaos3d'
-import { MODELS_3D, SIDE_VIEW, type Model3DKey } from '@/lib/model3d'
+import { MODELS_3D, SIDE_VIEW, type Model3DKey, type Viewer3D } from '@/lib/model3d'
 import { SIDE_LABEL, zonesOf3D } from '@/lib/catalog'
 import { applyColors, createViewer, drawDesign3D } from '@/features/studio/render3d'
 
@@ -26,19 +25,19 @@ const CATEGORIES = ['Kaos / T-Shirt', 'Polo Shirt', 'Kemeja PDH/PDL', 'Kemeja Fo
 const rupiah = (n: number) => 'Rp ' + (n || 0).toLocaleString('id-ID')
 
 // ---------------------------------------------------------------
-// Sampul kartu: tangkapan tampak depan kaos 3D (dirender sekali per warna, lalu diingat)
+// Sampul kartu: tangkapan tampak depan model 3D (dirender sekali per warna, lalu diingat)
 // ---------------------------------------------------------------
 const thumbCache = new Map<string, Promise<string>>()
 
 export function Mockup3DThumb({ item, className }: { item: MockupTemplate; className?: string }) {
   const color = item.defaultBaseColor || '#ffffff'
   const key = `${item.model3d}|${color}`
+  const model = MODELS_3D[item.model3d as Model3DKey]
   const [src, setSrc] = useState<string | null>(null)
   useEffect(() => {
     let alive = true
     let job = thumbCache.get(key)
     if (!job) {
-      const model = MODELS_3D[item.model3d as Model3DKey]
       job = import('@/features/studio/render3d').then((m) => m.render3DFront(model, { body: color }, 480))
       thumbCache.set(key, job)
       job.catch(() => thumbCache.delete(key))
@@ -50,12 +49,12 @@ export function Mockup3DThumb({ item, className }: { item: MockupTemplate; class
     return () => {
       alive = false
     }
-  }, [key, item.model3d, color])
+  }, [key, model, color])
   if (!src) {
     return (
       <div className="flex h-full w-full items-center justify-center gap-2 text-[11px] text-muted-foreground">
         <span className="size-3 animate-spin rounded-full border-2 border-foreground/20 border-t-foreground" />
-        Menyiapkan kaos 3D…
+        Menyiapkan {model.label} 3D…
       </div>
     )
   }
@@ -114,7 +113,7 @@ export function Mockup3DEditor({ item, onClose, onSave }: Props) {
   const [side, setSide] = useState<ViewSide>('front')
 
   const box = useRef<HTMLDivElement>(null)
-  const kaosRef = useRef<Kaos3D | null>(null)
+  const kaosRef = useRef<Viewer3D | null>(null)
   const [status, setStatus] = useState<'loading' | 'ready' | 'error'>('loading')
 
   // Penampil 3D
@@ -122,7 +121,7 @@ export function Mockup3DEditor({ item, onClose, onSave }: Props) {
     const el = box.current
     if (!el) return
     let alive = true
-    let kaos: Kaos3D | null = null
+    let kaos: Viewer3D | null = null
     createViewer(el, model)
       .then((k) => {
         if (!alive) {
@@ -229,7 +228,7 @@ export function Mockup3DEditor({ item, onClose, onSave }: Props) {
           <p className="truncate text-[10px] font-medium tracking-[0.2em] text-muted-foreground uppercase">
             Mockup 3D · {category} · {zones.length} titik cetak
           </p>
-          <h1 className="truncate font-display text-lg leading-tight">{name || 'Kaos 3D'}</h1>
+          <h1 className="truncate font-display text-lg leading-tight">{name || model.title}</h1>
         </div>
 
         <div className="mx-auto flex shrink-0 items-center gap-0.5 rounded-full border border-border bg-card p-1">
@@ -279,7 +278,7 @@ export function Mockup3DEditor({ item, onClose, onSave }: Props) {
             <div className="pointer-events-none absolute inset-0 grid place-items-center">
               <div className="flex items-center gap-2 rounded-full border border-border bg-card/90 px-4 py-2 text-xs text-muted-foreground shadow-sm">
                 <span className="size-3 animate-spin rounded-full border-2 border-foreground/20 border-t-foreground" />
-                Menyiapkan kaos 3D…
+                Menyiapkan {model.label} 3D…
               </div>
             </div>
           )}
@@ -351,7 +350,7 @@ export function Mockup3DEditor({ item, onClose, onSave }: Props) {
             <label className="flex items-center justify-between gap-3">
               <span>
                 <span className="block text-[11px] font-semibold">Warna dasar kain</span>
-                <span className="block text-[10px] text-muted-foreground">Warna awal saat pelanggan membuka kaos</span>
+                <span className="block text-[10px] text-muted-foreground">Warna awal saat pelanggan membuka {model.label}</span>
               </span>
               <span className="flex items-center gap-2 rounded-full border border-border bg-card py-1 pr-3 pl-1">
                 <input
@@ -395,7 +394,7 @@ export function Mockup3DEditor({ item, onClose, onSave }: Props) {
             <div>
               <p className="text-[12px] font-semibold">Foto gantungan untuk rak beranda</p>
               <p className="text-[10px] text-muted-foreground">
-                PNG transparan kaos di gantungan. Depan & samping untuk rak; belakang untuk tampilan detail
+                PNG transparan {model.label} di gantungan. Depan & samping untuk rak; belakang untuk tampilan detail
                 (kosong = pakai depan). Tanpa foto depan = ilustrasi bawaan.
               </p>
             </div>

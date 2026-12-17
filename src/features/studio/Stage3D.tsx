@@ -1,14 +1,13 @@
 // ==========================================================
-// Panggung Studio 3D: kaos yang bisa diputar; logo/teks diseret langsung di kain.
+// Panggung Studio 3D: kaos / PDH yang bisa diputar; logo/teks diseret langsung di kain.
 // Dipakai untuk produk yang punya model 3D (product.model3d); produk foto & ilustrasi
 // tetap memakai Stage (2D). Ukuran & putaran lapisan diatur lewat panel "Ubah".
 // ==========================================================
 import { useEffect, useRef, useState } from 'react'
 import type { ViewSide } from '@/types'
 import type { Product } from '@/lib/catalog'
-import type { DesignLayer } from '@/lib/design'
-import type { Kaos3D } from '@/lib/kaos3d'
-import { cmToLayer, layerAtCm, layerCm, POLA_SIDE, SIDE_POLA, SIDE_VIEW, type Model3DSpec } from '@/lib/model3d'
+import type { Design, DesignLayer } from '@/lib/design'
+import { cmToLayer, layerAtCm, layerCm, POLA_SIDE, SIDE_POLA, SIDE_VIEW, type Model3DSpec, type Viewer3D } from '@/lib/model3d'
 import { clamp } from '@/lib/format'
 import { cn } from '@/lib/utils'
 import { loadLayerAssets, type LayerAssets } from './render'
@@ -19,6 +18,8 @@ interface Stage3DProps {
   model: Model3DSpec
   side: ViewSide
   colors: Record<string, string>
+  /** Garis jahitan badan (PDH). */
+  seams?: Design['seams']
   layers: DesignLayer[]
   selectedId: string | null
   onSelect: (id: string | null) => void
@@ -37,10 +38,10 @@ interface Drag {
   oy: number
 }
 
-export function Stage3D({ product, model, side, colors, layers, selectedId, onSelect, onPreview, onCommit, showZones, onDropFiles, className }: Stage3DProps) {
+export function Stage3D({ product, model, side, colors, seams, layers, selectedId, onSelect, onPreview, onCommit, showZones, onDropFiles, className }: Stage3DProps) {
   const wrap = useRef<HTMLDivElement>(null)
   const box = useRef<HTMLDivElement>(null)
-  const kaosRef = useRef<Kaos3D | null>(null)
+  const kaosRef = useRef<Viewer3D | null>(null)
   const [status, setStatus] = useState<'loading' | 'ready' | 'error'>('loading')
   const [error, setError] = useState('')
   const [assets, setAssets] = useState<LayerAssets>({ images: new Map() })
@@ -54,7 +55,7 @@ export function Stage3D({ product, model, side, colors, layers, selectedId, onSe
     const el = box.current
     if (!el) return
     let alive = true
-    let kaos: Kaos3D | null = null
+    let kaos: Viewer3D | null = null
     setStatus('loading')
     createViewer(el, model)
       .then((k) => {
@@ -78,11 +79,11 @@ export function Stage3D({ product, model, side, colors, layers, selectedId, onSe
     }
   }, [model])
 
-  // Warna kain
-  const colorKey = JSON.stringify(colors)
+  // Warna kain & garis jahitan
+  const colorKey = JSON.stringify([colors, seams])
   useEffect(() => {
     const k = kaosRef.current
-    if (k && status === 'ready') applyColors(k, model, colors)
+    if (k && status === 'ready') applyColors(k, model, colors, seams)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [status, model, colorKey])
 
@@ -198,14 +199,14 @@ export function Stage3D({ product, model, side, colors, layers, selectedId, onSe
         <div className="absolute inset-0 grid place-items-center">
           <div className="flex flex-col items-center gap-3 text-sm text-muted-foreground">
             <span className="size-6 animate-spin rounded-full border-2 border-foreground/15 border-t-foreground" />
-            Menyiapkan kaos 3D…
+            Menyiapkan {model.label} 3D…
           </div>
         </div>
       )}
       {status === 'error' && (
         <div className="absolute inset-0 grid place-items-center p-6 text-center text-sm text-muted-foreground">
           <p>
-            Kaos 3D tidak bisa ditampilkan di perangkat ini.
+            {model.title} tidak bisa ditampilkan di perangkat ini.
             <br />
             <span className="text-xs">{error}</span>
           </p>

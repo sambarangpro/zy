@@ -40,10 +40,18 @@ export interface TextLayer extends LayerBase {
 
 export type DesignLayer = ImageLayer | TextLayer
 
+/** Garis jahitan mendatar di badan (PDH 3D): sakelar + tinggi (cm turun dari bahu). */
+export interface DesignSeam {
+  on: boolean
+  heightCm: number
+}
+
 export interface Design {
   productId: string
   colors: Record<string, string>
   layers: DesignLayer[]
+  /** Hanya model 3D yang punya garis jahitan badan; warna bagian atas ada di colors.yoke_depan / yoke_belakang. */
+  seams?: Partial<Record<'depan' | 'belakang', DesignSeam>>
   updatedAt: number
 }
 

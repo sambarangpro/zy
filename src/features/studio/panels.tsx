@@ -23,8 +23,8 @@ import {
 import type { PrintZone, ViewSide } from '@/types'
 import { FABRIC_COLOR_DATABASE } from '@/data/fabricColors'
 import { SIDE_LABEL, type ColorSlot, type Product } from '@/lib/catalog'
-import { TEXT_FONTS, type DesignLayer, type ImageLayer, type TextLayer, type Technique } from '@/lib/design'
-import { polaWidth } from '@/lib/model3d'
+import { TEXT_FONTS, type DesignLayer, type DesignSeam, type ImageLayer, type TextLayer, type Technique } from '@/lib/design'
+import { polaWidth, type SeamSide } from '@/lib/model3d'
 import { layerPrice, zoneAt } from '@/lib/pricing'
 import { rupiah } from '@/lib/format'
 import { cn } from '@/lib/utils'
@@ -51,20 +51,44 @@ const SWATCHES = [
   ...FABRIC_COLOR_DATABASE.map((s) => ({ name: s.name, code: s.code, hex: s.hex })),
 ].filter((s, i, all) => all.findIndex((o) => o.hex.toLowerCase() === s.hex.toLowerCase()) === i)
 
+/** Satu garis jahitan badan (PDH 3D) di panel Warna. */
+export interface SeamControl extends DesignSeam {
+  side: SeamSide
+  /** "Dada" / "Punggung". */
+  label: string
+  min: number
+  max: number
+  /** Slot warna bagian atas garis (mis. "yoke_depan"). */
+  colorKey: string
+}
+
+const cmText = (v: number) => `${v.toLocaleString('id-ID', { maximumFractionDigits: 1 })} cm`
+
 export function ColorPanel({
   slots,
   colors,
   onPreview,
   onCommit,
   onSet,
+  follow,
+  seams,
+  onSeam,
 }: {
   slots: ColorSlot[]
   colors: Record<string, string>
   onPreview: (key: string, hex: string) => void
   onCommit: () => void
   onSet: (key: string, hex: string) => void
+  /** Slot yang bisa "ikut warna badan": true bila sudah diberi warna sendiri. */
+  follow?: { set: Record<string, boolean>; onFollow: (key: string) => void }
+  /** Garis jahitan badan (hanya model 3D yang punya). */
+  seams?: SeamControl[]
+  onSeam?: (side: SeamSide, patch: Partial<DesignSeam>, live?: boolean) => void
 }) {
-  const [slot, setSlot] = useState(slots[0]?.key ?? 'body')
+  const [picked, setSlot] = useState(slots[0]?.key ?? 'body')
+  // Bagian yang hilang (mis. garis jahitan dimatikan) → kembali ke bagian pertama
+  const valid = [...slots.map((s) => s.key), ...(seams ?? []).filter((g) => g.on).map((g) => g.colorKey)]
+  const slot = valid.includes(picked) ? picked : (slots[0]?.key ?? 'body')
   const current = colors[slot] ?? '#ffffff'
   const named = SWATCHES.find((s) => s.hex.toLowerCase() === current.toLowerCase())
   return (
@@ -126,6 +150,75 @@ export function ColorPanel({
           />
         </label>
       </div>
+      {follow && slot in follow.set && (
+        <button
+          onClick={() => follow.onFollow(slot)}
+          disabled={!follow.set[slot]}
+          className="mt-2 w-full cursor-pointer rounded-full border border-foreground/12 py-2 text-xs transition-colors hover:border-foreground/35 disabled:cursor-default disabled:opacity-45 disabled:hover:border-foreground/12"
+        >
+          {follow.set[slot] ? 'Samakan dengan warna badan' : 'Mengikuti warna badan'}
+        </button>
+      )}
+
+      {seams && seams.length > 0 && onSeam && (
+        <div className="mt-7">
+          <Label>Garis jahitan badan</Label>
+          <p className="-mt-1 mb-3 text-xs leading-relaxed text-muted-foreground">
+            Sambungan kain mendatar di dada atau punggung. Bagian atasnya bisa diberi warna lain.
+          </p>
+          <div className="space-y-2">
+            {seams.map((g) => (
+              <div key={g.side} className="rounded-2xl border border-border bg-card px-3 py-2.5">
+                <div className="flex items-center justify-between gap-3">
+                  <div className="min-w-0">
+                    <p className="text-sm font-medium">Garis {g.label.toLowerCase()}</p>
+                    <p className="text-xs text-muted-foreground">{g.on ? `${cmText(g.heightCm)} dari bahu` : 'Tidak dipakai'}</p>
+                  </div>
+                  <button
+                    role="switch"
+                    aria-checked={g.on}
+                    aria-label={`Garis ${g.label.toLowerCase()}`}
+                    onClick={() => {
+                      onSeam(g.side, { on: !g.on })
+                      if (!g.on) setSlot(g.colorKey)
+                    }}
+                    className={cn(
+                      'relative h-6 w-11 shrink-0 cursor-pointer rounded-full transition-colors',
+                      g.on ? 'bg-foreground' : 'bg-foreground/15',
+                    )}
+                  >
+                    <span className={cn('absolute top-0.5 left-0.5 size-5 rounded-full bg-background shadow transition-transform', g.on && 'translate-x-5')} />
+                  </button>
+                </div>
+                {g.on && (
+                  <div className="mt-3 space-y-2.5">
+                    <Slider
+                      label="Turun dari bahu"
+                      value={g.heightCm}
+                      min={g.min}
+                      max={g.max}
+                      step={0.5}
+                      format={cmText}
+                      onChange={(v) => onSeam(g.side, { heightCm: v }, true)}
+                      onCommit={onCommit}
+                    />
+                    <button
+                      onClick={() => setSlot(g.colorKey)}
+                      className={cn(
+                        'inline-flex h-8 cursor-pointer items-center gap-2 rounded-full border pr-3 pl-1.5 text-xs transition-colors',
+                        slot === g.colorKey ? 'border-foreground bg-foreground text-background' : 'border-foreground/12 hover:border-foreground/35',
+                      )}
+                    >
+                      <span className="size-5 rounded-full border border-foreground/15" style={{ background: colors[g.colorKey] }} />
+                      Warna {g.label.toLowerCase()} atas
+                    </button>
+                  </div>
+                )}
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
     </div>
   )
 }
@@ -489,13 +582,33 @@ function TextFields({
   )
 }
 
-function Slider({ label, value, min, max, suffix = '', onChange, onCommit }: { label: string; value: number; min: number; max: number; suffix?: string; onChange: (v: number) => void; onCommit: () => void }) {
+function Slider({
+  label,
+  value,
+  min,
+  max,
+  step,
+  suffix = '',
+  format,
+  onChange,
+  onCommit,
+}: {
+  label: string
+  value: number
+  min: number
+  max: number
+  step?: number
+  suffix?: string
+  format?: (v: number) => string
+  onChange: (v: number) => void
+  onCommit: () => void
+}) {
   return (
     <label className="block">
       <span className="mb-1.5 flex justify-between text-xs text-muted-foreground">
         {label}
         <span className="text-foreground tabular-nums">
-          {value}
+          {format ? format(value) : value}
           {suffix}
         </span>
       </span>
@@ -503,6 +616,7 @@ function Slider({ label, value, min, max, suffix = '', onChange, onCommit }: { l
         type="range"
         min={min}
         max={max}
+        step={step}
         value={value}
         onChange={(e) => onChange(Number(e.target.value))}
         onPointerUp={onCommit}

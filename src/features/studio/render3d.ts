@@ -1,34 +1,61 @@
 // ==========================================================
-// Mesin gambar 3D: lapisan desain → kanvas atlas kaos, dan tangkapan layar tiap
-// sisi (unduhan & pratinjau pesanan) lewat penampil tersembunyi. Dipakai Stage3D
-// (layar) dan exportSheet, jadi hasilnya sama.
+// Mesin gambar 3D: lapisan desain → kanvas atlas model (kaos / PDH), dan tangkapan
+// layar tiap sisi (unduhan & pratinjau pesanan) lewat penampil tersembunyi.
+// Dipakai Stage3D (layar), exportSheet, dan Dasbor Admin, jadi hasilnya sama.
 // ==========================================================
 import type { PrintZone, ViewSide } from '@/types'
 import type { Product } from '@/lib/catalog'
 import type { Design, DesignLayer } from '@/lib/design'
 import { assetUrl } from '@/lib/assets'
-import { layerCm, SIDE_POLA, SIDE_VIEW, type Model3DSpec } from '@/lib/model3d'
-import type { Kaos3D, Kaos3DOptions } from '@/lib/kaos3d'
+import { layerCm, seamInfo, SEAM_SIDES, SIDE_POLA, SIDE_VIEW, YOKE_KEY, type Model3DSpec, type View3D, type Viewer3D } from '@/lib/model3d'
 import { loadLayerAssets, paintLayer, type LayerAssets } from './render'
 
-/** Buat penampil 3D di dalam `container` (three.js dimuat saat pertama kali dibutuhkan). */
-export async function createViewer(container: HTMLElement, model: Model3DSpec, options: Kaos3DOptions = {}): Promise<Kaos3D> {
-  const { createKaos3D } = await import('@/lib/kaos3d')
-  return createKaos3D(container, {
-    baseUrl: assetUrl(model.baseUrl)!,
-    dracoDecoderPath: assetUrl('/draco/')!,
-    info: model.info,
-    ...options,
-  })
+export interface ViewerOptions {
+  quality?: 'auto' | '2k' | '4k'
+  shadows?: 'auto' | boolean
 }
 
-/** Warna slot produk (body, sleeves, trim) → bagian model. */
-export function applyColors(kaos: Kaos3D, model: Model3DSpec, colors: Record<string, string>) {
+/** Buat penampil 3D di dalam `container` (three.js & modul model dimuat saat pertama kali dibutuhkan). */
+export async function createViewer(container: HTMLElement, model: Model3DSpec, options: ViewerOptions = {}): Promise<Viewer3D> {
+  const common = { baseUrl: assetUrl(model.baseUrl)!, dracoDecoderPath: assetUrl('/draco/')!, ...options }
+  if (model.viewer === 'pdh') {
+    const { createPDH3D } = await import('@/lib/pdh3d')
+    return createPDH3D(container, common)
+  }
+  const { createKaos3D } = await import('@/lib/kaos3d')
+  return createKaos3D(container, { ...common, info: model.info })
+}
+
+/**
+ * Warna slot produk → bagian model, lalu garis jahitan badan (PDH):
+ * sakelar & tinggi dari `seams`, warna bagian atas dari colors.yoke_* (kosong = ikut badan).
+ */
+export function applyColors(v: Viewer3D, model: Model3DSpec, colors: Record<string, string>, seams?: Design['seams']) {
   const fallback = colors.body ?? colors.base ?? '#ffffff'
   for (const [slot, parts] of Object.entries(model.parts)) {
-    const hex = colors[slot] ?? fallback
-    for (const p of parts) kaos.setPartColor(p, hex)
+    const hex = colors[slot] ?? model.slots.find((s) => s.key === slot)?.default ?? fallback
+    for (const p of parts) v.setPartColor(p, hex)
   }
+  if (!v.setSeam) return
+  for (const side of SEAM_SIDES) {
+    const info = seamInfo(model, side)
+    if (!info) continue
+    const s = seams?.[side]
+    v.setSeam(side, { on: s?.on ?? info.aktif_bawaan, heightCm: s?.heightCm ?? info.turun_cm.bawaan, color: colors[YOKE_KEY[side]] ?? null })
+  }
+}
+
+const nextFrame = () => new Promise<void>((r) => requestAnimationFrame(() => r()))
+
+/** Putar kamera langsung ke satu arah (untuk tangkapan layar). */
+async function viewNow(v: Viewer3D, view: View3D) {
+  if (v.setViewNow) {
+    v.setViewNow(view)
+    return
+  }
+  // pdh3d.js belum punya setViewNow: animasi 1 ms selesai dalam dua frame
+  v.setView(view, 1)
+  for (let i = 0; i < 3; i++) await nextFrame()
 }
 
 export interface DrawDesignOptions {
@@ -107,7 +134,7 @@ export function drawDesign3D(
 // ---------------------------------------------------------------
 interface Hidden {
   box: HTMLDivElement
-  kaos: Kaos3D
+  kaos: Viewer3D
   model: Model3DSpec
 }
 let hidden: Hidden | null = null
@@ -149,7 +176,7 @@ export function render3DFront(model: Model3DSpec, colors: Record<string, string>
     applyColors(kaos, model, colors)
     drawDesign3D(kaos.designCtx, kaos.designCanvas.width, model, [], { images: new Map() }, { mask: kaos.maskImage })
     kaos.updateDesign()
-    kaos.setViewNow('depan')
+    await viewNow(kaos, 'depan')
     const scale = height / (Math.max(1, box.clientHeight) * kaos.renderer.getPixelRatio())
     return kaos.screenshot({ scale })
   })
@@ -163,7 +190,7 @@ export function render3DSides(product: Product, design: Design, height: number) 
     const model = product.model3d
     if (!model) throw new Error('bukan produk 3D')
     const { kaos, box } = await hiddenViewer(model)
-    applyColors(kaos, model, design.colors)
+    applyColors(kaos, model, design.colors, design.seams)
     const layers = design.layers.filter((l) => !l.hidden)
     const assets = await loadLayerAssets(layers)
     drawDesign3D(kaos.designCtx, kaos.designCanvas.width, model, layers, assets, { mask: kaos.maskImage })
@@ -174,7 +201,7 @@ export function render3DSides(product: Product, design: Design, height: number) 
     const scale = height / (Math.max(1, box.clientHeight) * kaos.renderer.getPixelRatio())
     const out: { side: ViewSide; canvas: HTMLCanvasElement }[] = []
     for (const side of sides) {
-      kaos.setViewNow(SIDE_VIEW[side])
+      await viewNow(kaos, SIDE_VIEW[side])
       const img = await decode(kaos.screenshot({ scale }))
       const c = document.createElement('canvas')
       c.width = img.naturalWidth

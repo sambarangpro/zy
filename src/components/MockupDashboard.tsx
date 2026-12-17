@@ -4,6 +4,7 @@ import { PRINT_ZONES } from '../data/garments'
 import { rigFor } from '../lib/garmentRig'
 import { ProjectionPreview } from './ProjectionPreview'
 import { Mockup3DEditor, Mockup3DThumb } from './Mockup3DEditor'
+import { replacementOf } from '@/lib/catalog'
 import {
   saveMockup,
   deleteMockup,
@@ -2299,7 +2300,7 @@ export const MockupDashboard: React.FC<MockupDashboardProps> = ({
             Kelola & Editor Mockup Seragam
           </h2>
           <p className="text-xs sm:text-sm text-muted-foreground mt-1 max-w-2xl leading-relaxed">
-            Buat katalog seragam Anda sendiri dengan meng-upload foto realistis tampak Depan, Belakang, Sisi Kiri, dan Sisi Kanan. Kaos 3D bawaan juga ada di daftar: atur nama, harga dasar, diskon, dan harga tiap titik cetaknya.
+            Buat katalog seragam Anda sendiri dengan meng-upload foto realistis tampak Depan, Belakang, Sisi Kiri, dan Sisi Kanan. Kaos 3D dan PDH 3D bawaan juga ada di daftar: atur nama, harga dasar, diskon, dan harga tiap titik cetaknya.
           </p>
         </div>
 
@@ -5040,6 +5041,8 @@ export const MockupDashboard: React.FC<MockupDashboardProps> = ({
               const is3D = !!item.model3d
               // Mockup 3D bawaan: tombol "kembalikan bawaan" hanya bila admin pernah menyimpan perubahan
               const isStored = !is3D || getMockupList().some((m) => m.id === item.id)
+              // Mockup foto yang di katalog sudah diganti model 3D (mis. foto PDH → PDH 3D)
+              const replaced = replacementOf(item)
 
               return (
                 <div
@@ -5108,6 +5111,15 @@ export const MockupDashboard: React.FC<MockupDashboardProps> = ({
                             ✨ Hanger Showroom Aktif
                           </span>
                         ) : null}
+                        {replaced && (
+                          <span
+                            className="text-[10px] font-semibold text-muted-foreground border border-dashed border-border px-2 py-0.5 rounded flex items-center gap-1"
+                            title={`Di katalog & Studio, model ini sudah diganti ${replaced.title}. Datanya tetap tersimpan di sini.`}
+                          >
+                            <Box className="w-2.5 h-2.5" />
+                            Di katalog diganti {replaced.title}
+                          </span>
+                        )}
                       </div>
                       <h4 className="font-semibold text-sm text-foreground line-clamp-1">
                         {item.name}

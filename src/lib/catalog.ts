@@ -139,9 +139,10 @@ const ART_SEEDS: ArtSeed[] = [
     kind: 'shirt',
     name: 'Kemeja PDH / PDL',
     description: 'Seragam dinas berkerah dengan dua saku flap. Siap bordir nama dan logo instansi.',
-    details: ['American Drill', 'Bordir nama', 'Saku flap'],
+    details: ['American Drill', 'Bordir nama', 'Pratinjau 3D'],
     body: '#c2b08a',
     trim: '#3b3326',
+    model3d: 'pdh-lengan-panjang',
   },
   {
     id: 'rompi',
@@ -200,7 +201,7 @@ const ART_SEEDS: ArtSeed[] = [
  * rekaman admin bila ada (agar perubahan model tidak merusak data tersimpan).
  */
 export function zonesOf3D(key: Model3DKey, record?: MockupTemplate): PrintZone[] {
-  return zones3d(MODELS_3D[key].info).map((z) => {
+  return zones3d(MODELS_3D[key]).map((z) => {
     const saved = record?.printZones?.find((p) => p.id === z.id)
     return saved ? { ...z, name: saved.name || z.name, price: saved.price } : z
   })
@@ -219,7 +220,9 @@ function artProduct(seed: ArtSeed, record?: MockupTemplate): Product {
     source: { type: 'art', kind: seed.kind },
     model3d: model,
     sideScale: model ? sideScale3d(model) : undefined,
-    colorSlots: artSlots(seed.kind, base || seed.body, base || seed.sleeves || seed.body, base || seed.trim),
+    colorSlots: model
+      ? model.slots.map((s) => ({ key: s.key, label: s.label, default: s.fabric ? base || s.default : s.default }))
+      : artSlots(seed.kind, base || seed.body, base || seed.sleeves || seed.body, base || seed.trim),
     sides: model ? ['front', 'back', 'left', 'right'] : ['front', 'back'],
     printZones: seed.model3d ? zonesOf3D(seed.model3d, record) : ART_ZONES,
     // Foto gantungan dari admin menggantikan ilustrasi di rak
@@ -239,33 +242,55 @@ function artProduct(seed: ArtSeed, record?: MockupTemplate): Product {
 /** Nama kategori seperti pilihan di Dasbor Admin. */
 const ADMIN_CATEGORY: Partial<Record<GarmentType, string>> = { kaos: 'Kaos / T-Shirt', polo: 'Polo Shirt', pdh: 'Kemeja PDH/PDL' }
 
-/** Rekaman admin bawaan untuk tiap model 3D (dipakai bila admin belum menyimpan versinya sendiri). */
-export function builtinMockups(): MockupTemplate[] {
-  return ART_SEEDS.filter((s) => s.model3d).map((s) => ({
-    id: s.id,
-    model3d: s.model3d,
-    name: s.name,
-    category: ADMIN_CATEGORY[s.category] ?? CATEGORY_LABEL[s.category],
-    basePrice: cheapestFabric(s.category),
-    description: s.description,
-    defaultBaseColor: s.body,
-    printZones: zonesOf3D(s.model3d!),
-    discount12: DEFAULT_DISCOUNTS.d12,
-    discount50: DEFAULT_DISCOUNTS.d50,
-    discount100: DEFAULT_DISCOUNTS.d100,
-    createdAt: 0,
-  }))
+/**
+ * Model 3D yang menggantikan mockup foto ini di katalog (foto PDH → PDH 3D), atau undefined.
+ * Mockup fotonya tetap tersimpan dan tampil di Dasbor Admin.
+ */
+export function replacementOf(m: MockupTemplate) {
+  if (m.model3d) return undefined
+  const seed = ART_SEEDS.find((s) => s.model3d && s.category === categoryOf(m))
+  return seed?.model3d ? { productId: seed.id, title: MODELS_3D[seed.model3d].title } : undefined
+}
+const replacedBy3D = (m: MockupTemplate) => !!replacementOf(m)
+
+/**
+ * Rekaman admin bawaan untuk tiap model 3D (dipakai bila admin belum menyimpan versinya sendiri).
+ * Bila model 3D menggantikan mockup foto (mis. PDH), harga, deskripsi, diskon, dan foto
+ * gantungannya diambil dari mockup foto itu, jadi katalog & rak tetap sama seperti sebelumnya.
+ */
+export function builtinMockups(stored: MockupTemplate[] = []): MockupTemplate[] {
+  return ART_SEEDS.filter((s) => s.model3d).map((s) => {
+    const photos = stored.filter((m) => replacedBy3D(m) && categoryOf(m) === s.category)
+    const donor = photos.find((m) => !m.id.startsWith('demo_')) ?? photos[0]
+    return {
+      id: s.id,
+      model3d: s.model3d,
+      name: s.name,
+      category: ADMIN_CATEGORY[s.category] ?? CATEGORY_LABEL[s.category],
+      basePrice: donor?.basePrice || cheapestFabric(s.category),
+      description: donor?.description || s.description,
+      defaultBaseColor: s.body,
+      printZones: zonesOf3D(s.model3d!),
+      hangerFrontImg: donor?.hangerFrontImg,
+      hangerSideImg: donor?.hangerSideImg,
+      hangerBackImg: donor?.hangerBackImg,
+      discount12: donor?.discount12 ?? DEFAULT_DISCOUNTS.d12,
+      discount50: donor?.discount50 ?? DEFAULT_DISCOUNTS.d50,
+      discount100: donor?.discount100 ?? DEFAULT_DISCOUNTS.d100,
+      createdAt: 0,
+    }
+  })
 }
 
 /** Daftar mockup untuk Dasbor Admin: model 3D bawaan di depan, lalu mockup foto. */
 export function withBuiltinMockups(stored: MockupTemplate[]): MockupTemplate[] {
-  const models = builtinMockups().map((b) => stored.find((m) => m.model3d === b.model3d) ?? b)
+  const models = builtinMockups(stored).map((b) => stored.find((m) => m.model3d === b.model3d) ?? b)
   return [...models, ...stored.filter((m) => !m.model3d)]
 }
 
-/** Id produk katalog untuk satu rekaman mockup (model 3D memakai id yang sama). */
+/** Id produk katalog untuk satu rekaman mockup (model 3D memakai id yang sama; foto yang digantikan → model 3D-nya). */
 export function productIdOf(m: MockupTemplate): string {
-  return m.model3d ? m.id : `m-${m.id}`
+  return m.model3d ? m.id : (replacementOf(m)?.productId ?? `m-${m.id}`)
 }
 
 function categoryOf(m: MockupTemplate): GarmentType {
@@ -315,23 +340,26 @@ function photoProduct(m: MockupTemplate): Product {
 }
 
 /**
- * Susun katalog. Mockup foto menggantikan ilustrasi dengan kategori yang sama
- * (mis. foto PDH asli menggantikan ilustrasi PDH), dan mockup contoh ("demo_")
- * disembunyikan bila sudah ada mockup asli.
+ * Susun katalog. Model 3D menggantikan mockup foto berkategori sama (PDH 3D menggantikan
+ * foto PDH), mockup foto menggantikan ilustrasi berkategori sama, dan mockup contoh
+ * ("demo_") disembunyikan bila sudah ada mockup asli.
  */
 export function buildCatalog(mockups: MockupTemplate[]): Product[] {
   const models = mockups.filter((m) => m.model3d)
   const photoMockups = mockups.filter((m) => !m.model3d)
   const real = photoMockups.filter((m) => !m.id.startsWith('demo_'))
   const usable = (real.length ? real : photoMockups).filter((m) => m.frontImg)
-  const photos = usable.map(photoProduct)
+  const replaced = new Set(usable.filter(replacedBy3D).map(categoryOf))
+  const photos = usable.filter((m) => !replacedBy3D(m)).map(photoProduct)
   const photoCats = new Set(photos.map((p) => p.category))
-  const arts = ART_SEEDS.filter((s) => !(s.kind === 'shirt' && s.category === 'pdh' && photoCats.has('pdh'))).map((s) =>
+  const arts = ART_SEEDS.filter((s) => s.model3d || !(s.kind === 'shirt' && s.category === 'pdh' && photoCats.has('pdh'))).map((s) =>
     artProduct(s, s.model3d ? models.find((m) => m.model3d === s.model3d) : undefined),
   )
-  // Urutan rak: foto asli di tengah agar jadi pusat perhatian.
-  const mid = Math.floor(arts.length / 2)
-  return [...arts.slice(0, mid), ...photos, ...arts.slice(mid)]
+  // Urutan rak: foto asli (atau model 3D penggantinya) di tengah agar jadi pusat perhatian.
+  const centre = arts.filter((p) => p.model3d && replaced.has(p.category))
+  const rest = arts.filter((p) => !centre.includes(p))
+  const mid = Math.floor(rest.length / 2)
+  return [...rest.slice(0, mid), ...centre, ...photos, ...rest.slice(mid)]
 }
 
 export function defaultColors(product: Product): Record<string, string> {

@@ -5,16 +5,16 @@ import { useApp } from '@/app/store'
 import { navigate } from '@/app/router'
 import { Button } from '@/components/ui/button'
 import { CATEGORY_LABEL, SIDE_LABEL, type Product } from '@/lib/catalog'
-import { layerAspect, type Design, type DesignLayer, type ImageLayer, type TextLayer } from '@/lib/design'
+import { layerAspect, type Design, type DesignLayer, type DesignSeam, type ImageLayer, type TextLayer } from '@/lib/design'
 import { garmentPrice, layerPrice, printCostPerPcs } from '@/lib/pricing'
 import { readImageFile, removeWhiteBackground } from '@/lib/assets'
 import { luminance } from '@/features/garment-art/art-data'
-import { polaAspect } from '@/lib/model3d'
+import { polaAspect, seamInfo, SEAM_LABEL, SEAM_SIDE_VIEW, SEAM_SIDES, YOKE_KEY, type SeamSide } from '@/lib/model3d'
 import { rupiah, uid, clamp } from '@/lib/format'
 import { cn } from '@/lib/utils'
 import { useHistory } from './useHistory'
 import { Stage } from './Stage'
-import { AddPanel, ColorPanel, LayerProps, LayersPanel, ZonePanel } from './panels'
+import { AddPanel, ColorPanel, LayerProps, LayersPanel, ZonePanel, type SeamControl } from './panels'
 import { exportDesignSheet } from './exportSheet'
 
 // Kanvas 3D (three.js) hanya dimuat untuk produk yang punya model 3D.
@@ -119,7 +119,7 @@ function Studio({ product, initial }: { product: Product; initial: Design }) {
       for (const [i, file] of files.entries()) {
         const img = await readImageFile(file)
         const aspect = img.height / img.width
-        const zone = findZone(/dada kiri|dada|depan|punggung|tengkuk/i)
+        const zone = findZone(/dada kiri|dada|^saku kiri|depan|punggung|tengkuk/i)
         const layer: ImageLayer = {
           ...baseLayer(file.name.replace(/\.[^.]+$/, '')),
           type: 'image',
@@ -147,7 +147,7 @@ function Studio({ product, initial }: { product: Product; initial: Design }) {
 
   const onText = () => addLayer(textLayer('TEKS ANDA', { w: 0.34, y: 0.3 }))
   const onName = () => {
-    const zone = findZone(/dada kanan/i) ?? findZone(/dada/i)
+    const zone = findZone(/dada kanan/i) ?? findZone(/atas saku kanan/i) ?? findZone(/dada/i)
     addLayer(textLayer('NAMA LENGKAP', { technique: 'bordir', w: zone ? Math.min(0.2, (zone.width / 100) * 0.9) : 0.2, x: zone ? zone.x / 100 : 0.62, y: zone ? zone.y / 100 : 0.3, letterSpacing: 0.06 }))
   }
   const onFlag = () => {
@@ -217,6 +217,39 @@ function Studio({ product, initial }: { product: Product; initial: Design }) {
     if (live) history.preview(apply)
     else history.update(apply)
   }
+  /** Hapus warna sendiri → bagian itu kembali mengikuti warna badan. */
+  const followBody = (key: string) =>
+    history.update((prev) => ({ ...prev, colors: Object.fromEntries(Object.entries(prev.colors).filter(([k]) => k !== key)) }))
+
+  // ---------- Garis jahitan badan (PDH 3D) ----------
+  const model = product.model3d
+  const seams: SeamControl[] = model
+    ? SEAM_SIDES.flatMap((s) => {
+        const info = seamInfo(model, s)
+        if (!info) return []
+        const cur = d.seams?.[s]
+        return [
+          {
+            side: s,
+            label: SEAM_LABEL[s],
+            on: cur?.on ?? info.aktif_bawaan,
+            heightCm: cur?.heightCm ?? info.turun_cm.bawaan,
+            min: info.turun_cm.min,
+            max: info.turun_cm.maks,
+            colorKey: YOKE_KEY[s],
+          },
+        ]
+      })
+    : []
+  const setSeam = (s: SeamSide, p: Partial<DesignSeam>, live = false) => {
+    const g = seams.find((x) => x.side === s)
+    if (!g) return
+    const apply = (prev: Design) => ({ ...prev, seams: { ...prev.seams, [s]: { on: g.on, heightCm: g.heightCm, ...prev.seams?.[s], ...p } } })
+    if (live) history.preview(apply)
+    else history.update(apply)
+    if (p.on) setSide(SEAM_SIDE_VIEW[s]) // tampilkan sisi garisnya
+  }
+  const seamsOn = seams.filter((g) => g.on)
 
   // ---------- Pintasan keyboard ----------
   useEffect(() => {
@@ -284,10 +317,13 @@ function Studio({ product, initial }: { product: Product; initial: Design }) {
         return (
           <ColorPanel
             slots={product.colorSlots}
-            colors={d.colors}
+            colors={{ ...d.colors, ...Object.fromEntries(seamsOn.map((g) => [g.colorKey, d.colors[g.colorKey] ?? bodyColor])) }}
             onPreview={(k, hex) => setColor(k, hex, true)}
             onCommit={history.commit}
             onSet={(k, hex) => setColor(k, hex)}
+            follow={seamsOn.length ? { set: Object.fromEntries(seamsOn.map((g) => [g.colorKey, !!d.colors[g.colorKey]])), onFollow: followBody } : undefined}
+            seams={seams}
+            onSeam={setSeam}
           />
         )
       case 'tambah':
@@ -381,12 +417,13 @@ function Studio({ product, initial }: { product: Product; initial: Design }) {
         </div>
 
         {product.model3d ? (
-          <Suspense fallback={<div className="grid flex-1 place-items-center text-sm text-muted-foreground">Menyiapkan kaos 3D…</div>}>
+          <Suspense fallback={<div className="grid flex-1 place-items-center text-sm text-muted-foreground">Menyiapkan {product.model3d.label} 3D…</div>}>
             <Stage3D
               product={product}
               model={product.model3d}
               side={side}
               colors={d.colors}
+              seams={d.seams}
               layers={d.layers}
               selectedId={selectedId}
               onSelect={(id) => {
@@ -471,7 +508,7 @@ function Studio({ product, initial }: { product: Product; initial: Design }) {
               <p className="font-display text-2xl leading-tight">Ketuk logo atau teks</p>
               <p className="mt-2 text-sm text-muted-foreground">
                 {product.model3d
-                  ? 'untuk mengubah ukuran, teknik (sablon/bordir), dan putarannya. Seret logo di kaos untuk memindahkannya; seret kain untuk memutar kaos, gulir untuk memperbesar.'
+                  ? `untuk mengubah ukuran, teknik (sablon/bordir), dan putarannya. Seret logo di ${product.model3d.label} untuk memindahkannya; seret kain untuk memutar ${product.model3d.label}, gulir untuk memperbesar.`
                   : 'untuk mengubah ukuran, teknik (sablon/bordir), dan posisinya. Seret pojok untuk memperbesar, tombol bulat untuk memutar.'}
               </p>
             </div>
