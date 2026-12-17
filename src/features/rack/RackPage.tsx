@@ -67,7 +67,7 @@ function fitPhotoSet(srcs: (string | undefined)[]) {
 /** Ubah satu produk katalog menjadi baju di rak. */
 async function toRailItem(p: Product, colors: Record<string, string>): Promise<RailGarment | null> {
   const base = { id: p.id, name: p.name, description: p.description, details: p.details, tag: rupiahShort(p.basePrice) }
-  if (p.source.type === 'art') {
+  if (p.source.type === 'art' && !p.rackFront) {
     const kind = p.source.kind
     if ((BUILT_IN as string[]).includes(kind)) {
       return { ...base, kind: kind as RailKind, color: colors.body, trim: colors.trim }
@@ -83,7 +83,7 @@ async function toRailItem(p: Product, colors: Record<string, string>): Promise<R
     }
   }
   // Foto asli dari Dasbor Admin (sudah termasuk gantungannya)
-  const front = p.rackFront ?? p.source.mockup.frontImg
+  const front = p.rackFront ?? (p.source.type === 'photo' ? p.source.mockup.frontImg : undefined)
   if (!front || !(await loadImage(front).then(() => true, () => false))) return null
   const [image, sideImage] = await fitPhotoSet([front, p.rackSide])
   return { ...base, image, sideImage, hanger: p.rackFront ? 'none' : undefined }

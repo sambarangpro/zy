@@ -5,7 +5,7 @@
 // Pratinjau 3D-nya memakai penampil yang sama dengan Studio pelanggan.
 // ==========================================================
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Box, Eye, Save, X } from 'lucide-react'
+import { Box, Eye, Save, Upload, X } from 'lucide-react'
 import type { MockupTemplate, PrintZone, ViewSide } from '@/types'
 import type { Kaos3D } from '@/lib/kaos3d'
 import { MODELS_3D, SIDE_VIEW, type Model3DKey } from '@/lib/model3d'
@@ -25,6 +25,32 @@ const CATEGORIES = ['Kaos / T-Shirt', 'Polo Shirt', 'Kemeja PDH/PDL', 'Kemeja Fo
 
 const rupiah = (n: number) => 'Rp ' + (n || 0).toLocaleString('id-ID')
 
+/** Baca foto gantungan, perkecil ke maks. 1600 px, simpan sebagai PNG (sama dengan mockup foto). */
+function readHangerPhoto(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader()
+    reader.onerror = () => reject(new Error('Gagal membaca file'))
+    reader.onload = () => {
+      const raw = reader.result as string
+      const img = new Image()
+      img.onerror = () => reject(new Error('File bukan gambar'))
+      img.onload = () => {
+        const MAX = 1600
+        const k = Math.min(1, MAX / Math.max(img.naturalWidth, img.naturalHeight))
+        const c = document.createElement('canvas')
+        c.width = Math.round(img.naturalWidth * k)
+        c.height = Math.round(img.naturalHeight * k)
+        const ctx = c.getContext('2d')
+        if (!ctx) return resolve(raw)
+        ctx.drawImage(img, 0, 0, c.width, c.height)
+        resolve(c.toDataURL('image/png'))
+      }
+      img.src = raw
+    }
+    reader.readAsDataURL(file)
+  })
+}
+
 const field =
   'w-full rounded-xl border border-border bg-card px-3 py-2 text-[13px] font-medium outline-none transition-colors focus:border-foreground/40'
 
@@ -41,6 +67,11 @@ export function Mockup3DEditor({ item, onClose, onSave }: Props) {
   const [d50, setD50] = useState(item.discount50 ?? 10000)
   const [d100, setD100] = useState(item.discount100 ?? 15000)
   const [zones, setZones] = useState<PrintZone[]>(() => zonesOf3D(key, item))
+  // Foto gantungan untuk rak beranda (menggantikan ilustrasi bawaan)
+  const [hangerFront, setHangerFront] = useState(item.hangerFrontImg)
+  const [hangerSide, setHangerSide] = useState(item.hangerSideImg)
+  const hangerInput = useRef<HTMLInputElement>(null)
+  const hangerTarget = useRef<'front' | 'side'>('front')
   const [selectedZone, setSelectedZone] = useState<string | null>(null)
   const [side, setSide] = useState<ViewSide>('front')
 
@@ -101,6 +132,20 @@ export function Mockup3DEditor({ item, onClose, onSave }: Props) {
     setSide(z.side)
   }
 
+  const pickHanger = (target: 'front' | 'side') => {
+    hangerTarget.current = target
+    hangerInput.current?.click()
+  }
+  const onHangerFile = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0]
+    e.target.value = ''
+    if (!file) return
+    readHangerPhoto(file).then(
+      (url) => (hangerTarget.current === 'front' ? setHangerFront(url) : setHangerSide(url)),
+      (err: Error) => alert(err.message),
+    )
+  }
+
   const save = (openStudio: boolean) => {
     if (!name.trim()) {
       alert('Mohon isi nama model terlebih dahulu.')
@@ -114,6 +159,8 @@ export function Mockup3DEditor({ item, onClose, onSave }: Props) {
         description: description.trim(),
         basePrice: Number(basePrice) || item.basePrice,
         defaultBaseColor: baseColor,
+        hangerFrontImg: hangerFront,
+        hangerSideImg: hangerSide,
         discount12: Number(d12) || 0,
         discount50: Number(d50) || 0,
         discount100: Number(d100) || 0,
@@ -126,6 +173,7 @@ export function Mockup3DEditor({ item, onClose, onSave }: Props) {
 
   return (
     <div className="fixed inset-0 z-50 flex h-screen w-screen flex-col overflow-hidden bg-background font-body text-[13px] text-foreground antialiased select-none">
+      <input ref={hangerInput} type="file" accept="image/png,image/*" onChange={onHangerFile} className="hidden" />
       <header className="z-50 flex h-16 shrink-0 items-center gap-3 border-b border-border bg-background/90 px-3 backdrop-blur-xl lg:px-4">
         <button
           type="button"
@@ -298,6 +346,50 @@ export function Mockup3DEditor({ item, onClose, onSave }: Props) {
                   </label>
                 ))}
               </div>
+            </div>
+          </section>
+
+          <section className="space-y-2.5 border-b border-border p-4">
+            <div>
+              <p className="text-[12px] font-semibold">Foto gantungan untuk rak beranda</p>
+              <p className="text-[10px] text-muted-foreground">
+                PNG transparan kaos di gantungan, tampak depan & samping. Kosong = ilustrasi bawaan.
+              </p>
+            </div>
+            <div className="grid grid-cols-2 gap-2.5">
+              {(
+                [
+                  ['front', 'Depan', hangerFront, setHangerFront],
+                  ['side', 'Samping', hangerSide, setHangerSide],
+                ] as const
+              ).map(([target, label, src, set]) => (
+                <div key={target} className="rounded-xl border border-border bg-card p-2">
+                  <span className="mb-1.5 block text-[11px] font-semibold">{label}</span>
+                  {src ? (
+                    <div className="group relative flex h-28 items-center justify-center overflow-hidden rounded-lg border border-border bg-secondary">
+                      <img src={src} alt={`Gantungan ${label}`} className="h-full w-full object-contain p-1" />
+                      <div className="absolute inset-0 flex items-center justify-center gap-1.5 bg-foreground/50 opacity-0 transition-opacity group-hover:opacity-100">
+                        <button type="button" onClick={() => pickHanger(target)} className="cursor-pointer rounded bg-card px-2 py-1 text-[10px] font-bold">
+                          Ganti
+                        </button>
+                        <button type="button" onClick={() => set(undefined)} className="cursor-pointer rounded bg-destructive px-2 py-1 text-[10px] font-bold text-white">
+                          Hapus
+                        </button>
+                      </div>
+                    </div>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => pickHanger(target)}
+                      className="flex h-28 w-full cursor-pointer flex-col items-center justify-center rounded-lg border-2 border-dashed border-border bg-secondary/50 p-2 text-center transition-colors hover:border-foreground/30 hover:bg-foreground/5"
+                    >
+                      <Upload className="mb-1 size-5" />
+                      <span className="text-[11px] font-bold">Unggah {label}</span>
+                      <span className="mt-0.5 text-[9px] text-muted-foreground">PNG + gantungan</span>
+                    </button>
+                  )}
+                </div>
+              ))}
             </div>
           </section>
 

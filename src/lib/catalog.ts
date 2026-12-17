@@ -221,6 +221,9 @@ function artProduct(seed: ArtSeed, record?: MockupTemplate): Product {
     colorSlots: artSlots(seed.kind, base || seed.body, base || seed.sleeves || seed.body, base || seed.trim),
     sides: model ? ['front', 'back', 'left', 'right'] : ['front', 'back'],
     printZones: seed.model3d ? zonesOf3D(seed.model3d, record) : ART_ZONES,
+    // Foto gantungan dari admin menggantikan ilustrasi di rak
+    rackFront: assetUrl(record?.hangerFrontImg),
+    rackSide: assetUrl(record?.hangerSideImg),
     discounts: record
       ? {
           d12: record.discount12 ?? DEFAULT_DISCOUNTS.d12,
