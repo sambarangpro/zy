@@ -1,0 +1,257 @@
+{
+ "nama": "Kaos O-neck lengan pendek unisex reguler (ukuran L)",
+ "versi": 3,
+ "ukuran": {
+  "nama": "L",
+  "lebar_dada_cm": 50.4,
+  "panjang_badan_cm": 72.0,
+  "lebar_bahu_cm": 52.5,
+  "panjang_lengan_cm": 24.7,
+  "lebar_lengan_cm": 20.6,
+  "lebar_ujung_lengan_cm": 19.5,
+  "keliling_leher_cm": 60.7,
+  "tinggi_kerah_cm": 3.0,
+  "lipatan_kelim_cm": 2.0,
+  "lebar_bawah_cm": 54.4
+ },
+ "satuan": "cm",
+ "bahan": {
+  "jenis": "katun jersey 180–200 gsm, doff",
+  "kekasaran": 0.9,
+  "sheen": 0.5,
+  "washed": "opsional: kaos.setWashed(0..1), default 0"
+ },
+ "model": {
+  "glb": "kaos_oneck.glb",
+  "glb_draco": "kaos_oneck_draco.glb",
+  "skala": "1 unit = 1 meter",
+  "segitiga": 160128,
+  "vertex": 80064
+ },
+ "manekin": {
+  "glb": "manekin.glb",
+  "glb_draco": "manekin_draco.glb",
+  "bawaan": false,
+  "bagian": {
+   "badan": "Mannequin_Body",
+   "kepala": "Mannequin_Head",
+   "tiang": "Mannequin_Stand"
+  },
+  "keterangan": "opsional, file terpisah: kaos.setMannequinVisible(true), kaos.setMannequinParts({kepala, tiang})"
+ },
+ "bagian": [
+  {
+   "id": "Badan",
+   "nama": "Badan",
+   "material_luar": "Badan_Luar",
+   "material_dalam": "Badan_Dalam",
+   "pola": [
+    "depan",
+    "belakang"
+   ]
+  },
+  {
+   "id": "LenganKanan",
+   "nama": "Lengan Kanan",
+   "material_luar": "LenganKanan_Luar",
+   "material_dalam": "LenganKanan_Dalam",
+   "pola": [
+    "lengan_kanan"
+   ]
+  },
+  {
+   "id": "LenganKiri",
+   "nama": "Lengan Kiri",
+   "material_luar": "LenganKiri_Luar",
+   "material_dalam": "LenganKiri_Dalam",
+   "pola": [
+    "lengan_kiri"
+   ]
+  },
+  {
+   "id": "Kerah",
+   "nama": "Kerah (rib)",
+   "material_luar": "Kerah_Luar",
+   "material_dalam": "Kerah_Dalam",
+   "pola": [
+    "kerah"
+   ]
+  }
+ ],
+ "detail": {
+  "label": {
+   "material": "Label",
+   "ukuran_cm": [
+    5,
+    6
+   ],
+   "keterangan": "label tenun 5 x 6 cm, menggantung tegak dari jahitan kerah belakang, bergambar logo brand (gambar 5:6 menutup seluruh label); disembunyikan saat badan manekin tampil",
+   "logo": "tekstur/label_logo.png",
+   "logo_px": [
+    1000,
+    1200
+   ]
+  },
+  "neck_tape": "ikut warna Badan (sisi dalam)",
+  "kelim": "dilipat 2 cm, double-needle 6 mm",
+  "kerah": "rib 3 cm, coverstitch di sambungan"
+ },
+ "atlas": {
+  "sisi_cm": 128.0,
+  "px_per_cm_2048": 16.0,
+  "px_per_cm_4096": 32.0,
+  "keterangan": "UV glTF 0..1 menutupi 128×128 cm. x ke kanan, y ke bawah (sama dengan koordinat kanvas). Kiri/kanan = sisi pemakai."
+ },
+ "pola": {
+  "depan": {
+   "rect_cm": [
+    4.89,
+    2.0,
+    58.44,
+    76.62
+   ],
+   "garis_tengah_x_cm": 34.11,
+   "titik_leher_cm": [
+    34.11,
+    12.27
+   ]
+  },
+  "belakang": {
+   "rect_cm": [
+    65.33,
+    2.0,
+    57.77,
+    76.89
+   ],
+   "garis_tengah_x_cm": 94.22,
+   "titik_leher_cm": [
+    94.22,
+    6.05
+   ]
+  },
+  "lengan_kanan": {
+   "rect_cm": [
+    21.85,
+    80.89,
+    41.15,
+    25.46
+   ],
+   "garis_tengah_x_cm": 42.36
+  },
+  "lengan_kiri": {
+   "rect_cm": [
+    65.0,
+    80.89,
+    41.15,
+    25.46
+   ],
+   "garis_tengah_x_cm": 85.64
+  },
+  "kerah": {
+   "rect_cm": [
+    16.19,
+    108.35,
+    60.74,
+    3.0
+   ]
+  }
+ },
+ "area_cetak": [
+  {
+   "id": "dada_kiri",
+   "nama": "Dada Kiri (10×10 cm)",
+   "pola": "depan",
+   "x_cm": 39.11,
+   "y_cm": 19.27,
+   "w_cm": 10.0,
+   "h_cm": 10.0
+  },
+  {
+   "id": "dada_kanan",
+   "nama": "Dada Kanan (10×10 cm)",
+   "pola": "depan",
+   "x_cm": 19.11,
+   "y_cm": 19.27,
+   "w_cm": 10.0,
+   "h_cm": 10.0
+  },
+  {
+   "id": "depan_a4",
+   "nama": "Dada Tengah A4 (21×30 cm)",
+   "pola": "depan",
+   "x_cm": 23.61,
+   "y_cm": 19.27,
+   "w_cm": 21.0,
+   "h_cm": 30.0
+  },
+  {
+   "id": "depan_a3",
+   "nama": "Depan Maks (28×35 cm)",
+   "pola": "depan",
+   "x_cm": 20.11,
+   "y_cm": 19.27,
+   "w_cm": 28.0,
+   "h_cm": 35.0
+  },
+  {
+   "id": "tengkuk",
+   "nama": "Tengkuk (8×8 cm)",
+   "pola": "belakang",
+   "x_cm": 90.22,
+   "y_cm": 9.05,
+   "w_cm": 8.0,
+   "h_cm": 8.0
+  },
+  {
+   "id": "punggung_a4",
+   "nama": "Punggung A4 (21×30 cm)",
+   "pola": "belakang",
+   "x_cm": 83.72,
+   "y_cm": 16.05,
+   "w_cm": 21.0,
+   "h_cm": 30.0
+  },
+  {
+   "id": "punggung_a3",
+   "nama": "Punggung Maks (28×35 cm)",
+   "pola": "belakang",
+   "x_cm": 80.22,
+   "y_cm": 13.05,
+   "w_cm": 28.0,
+   "h_cm": 35.0
+  },
+  {
+   "id": "lengan_kiri",
+   "nama": "Lengan Kiri (8×8 cm)",
+   "pola": "lengan_kiri",
+   "x_cm": 81.64,
+   "y_cm": 86.27,
+   "w_cm": 8.0,
+   "h_cm": 8.0
+  },
+  {
+   "id": "lengan_kanan",
+   "nama": "Lengan Kanan (8×8 cm)",
+   "pola": "lengan_kanan",
+   "x_cm": 38.36,
+   "y_cm": 86.27,
+   "w_cm": 8.0,
+   "h_cm": 8.0
+  }
+ ],
+ "tekstur": {
+  "jahitan_normal": {
+   "2k": "tekstur/jahitan_normal_2k.png",
+   "4k": "tekstur/jahitan_normal_4k.png"
+  },
+  "rajut_normal": "tekstur/rajut_normal.png",
+  "rib_normal": "tekstur/rib_normal.png",
+  "purl_normal": "tekstur/purl_normal.png",
+  "tile_cm": 1.2,
+  "masker_pola": "tekstur/masker_pola_2k.png"
+ },
+ "template": {
+  "svg": "template_pola.svg",
+  "png": "template_pola_4096.png"
+ }
+}

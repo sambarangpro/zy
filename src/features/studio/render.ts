@@ -250,7 +250,7 @@ export async function loadLayerAssets(layers: DesignLayer[], prev?: LayerAssets)
 }
 
 /** Gambar satu lapisan berpusat di (0,0) dengan lebar `width` piksel (sudah diputar & dibalik). */
-function paintLayer(ctx: CanvasRenderingContext2D, layer: DesignLayer, width: number, assets: LayerAssets) {
+export function paintLayer(ctx: CanvasRenderingContext2D, layer: DesignLayer, width: number, assets: LayerAssets) {
   ctx.save()
   ctx.rotate((layer.rotation * Math.PI) / 180)
   if (layer.flipX) ctx.scale(-1, 1)

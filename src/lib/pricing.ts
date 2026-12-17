@@ -61,9 +61,11 @@ export interface LayerPrice {
 /** Titik kecil (dada, lengan, tengkuk) berharga tetap; area besar (A3) dihitung dari ukuran logo, maksimal harga area. */
 const FIXED_ZONE_MAX_WIDTH = 30
 
-export function layerPrice(layer: DesignLayer, zones: PrintZone[]): LayerPrice {
-  const zone = zoneAt(layer, zones)
-  const tier = SIZE_TIERS.find((t) => layer.w <= t.maxW)!
+export function layerPrice(layer: DesignLayer, product: Product): LayerPrice {
+  const zone = zoneAt(layer, product.printZones)
+  // Lebar disetarakan ke sisi depan (lengan model 3D lebih sempit, jadi 0,2 di lengan ≠ 0,2 di dada).
+  const w = layer.w * (product.sideScale?.[layer.side] ?? 1)
+  const tier = SIZE_TIERS.find((t) => w <= t.maxW)!
   if (zone && zone.price > 0) {
     if (zone.width <= FIXED_ZONE_MAX_WIDTH) {
       return { price: zone.price, label: zone.maxSizeCm ? `${zone.name} · ${zone.maxSizeCm}` : zone.name }
@@ -73,8 +75,8 @@ export function layerPrice(layer: DesignLayer, zones: PrintZone[]): LayerPrice {
   return { price: tier.price, label: tier.label }
 }
 
-export function printCostPerPcs(layers: DesignLayer[], zones: PrintZone[]) {
-  return layers.filter((l) => !l.hidden).reduce((sum, l) => sum + layerPrice(l, zones).price, 0)
+export function printCostPerPcs(layers: DesignLayer[], product: Product) {
+  return layers.filter((l) => !l.hidden).reduce((sum, l) => sum + layerPrice(l, product).price, 0)
 }
 
 export function discountTier(product: Product, qty: number) {
@@ -106,7 +108,7 @@ export function quote(
 ): Quote {
   const qty = SIZES.reduce((n, s) => n + (sizes[s] ?? 0), 0)
   const garment = garmentPrice(product, fabricId)
-  const print = printCostPerPcs(layers, product.printZones)
+  const print = printCostPerPcs(layers, product)
   const unit = garment + print
   const surcharge = SIZES.reduce((n, s) => n + (sizes[s] ?? 0) * SIZE_SURCHARGE[s], 0)
   const tier = discountTier(product, qty)

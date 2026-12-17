@@ -128,7 +128,7 @@ export function PrintSheet({ mode, onMode, onClose, number, product, design, ord
               <table className="w-full">
                 <tbody>
                   {layers.map((l, i) => {
-                    const p = layerPrice(l, product.printZones)
+                    const p = layerPrice(l, product)
                     return (
                       <tr key={l.id} className="border-b border-neutral-100 align-top">
                         <td className="py-0.5 pr-2 text-neutral-400">{i + 1}</td>

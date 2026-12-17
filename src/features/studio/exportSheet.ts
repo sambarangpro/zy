@@ -6,6 +6,8 @@ import { productRig, renderToCanvas, sidesShowing } from './render'
 
 /** Gambar setiap sisi yang dipakai (sisi tanpa desain tetap disertakan bila depan/belakang). */
 export async function renderSides(product: Product, design: Design, height: number) {
+  // Produk 3D: tangkapan layar model (three.js hanya dimuat bila perlu)
+  if (product.model3d) return (await import('./render3d')).render3DSides(product, design, height)
   const used = sidesShowing(design.layers, await productRig(product))
   const sides = product.sides.filter((s) => s === 'front' || s === 'back' || used.has(s))
   const canvases = await Promise.all(sides.map((s) => renderToCanvas(product, s, design.colors, design.layers, height)))

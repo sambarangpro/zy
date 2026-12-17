@@ -116,7 +116,7 @@ function OrderForm({ product, design, order, setOrder }: { product: Product; des
                 {design.layers
                   .filter((l) => !l.hidden)
                   .map((l) => {
-                    const p = layerPrice(l, product.printZones)
+                    const p = layerPrice(l, product)
                     return (
                       <li key={l.id} className="flex justify-between gap-3">
                         <span className="min-w-0 truncate">
@@ -388,7 +388,7 @@ function buildMessage({ product, design, order, sizes, q, fabricName, number }: 
     lines.push('')
     lines.push('*Desain:*')
     for (const l of layers) {
-      const p = layerPrice(l, product.printZones)
+      const p = layerPrice(l, product)
       lines.push(`• ${l.technique === 'bordir' ? 'Bordir' : 'Sablon'} ${l.type === 'text' ? `"${l.text.replace(/\n/g, ' ')}"` : l.name} — ${SIDE_LABEL[l.side]}, ${p.label} (${rupiah(p.price)})`)
     }
   }

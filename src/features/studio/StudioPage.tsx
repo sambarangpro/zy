@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { ArrowLeft, ArrowRight, Download, Layers, Palette, Plus, Redo2, Target, Undo2, X, Grid2x2Check } from 'lucide-react'
 import type { PrintZone, ViewSide } from '@/types'
 import { useApp } from '@/app/store'
@@ -9,12 +9,16 @@ import { layerAspect, type Design, type DesignLayer, type ImageLayer, type TextL
 import { garmentPrice, layerPrice, printCostPerPcs } from '@/lib/pricing'
 import { readImageFile, removeWhiteBackground } from '@/lib/assets'
 import { luminance } from '@/features/garment-art/art-data'
+import { polaAspect } from '@/lib/model3d'
 import { rupiah, uid, clamp } from '@/lib/format'
 import { cn } from '@/lib/utils'
 import { useHistory } from './useHistory'
 import { Stage } from './Stage'
 import { AddPanel, ColorPanel, LayerProps, LayersPanel, ZonePanel } from './panels'
 import { exportDesignSheet } from './exportSheet'
+
+// Kanvas 3D (three.js) hanya dimuat untuk produk yang punya model 3D.
+const Stage3D = lazy(() => import('./Stage3D').then((m) => ({ default: m.Stage3D })))
 
 type Tool = 'warna' | 'tambah' | 'posisi' | 'lapisan'
 
@@ -64,7 +68,8 @@ function Studio({ product, initial }: { product: Product; initial: Design }) {
 
   const selected = d.layers.find((l) => l.id === selectedId) ?? null
   const sideZones = product.printZones.filter((z) => z.side === side)
-  const boxAspect = product.source.type === 'art' ? 310 / 200 : 1.34
+  /** Rasio tinggi/lebar bidang gambar satu sisi (pola 3D, ilustrasi, atau foto). */
+  const boxAspect = (s: ViewSide) => (product.model3d ? polaAspect(product.model3d, s) : product.source.type === 'art' ? 310 / 200 : 1.34)
 
   // ---------- Operasi lapisan ----------
   const setLayers = useCallback(
@@ -86,7 +91,7 @@ function Studio({ product, initial }: { product: Product; initial: Design }) {
 
   /** Lebar terbesar (0–1) agar logo muat di kotak titik cetak. */
   const fitInZone = (zone: PrintZone, aspect: number, maxW = 1) =>
-    clamp(Math.min(maxW, (zone.width / 100) * 0.92, ((zone.height / 100) * boxAspect * 0.92) / aspect), 0.03, 1)
+    clamp(Math.min(maxW, (zone.width / 100) * 0.92, ((zone.height / 100) * boxAspect(zone.side) * 0.92) / aspect), 0.03, 1)
   const findZone = (re: RegExp) => sideZones.find((z) => re.test(z.name))
 
   const addLayer = (layer: DesignLayer) => {
@@ -146,8 +151,21 @@ function Studio({ product, initial }: { product: Product; initial: Design }) {
     addLayer(textLayer('NAMA LENGKAP', { technique: 'bordir', w: zone ? Math.min(0.2, (zone.width / 100) * 0.9) : 0.2, x: zone ? zone.x / 100 : 0.62, y: zone ? zone.y / 100 : 0.3, letterSpacing: 0.06 }))
   }
   const onFlag = () => {
-    const zone = findZone(/lengan kanan/i) ?? findZone(/lengan/i)
-    addLayer({ ...baseLayer('Bendera Merah Putih'), type: 'image', src: FLAG_SVG, aspect: 2 / 3, technique: 'bordir', w: 0.1, x: zone ? zone.x / 100 : 0.36, y: zone ? zone.y / 100 : 0.24 })
+    // Lengan kanan di sisi ini; pada model 3D lengan punya sisi sendiri → pindah ke sana.
+    const zone = findZone(/lengan kanan/i) ?? findZone(/lengan/i) ?? (product.model3d ? product.printZones.find((z) => /lengan kanan/i.test(z.name)) : undefined)
+    const to = zone?.side ?? side
+    if (to !== side) setSide(to)
+    addLayer({
+      ...baseLayer('Bendera Merah Putih'),
+      side: to,
+      type: 'image',
+      src: FLAG_SVG,
+      aspect: 2 / 3,
+      technique: 'bordir',
+      w: zone && product.model3d ? fitInZone(zone, 2 / 3, 0.2) : 0.1,
+      x: zone ? zone.x / 100 : 0.36,
+      y: zone ? zone.y / 100 : 0.24,
+    })
   }
 
   const onPlace = (zone: PrintZone) => {
@@ -242,7 +260,7 @@ function Studio({ product, initial }: { product: Product; initial: Design }) {
 
   // ---------- Harga ----------
   const garment = garmentPrice(product)
-  const print = printCostPerPcs(d.layers, product.printZones)
+  const print = printCostPerPcs(d.layers, product)
   const perPcs = garment + print
 
   const exportPng = async () => {
@@ -362,22 +380,44 @@ function Studio({ product, initial }: { product: Product; initial: Design }) {
           </div>
         </div>
 
-        <Stage
-          product={product}
-          side={side}
-          colors={d.colors}
-          layers={d.layers}
-          selectedId={selectedId}
-          onSelect={(id) => {
-            setSelectedId(id)
-            if (!id && sheet === 'ubah') setSheet(null)
-          }}
-          onPreview={(id, p) => patch(id, p, true)}
-          onCommit={history.commit}
-          showZones={showZones || tool === 'posisi' || sheet === 'posisi'}
-          onDropFiles={onUpload}
-          className="flex-1"
-        />
+        {product.model3d ? (
+          <Suspense fallback={<div className="grid flex-1 place-items-center text-sm text-muted-foreground">Menyiapkan kaos 3D…</div>}>
+            <Stage3D
+              product={product}
+              model={product.model3d}
+              side={side}
+              colors={d.colors}
+              layers={d.layers}
+              selectedId={selectedId}
+              onSelect={(id) => {
+                setSelectedId(id)
+                if (!id && sheet === 'ubah') setSheet(null)
+              }}
+              onPreview={(id, p) => patch(id, p, true)}
+              onCommit={history.commit}
+              showZones={showZones || tool === 'posisi' || sheet === 'posisi'}
+              onDropFiles={onUpload}
+              className="flex-1"
+            />
+          </Suspense>
+        ) : (
+          <Stage
+            product={product}
+            side={side}
+            colors={d.colors}
+            layers={d.layers}
+            selectedId={selectedId}
+            onSelect={(id) => {
+              setSelectedId(id)
+              if (!id && sheet === 'ubah') setSheet(null)
+            }}
+            onPreview={(id, p) => patch(id, p, true)}
+            onCommit={history.commit}
+            showZones={showZones || tool === 'posisi' || sheet === 'posisi'}
+            onDropFiles={onUpload}
+            className="flex-1"
+          />
+        )}
 
         {/* Pilihan sisi */}
         {product.sides.length > 1 && (
@@ -429,7 +469,11 @@ function Studio({ product, initial }: { product: Product; initial: Design }) {
           ) : (
             <div className="rounded-3xl border border-dashed border-border px-5 py-8 text-center">
               <p className="font-display text-2xl leading-tight">Ketuk logo atau teks</p>
-              <p className="mt-2 text-sm text-muted-foreground">untuk mengubah ukuran, teknik (sablon/bordir), dan posisinya. Seret pojok untuk memperbesar, tombol bulat untuk memutar.</p>
+              <p className="mt-2 text-sm text-muted-foreground">
+                {product.model3d
+                  ? 'untuk mengubah ukuran, teknik (sablon/bordir), dan putarannya. Seret logo di kaos untuk memindahkannya; seret kain untuk memutar kaos, gulir untuk memperbesar.'
+                  : 'untuk mengubah ukuran, teknik (sablon/bordir), dan posisinya. Seret pojok untuk memperbesar, tombol bulat untuk memutar.'}
+              </p>
             </div>
           )}
         </div>
@@ -442,7 +486,7 @@ function Studio({ product, initial }: { product: Product; initial: Design }) {
           <div className="flex items-center gap-2 border-b border-border px-3 py-2">
             <span className="min-w-0 flex-1 truncate text-sm">
               {selected.type === 'text' ? selected.text.split('\n')[0] : selected.name}
-              <span className="ml-2 text-xs text-muted-foreground">{rupiah(layerPrice(selected, product.printZones).price)}</span>
+              <span className="ml-2 text-xs text-muted-foreground">{rupiah(layerPrice(selected, product).price)}</span>
             </span>
             <Button variant={sheet === 'ubah' ? 'primary' : 'outline'} size="sm" onClick={() => setSheet(sheet === 'ubah' ? null : 'ubah')}>
               Ubah
@@ -493,7 +537,7 @@ function PriceSummary({ product, layers, garment, perPcs, onOrder, onExport }: {
           <span className="tabular-nums">{rupiah(garment)}</span>
         </div>
         {visible.map((l) => {
-          const p = layerPrice(l, product.printZones)
+          const p = layerPrice(l, product)
           return (
             <div key={l.id} className="flex justify-between gap-3">
               <span className="min-w-0 truncate text-muted-foreground">

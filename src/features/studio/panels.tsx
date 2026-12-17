@@ -24,6 +24,7 @@ import type { PrintZone, ViewSide } from '@/types'
 import { FABRIC_COLOR_DATABASE } from '@/data/fabricColors'
 import { SIDE_LABEL, type ColorSlot, type Product } from '@/lib/catalog'
 import { TEXT_FONTS, type DesignLayer, type ImageLayer, type TextLayer, type Technique } from '@/lib/design'
+import { polaWidth } from '@/lib/model3d'
 import { layerPrice, zoneAt } from '@/lib/pricing'
 import { rupiah } from '@/lib/format'
 import { cn } from '@/lib/utils'
@@ -251,7 +252,7 @@ export function LayersPanel({
       {layers.length === 0 && <p className="rounded-2xl border border-dashed border-border px-4 py-6 text-center text-sm text-muted-foreground">Belum ada logo atau teks.</p>}
       <div className="space-y-1.5">
         {[...layers].reverse().map((l) => {
-          const price = layerPrice(l, product.printZones)
+          const price = layerPrice(l, product)
           return (
             <div
               key={l.id}
@@ -340,7 +341,8 @@ export function LayerProps({
   onRemoveWhite: () => void
 }) {
   const [advanced, setAdvanced] = useState(false)
-  const price = layerPrice(layer, product.printZones)
+  const price = layerPrice(layer, product)
+  const cmPerUnit = product.model3d ? polaWidth(product.model3d, layer.side) : 0
   const tech = (t: Technique) => (
     <button
       onClick={() => onPatch({ technique: t })}
@@ -376,7 +378,12 @@ export function LayerProps({
 
       {layer.type === 'text' && <TextFields layer={layer} onPreview={onPreview} onCommit={onCommit} onPatch={onPatch} />}
 
-      <Slider label="Ukuran" value={Math.round(layer.w * 100)} min={3} max={100} suffix="%" onChange={(v) => onPreview({ w: v / 100 })} onCommit={onCommit} />
+      {cmPerUnit ? (
+        // Model 3D: ukuran dalam cm sesungguhnya (1,0 = selebar pola sisi itu)
+        <Slider label="Lebar" value={Math.round(layer.w * cmPerUnit)} min={2} max={Math.round(cmPerUnit)} suffix=" cm" onChange={(v) => onPreview({ w: v / cmPerUnit })} onCommit={onCommit} />
+      ) : (
+        <Slider label="Ukuran" value={Math.round(layer.w * 100)} min={3} max={100} suffix="%" onChange={(v) => onPreview({ w: v / 100 })} onCommit={onCommit} />
+      )}
 
       {layer.type === 'image' && (
         <Button variant="outline" size="sm" className="w-full" onClick={onRemoveWhite}>

@@ -1,0 +1,227 @@
+// ==========================================================
+// Panggung Studio 3D: kaos yang bisa diputar; logo/teks diseret langsung di kain.
+// Dipakai untuk produk yang punya model 3D (product.model3d); produk foto & ilustrasi
+// tetap memakai Stage (2D). Ukuran & putaran lapisan diatur lewat panel "Ubah".
+// ==========================================================
+import { useEffect, useRef, useState } from 'react'
+import type { ViewSide } from '@/types'
+import type { Product } from '@/lib/catalog'
+import type { DesignLayer } from '@/lib/design'
+import type { Kaos3D } from '@/lib/kaos3d'
+import { cmToLayer, layerAtCm, layerCm, POLA_SIDE, SIDE_POLA, SIDE_VIEW, type Model3DSpec } from '@/lib/model3d'
+import { clamp } from '@/lib/format'
+import { cn } from '@/lib/utils'
+import { loadLayerAssets, type LayerAssets } from './render'
+import { applyColors, createViewer, drawDesign3D } from './render3d'
+
+interface Stage3DProps {
+  product: Product
+  model: Model3DSpec
+  side: ViewSide
+  colors: Record<string, string>
+  layers: DesignLayer[]
+  selectedId: string | null
+  onSelect: (id: string | null) => void
+  onPreview: (id: string, patch: Partial<DesignLayer>) => void
+  onCommit: () => void
+  showZones: boolean
+  onDropFiles: (files: File[]) => void
+  className?: string
+}
+
+/** Seretan lapisan: jarak titik sentuh ke pusat logo (cm) agar logo tidak melompat. */
+interface Drag {
+  id: string
+  pointerId: number
+  ox: number
+  oy: number
+}
+
+export function Stage3D({ product, model, side, colors, layers, selectedId, onSelect, onPreview, onCommit, showZones, onDropFiles, className }: Stage3DProps) {
+  const wrap = useRef<HTMLDivElement>(null)
+  const box = useRef<HTMLDivElement>(null)
+  const kaosRef = useRef<Kaos3D | null>(null)
+  const [status, setStatus] = useState<'loading' | 'ready' | 'error'>('loading')
+  const [error, setError] = useState('')
+  const [assets, setAssets] = useState<LayerAssets>({ images: new Map() })
+  const [dragging, setDragging] = useState(false)
+  const [dragOver, setDragOver] = useState(false)
+  const drag = useRef<Drag | null>(null)
+  const press = useRef<{ pointerId: number; x: number; y: number } | null>(null)
+
+  // Penampil 3D (three.js dimuat saat pertama kali)
+  useEffect(() => {
+    const el = box.current
+    if (!el) return
+    let alive = true
+    let kaos: Kaos3D | null = null
+    setStatus('loading')
+    createViewer(el, model)
+      .then((k) => {
+        if (!alive) {
+          k.dispose()
+          return
+        }
+        kaos = k
+        kaosRef.current = k
+        setStatus('ready')
+      })
+      .catch((err: unknown) => {
+        if (!alive) return
+        setError(err instanceof Error ? err.message : String(err))
+        setStatus('error')
+      })
+    return () => {
+      alive = false
+      kaosRef.current = null
+      kaos?.dispose()
+    }
+  }, [model])
+
+  // Warna kain
+  const colorKey = JSON.stringify(colors)
+  useEffect(() => {
+    const k = kaosRef.current
+    if (k && status === 'ready') applyColors(k, model, colors)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [status, model, colorKey])
+
+  // Arah pandang mengikuti tombol sisi
+  useEffect(() => {
+    if (status === 'ready') kaosRef.current?.setView(SIDE_VIEW[side])
+  }, [status, side])
+
+  // Gambar logo & font
+  const assetKey = layers.map((l) => (l.type === 'image' ? l.src.slice(-40) : `${l.font}${l.weight}`)).join('|')
+  useEffect(() => {
+    let alive = true
+    loadLayerAssets(layers, assets).then((a) => alive && setAssets(a))
+    return () => {
+      alive = false
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [assetKey])
+
+  // Gambar ulang atlas desain
+  const zonesVisible = showZones || dragging
+  useEffect(() => {
+    const k = kaosRef.current
+    if (!k || status !== 'ready') return
+    const id = requestAnimationFrame(() => {
+      drawDesign3D(k.designCtx, k.designCanvas.width, model, layers, assets, {
+        mask: k.maskImage,
+        zones: zonesVisible ? product.printZones : [],
+        selectedId,
+      })
+      k.updateDesign()
+    })
+    return () => cancelAnimationFrame(id)
+  }, [status, model, layers, assets, selectedId, zonesVisible, product.printZones])
+
+  // ---- Sentuhan: ketuk logo = pilih, seret logo = pindah, seret kain = putar kaos ----
+  const onPointerDownCapture = (e: React.PointerEvent) => {
+    const k = kaosRef.current
+    if (!k || e.button > 0 || drag.current) return
+    const hit = k.pick(e.clientX, e.clientY)
+    const target = hit?.pola ? layerAtCm(model, layers, hit.pola, hit.xCm, hit.yCm) : null
+    press.current = { pointerId: e.pointerId, x: e.clientX, y: e.clientY }
+    if (!hit || !target) return
+    onSelect(target.id)
+    if (target.locked) return
+    const b = layerCm(model, target)
+    drag.current = { id: target.id, pointerId: e.pointerId, ox: hit.xCm - b.cx, oy: hit.yCm - b.cy }
+    k.controls.enabled = false
+    wrap.current?.setPointerCapture(e.pointerId)
+    setDragging(true)
+  }
+
+  const onPointerMove = (e: React.PointerEvent) => {
+    const d = drag.current
+    const k = kaosRef.current
+    if (!d || !k || e.pointerId !== d.pointerId) return
+    const hit = k.pick(e.clientX, e.clientY)
+    const to = hit?.pola ? POLA_SIDE[hit.pola] : undefined
+    const layer = layers.find((l) => l.id === d.id)
+    if (!hit || !to || !layer) return
+    if (to === layer.side) {
+      const p = cmToLayer(model, to, hit.xCm - d.ox, hit.yCm - d.oy)
+      onPreview(d.id, { x: clamp(p.x, 0, 1), y: clamp(p.y, 0, 1) })
+    } else {
+      // Pindah ke pola lain (mis. dari dada ke lengan): ukuran cm dipertahankan, logo dipegang di tengah.
+      const wFrom = model.info.pola[SIDE_POLA[layer.side]].rect_cm[2]
+      const wTo = model.info.pola[SIDE_POLA[to]].rect_cm[2]
+      d.ox = 0
+      d.oy = 0
+      const p = cmToLayer(model, to, hit.xCm, hit.yCm)
+      onPreview(d.id, { side: to, x: clamp(p.x, 0, 1), y: clamp(p.y, 0, 1), w: (layer.w * wFrom) / wTo })
+    }
+  }
+
+  const onPointerUp = (e: React.PointerEvent) => {
+    const d = drag.current
+    if (d && e.pointerId === d.pointerId) {
+      drag.current = null
+      if (kaosRef.current) kaosRef.current.controls.enabled = true
+      setDragging(false)
+      onCommit()
+    } else if (press.current && e.pointerId === press.current.pointerId && Math.hypot(e.clientX - press.current.x, e.clientY - press.current.y) < 6) {
+      onSelect(null) // ketuk kain kosong = batal pilih
+    }
+    if (press.current?.pointerId === e.pointerId) press.current = null
+  }
+
+  return (
+    <div
+      ref={wrap}
+      className={cn('relative min-h-0 touch-none overflow-hidden select-none', dragging ? 'cursor-grabbing' : 'cursor-grab', className)}
+      onPointerDownCapture={onPointerDownCapture}
+      onPointerMove={onPointerMove}
+      onPointerUp={onPointerUp}
+      onPointerCancel={onPointerUp}
+      onDragOver={(e) => {
+        if (e.dataTransfer.types.includes('Files')) {
+          e.preventDefault()
+          setDragOver(true)
+        }
+      }}
+      onDragLeave={() => setDragOver(false)}
+      onDrop={(e) => {
+        e.preventDefault()
+        setDragOver(false)
+        const files = [...e.dataTransfer.files].filter((f) => f.type.startsWith('image/'))
+        if (files.length) onDropFiles(files)
+      }}
+    >
+      <div ref={box} className={cn('absolute inset-0 transition-opacity duration-500', status === 'ready' ? 'opacity-100' : 'opacity-0')} />
+
+      {status === 'loading' && (
+        <div className="absolute inset-0 grid place-items-center">
+          <div className="flex flex-col items-center gap-3 text-sm text-muted-foreground">
+            <span className="size-6 animate-spin rounded-full border-2 border-foreground/15 border-t-foreground" />
+            Menyiapkan kaos 3D…
+          </div>
+        </div>
+      )}
+      {status === 'error' && (
+        <div className="absolute inset-0 grid place-items-center p-6 text-center text-sm text-muted-foreground">
+          <p>
+            Kaos 3D tidak bisa ditampilkan di perangkat ini.
+            <br />
+            <span className="text-xs">{error}</span>
+          </p>
+        </div>
+      )}
+      {status === 'ready' && (
+        <p className="pointer-events-none absolute top-2 left-1/2 -translate-x-1/2 rounded-full bg-background/80 px-3 py-1 text-[0.68rem] whitespace-nowrap text-muted-foreground backdrop-blur">
+          Seret kain untuk memutar · seret logo untuk memindahkan
+        </p>
+      )}
+
+      {dragOver && (
+        <div className="pointer-events-none absolute inset-3 grid place-items-center rounded-3xl border-2 border-dashed border-foreground/40 bg-background/70 text-sm font-medium backdrop-blur-sm">
+          Lepaskan untuk memasang logo
+        </div>
+      )}
+    </div>
+  )
+}

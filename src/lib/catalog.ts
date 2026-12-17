@@ -6,6 +6,7 @@ import type { GarmentType, MockupTemplate, PrintZone, ViewSide } from '@/types'
 import type { GarmentKind } from '@/features/garment-art/art-data'
 import { FABRICS, PRINT_ZONES } from '@/data/garments'
 import { assetUrl } from '@/lib/assets'
+import { KAOS_ONECK, sideScale3d, zones3d, type Model3DSpec } from '@/lib/model3d'
 
 export type ProductSource =
   | { type: 'art'; kind: GarmentKind }
@@ -27,6 +28,10 @@ export interface Product {
   /** Harga dasar per pcs dengan bahan termurah. */
   basePrice: number
   source: ProductSource
+  /** Model 3D untuk kanvas Studio (rak tetap memakai ilustrasi dari `source`). */
+  model3d?: Model3DSpec
+  /** Skala lebar tiap sisi terhadap depan (tarif ukuran logo); kosong = sama semua. */
+  sideScale?: Partial<Record<ViewSide, number>>
   colorSlots: ColorSlot[]
   sides: ViewSide[]
   printZones: PrintZone[]
@@ -88,6 +93,8 @@ interface ArtSeed {
   body: string
   sleeves?: string
   trim: string
+  /** Kanvas Studio memakai model 3D ini (4 sisi, titik cetak dari modelnya). */
+  model3d?: Model3DSpec
 }
 
 const ART_SEEDS: ArtSeed[] = [
@@ -97,9 +104,10 @@ const ART_SEEDS: ArtSeed[] = [
     kind: 'tee',
     name: 'Kaos Combed',
     description: 'Kaos harian untuk komunitas, event, dan merchandise. Sablon plastisol atau DTF.',
-    details: ['Combed 24s / 30s', 'Sablon & DTF', 'S – 3XL'],
+    details: ['Combed 24s / 30s', 'Sablon & DTF', 'Pratinjau 3D'],
     body: '#1d1d1f',
     trim: '#1d1d1f',
+    model3d: KAOS_ONECK,
   },
   {
     id: 'polo',
@@ -192,9 +200,11 @@ function artProduct(seed: ArtSeed): Product {
     details: seed.details,
     basePrice: cheapestFabric(seed.category === 'kemeja' ? 'kemeja' : seed.category),
     source: { type: 'art', kind: seed.kind },
+    model3d: seed.model3d,
+    sideScale: seed.model3d ? sideScale3d(seed.model3d) : undefined,
     colorSlots: artSlots(seed.kind, seed.body, seed.sleeves ?? seed.body, seed.trim),
-    sides: ['front', 'back'],
-    printZones: ART_ZONES,
+    sides: seed.model3d ? ['front', 'back', 'left', 'right'] : ['front', 'back'],
+    printZones: seed.model3d ? zones3d(seed.model3d.info) : ART_ZONES,
     discounts: DEFAULT_DISCOUNTS,
   }
 }
