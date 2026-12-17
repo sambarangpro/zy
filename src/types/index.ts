@@ -141,6 +141,7 @@ export interface MockupTemplate {
   // === GAMBAR HANGER / SHOWROOM (untuk tampilan Rak Gantungan 3D — realistis dengan hanger) ===
   hangerFrontImg?: string // PNG transparan tampak depan seragam + hanger (untuk showroom)
   hangerSideImg?: string  // PNG transparan tampak samping seragam + hanger (untuk showroom)
+  hangerBackImg?: string  // PNG transparan tampak belakang + hanger (tampilan detail rak; kosong = pakai depan)
 
   enableClippingMask?: boolean // metode clipping mask otomatis
   defaultBaseColor?: string // Warna dasar keseluruhan seragam (di bawah semua layer)

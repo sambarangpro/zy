@@ -25,6 +25,43 @@ const CATEGORIES = ['Kaos / T-Shirt', 'Polo Shirt', 'Kemeja PDH/PDL', 'Kemeja Fo
 
 const rupiah = (n: number) => 'Rp ' + (n || 0).toLocaleString('id-ID')
 
+// ---------------------------------------------------------------
+// Sampul kartu: tangkapan tampak depan kaos 3D (dirender sekali per warna, lalu diingat)
+// ---------------------------------------------------------------
+const thumbCache = new Map<string, Promise<string>>()
+
+export function Mockup3DThumb({ item, className }: { item: MockupTemplate; className?: string }) {
+  const color = item.defaultBaseColor || '#ffffff'
+  const key = `${item.model3d}|${color}`
+  const [src, setSrc] = useState<string | null>(null)
+  useEffect(() => {
+    let alive = true
+    let job = thumbCache.get(key)
+    if (!job) {
+      const model = MODELS_3D[item.model3d as Model3DKey]
+      job = import('@/features/studio/render3d').then((m) => m.render3DFront(model, { body: color }, 480))
+      thumbCache.set(key, job)
+      job.catch(() => thumbCache.delete(key))
+    }
+    job.then(
+      (s) => alive && setSrc(s),
+      () => {},
+    )
+    return () => {
+      alive = false
+    }
+  }, [key, item.model3d, color])
+  if (!src) {
+    return (
+      <div className="flex h-full w-full items-center justify-center gap-2 text-[11px] text-muted-foreground">
+        <span className="size-3 animate-spin rounded-full border-2 border-foreground/20 border-t-foreground" />
+        Menyiapkan kaos 3D…
+      </div>
+    )
+  }
+  return <img src={src} alt={item.name} className={className} />
+}
+
 /** Baca foto gantungan, perkecil ke maks. 1600 px, simpan sebagai PNG (sama dengan mockup foto). */
 function readHangerPhoto(file: File): Promise<string> {
   return new Promise((resolve, reject) => {
@@ -70,8 +107,9 @@ export function Mockup3DEditor({ item, onClose, onSave }: Props) {
   // Foto gantungan untuk rak beranda (menggantikan ilustrasi bawaan)
   const [hangerFront, setHangerFront] = useState(item.hangerFrontImg)
   const [hangerSide, setHangerSide] = useState(item.hangerSideImg)
+  const [hangerBack, setHangerBack] = useState(item.hangerBackImg)
   const hangerInput = useRef<HTMLInputElement>(null)
-  const hangerTarget = useRef<'front' | 'side'>('front')
+  const hangerTarget = useRef<'front' | 'side' | 'back'>('front')
   const [selectedZone, setSelectedZone] = useState<string | null>(null)
   const [side, setSide] = useState<ViewSide>('front')
 
@@ -132,7 +170,7 @@ export function Mockup3DEditor({ item, onClose, onSave }: Props) {
     setSide(z.side)
   }
 
-  const pickHanger = (target: 'front' | 'side') => {
+  const pickHanger = (target: 'front' | 'side' | 'back') => {
     hangerTarget.current = target
     hangerInput.current?.click()
   }
@@ -141,7 +179,10 @@ export function Mockup3DEditor({ item, onClose, onSave }: Props) {
     e.target.value = ''
     if (!file) return
     readHangerPhoto(file).then(
-      (url) => (hangerTarget.current === 'front' ? setHangerFront(url) : setHangerSide(url)),
+      (url) => {
+        const set = { front: setHangerFront, side: setHangerSide, back: setHangerBack }[hangerTarget.current]
+        set(url)
+      },
       (err: Error) => alert(err.message),
     )
   }
@@ -161,6 +202,7 @@ export function Mockup3DEditor({ item, onClose, onSave }: Props) {
         defaultBaseColor: baseColor,
         hangerFrontImg: hangerFront,
         hangerSideImg: hangerSide,
+        hangerBackImg: hangerBack,
         discount12: Number(d12) || 0,
         discount50: Number(d50) || 0,
         discount100: Number(d100) || 0,
@@ -353,14 +395,16 @@ export function Mockup3DEditor({ item, onClose, onSave }: Props) {
             <div>
               <p className="text-[12px] font-semibold">Foto gantungan untuk rak beranda</p>
               <p className="text-[10px] text-muted-foreground">
-                PNG transparan kaos di gantungan, tampak depan & samping. Kosong = ilustrasi bawaan.
+                PNG transparan kaos di gantungan. Depan & samping untuk rak; belakang untuk tampilan detail
+                (kosong = pakai depan). Tanpa foto depan = ilustrasi bawaan.
               </p>
             </div>
-            <div className="grid grid-cols-2 gap-2.5">
+            <div className="grid grid-cols-3 gap-2">
               {(
                 [
                   ['front', 'Depan', hangerFront, setHangerFront],
                   ['side', 'Samping', hangerSide, setHangerSide],
+                  ['back', 'Belakang', hangerBack, setHangerBack],
                 ] as const
               ).map(([target, label, src, set]) => (
                 <div key={target} className="rounded-xl border border-border bg-card p-2">

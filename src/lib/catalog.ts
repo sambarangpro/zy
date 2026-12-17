@@ -41,6 +41,7 @@ export interface Product {
   /** Foto gantung (rak) untuk produk foto. */
   rackFront?: string
   rackSide?: string
+  rackBack?: string
   discounts: { d12: number; d50: number; d100: number }
 }
 
@@ -224,6 +225,7 @@ function artProduct(seed: ArtSeed, record?: MockupTemplate): Product {
     // Foto gantungan dari admin menggantikan ilustrasi di rak
     rackFront: assetUrl(record?.hangerFrontImg),
     rackSide: assetUrl(record?.hangerSideImg),
+    rackBack: assetUrl(record?.hangerBackImg),
     discounts: record
       ? {
           d12: record.discount12 ?? DEFAULT_DISCOUNTS.d12,
@@ -303,6 +305,7 @@ function photoProduct(m: MockupTemplate): Product {
     printZones: m.printZones?.length ? m.printZones : PRINT_ZONES,
     rackFront: assetUrl(m.hangerFrontImg),
     rackSide: assetUrl(m.hangerSideImg),
+    rackBack: assetUrl(m.hangerBackImg),
     discounts: {
       d12: m.discount12 ?? DEFAULT_DISCOUNTS.d12,
       d50: m.discount50 ?? DEFAULT_DISCOUNTS.d50,

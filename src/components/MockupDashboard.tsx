@@ -3,8 +3,7 @@ import type { MockupTemplate, ViewSide, ColorablePart, PrintZone, GarmentRig } f
 import { PRINT_ZONES } from '../data/garments'
 import { rigFor } from '../lib/garmentRig'
 import { ProjectionPreview } from './ProjectionPreview'
-import { Mockup3DEditor } from './Mockup3DEditor'
-import { garmentSvg, svgDataUrl } from '../features/garment-art/art-svg'
+import { Mockup3DEditor, Mockup3DThumb } from './Mockup3DEditor'
 import {
   saveMockup,
   deleteMockup,
@@ -5041,15 +5040,6 @@ export const MockupDashboard: React.FC<MockupDashboardProps> = ({
               const is3D = !!item.model3d
               // Mockup 3D bawaan: tombol "kembalikan bawaan" hanya bila admin pernah menyimpan perubahan
               const isStored = !is3D || getMockupList().some((m) => m.id === item.id)
-              const thumb = is3D
-                ? svgDataUrl(
-                    garmentSvg({
-                      kind: 'tee',
-                      face: 'front',
-                      colors: { body: item.defaultBaseColor || '#ffffff', trim: item.defaultBaseColor || '#ffffff' },
-                    })
-                  )
-                : item.frontImg
 
               return (
                 <div
@@ -5063,9 +5053,11 @@ export const MockupDashboard: React.FC<MockupDashboardProps> = ({
                   <div>
                     {/* Thumbnail Image */}
                     <div className="aspect-4/3 rounded-2xl bg-secondary border border-border overflow-hidden p-2 flex items-center justify-center relative mb-3">
-                      {thumb ? (
+                      {is3D ? (
+                        <Mockup3DThumb item={item} className="w-full h-full object-contain group-hover:scale-105 transition-transform" />
+                      ) : item.frontImg ? (
                         <img
-                          src={thumb}
+                          src={item.frontImg}
                           alt={item.name}
                           className="w-full h-full object-contain group-hover:scale-105 transition-transform"
                         />

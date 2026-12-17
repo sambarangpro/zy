@@ -85,8 +85,8 @@ async function toRailItem(p: Product, colors: Record<string, string>): Promise<R
   // Foto asli dari Dasbor Admin (sudah termasuk gantungannya)
   const front = p.rackFront ?? (p.source.type === 'photo' ? p.source.mockup.frontImg : undefined)
   if (!front || !(await loadImage(front).then(() => true, () => false))) return null
-  const [image, sideImage] = await fitPhotoSet([front, p.rackSide])
-  return { ...base, image, sideImage, hanger: p.rackFront ? 'none' : undefined }
+  const [image, sideImage, backImage] = await fitPhotoSet([front, p.rackSide, p.rackBack])
+  return { ...base, image, sideImage, backImage, hanger: p.rackFront ? 'none' : undefined }
 }
 
 export function RackPage() {

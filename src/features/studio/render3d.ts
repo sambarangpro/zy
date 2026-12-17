@@ -142,6 +142,21 @@ function decode(dataUrl: string) {
   })
 }
 
+/** Tangkapan tampak depan tanpa desain (sampul kartu di Dasbor Admin). Hasil: data URL PNG. */
+export function render3DFront(model: Model3DSpec, colors: Record<string, string>, height: number) {
+  const job = queue.then(async () => {
+    const { kaos, box } = await hiddenViewer(model)
+    applyColors(kaos, model, colors)
+    drawDesign3D(kaos.designCtx, kaos.designCanvas.width, model, [], { images: new Map() }, { mask: kaos.maskImage })
+    kaos.updateDesign()
+    kaos.setViewNow('depan')
+    const scale = height / (Math.max(1, box.clientHeight) * kaos.renderer.getPixelRatio())
+    return kaos.screenshot({ scale })
+  })
+  queue = job.catch(() => null)
+  return job
+}
+
 /** Gambar sisi-sisi produk 3D (depan & belakang selalu; lengan bila ada desainnya). */
 export function render3DSides(product: Product, design: Design, height: number) {
   const job = queue.then(async () => {
