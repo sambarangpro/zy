@@ -39,7 +39,17 @@ export interface Kaos3D {
   info: KaosInfo
   PARTS: Part[]
   renderer: { domElement: HTMLCanvasElement; getPixelRatio(): number }
-  controls: { enabled: boolean }
+  camera: { position: Vec3 }
+  /** OrbitControls (three.js). */
+  controls: {
+    enabled: boolean
+    target: Vec3
+    enablePan: boolean
+    screenSpacePanning: boolean
+    update(): boolean
+    addEventListener(type: string, fn: () => void): void
+    removeEventListener(type: string, fn: () => void): void
+  }
   designCanvas: HTMLCanvasElement
   designCtx: CanvasRenderingContext2D
   maskImage: HTMLImageElement
@@ -66,3 +76,11 @@ export interface Kaos3D {
 }
 
 export function createKaos3D(container: HTMLElement, options?: Kaos3DOptions): Promise<Kaos3D>
+
+/** Titik 3D three.js (cukup yang dipakai situs). */
+export interface Vec3 {
+  x: number
+  y: number
+  z: number
+  set(x: number, y: number, z: number): unknown
+}

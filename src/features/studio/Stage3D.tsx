@@ -11,7 +11,7 @@ import { cmToLayer, layerAtCm, layerCm, POLA_SIDE, SIDE_POLA, SIDE_VIEW, type Mo
 import { clamp } from '@/lib/format'
 import { cn } from '@/lib/utils'
 import { loadLayerAssets, type LayerAssets } from './render'
-import { applyColors, createViewer, drawDesign3D } from './render3d'
+import { applyColors, createViewer, drawDesign3D, turnTo } from './render3d'
 
 interface Stage3DProps {
   product: Product
@@ -50,7 +50,7 @@ export function Stage3D({ product, model, side, colors, seams, layers, selectedI
   const [dragging, setDragging] = useState(false)
   const [dragOver, setDragOver] = useState(false)
   const drag = useRef<Drag | null>(null)
-  const press = useRef<{ pointerId: number; x: number; y: number } | null>(null)
+  const press = useRef<{ pointerId: number; x: number; y: number; target: string | null } | null>(null)
 
   // Penampil 3D (three.js dimuat saat pertama kali)
   useEffect(() => {
@@ -91,7 +91,7 @@ export function Stage3D({ product, model, side, colors, seams, layers, selectedI
 
   // Arah pandang mengikuti tombol sisi
   useEffect(() => {
-    if (status === 'ready') kaosRef.current?.setView(SIDE_VIEW[side])
+    if (status === 'ready' && kaosRef.current) turnTo(kaosRef.current, SIDE_VIEW[side])
   }, [status, side])
 
   // Gambar logo & font
@@ -123,16 +123,16 @@ export function Stage3D({ product, model, side, colors, seams, layers, selectedI
     return () => cancelAnimationFrame(id)
   }, [status, model, layers, assets, selectedId, zonesVisible, product.printZones, draft, dragging])
 
-  // ---- Sentuhan: ketuk logo = pilih, seret logo = pindah, seret kain = putar kaos ----
+  // ---- Sentuhan: ketuk logo = pilih; seret logo yang SUDAH dipilih = pindah; seret di tempat lain = putar;
+  //      klik kanan / Shift + seret / dua jari = geser kanvas ----
   const onPointerDownCapture = (e: React.PointerEvent) => {
     const k = kaosRef.current
     if (!k || e.button > 0 || drag.current) return
     const hit = k.pick(e.clientX, e.clientY)
     const target = hit?.pola ? layerAtCm(model, layers, hit.pola, hit.xCm, hit.yCm) : null
-    press.current = { pointerId: e.pointerId, x: e.clientX, y: e.clientY }
-    if (!hit || !target) return
-    onSelect(target.id)
-    if (target.locked) return
+    press.current = { pointerId: e.pointerId, x: e.clientX, y: e.clientY, target: target?.id ?? null }
+    // Logo belum dipilih: tekanan ini hanya memilih (saat dilepas) atau memutar baju (bila diseret)
+    if (!hit || !target || target.id !== selectedId || target.locked || e.shiftKey) return
     const b = layerCm(model, target)
     drag.current = { id: target.id, pointerId: e.pointerId, ox: hit.xCm - b.cx, oy: hit.yCm - b.cy }
     k.controls.enabled = false
@@ -170,7 +170,7 @@ export function Stage3D({ product, model, side, colors, seams, layers, selectedI
       setDragging(false)
       onCommit()
     } else if (press.current && e.pointerId === press.current.pointerId && Math.hypot(e.clientX - press.current.x, e.clientY - press.current.y) < 6) {
-      onSelect(null) // ketuk kain kosong = batal pilih
+      onSelect(press.current.target) // ketuk logo = pilih; ketuk kain kosong = batal pilih
     }
     if (press.current?.pointerId === e.pointerId) press.current = null
   }
@@ -217,8 +217,8 @@ export function Stage3D({ product, model, side, colors, seams, layers, selectedI
         </div>
       )}
       {status === 'ready' && (
-        <p className="pointer-events-none absolute top-2 left-1/2 -translate-x-1/2 rounded-full bg-background/80 px-3 py-1 text-[0.68rem] whitespace-nowrap text-muted-foreground backdrop-blur">
-          Seret kain untuk memutar · seret logo untuk memindahkan
+        <p className="pointer-events-none absolute top-2 left-1/2 w-max max-w-[calc(100%-1.5rem)] -translate-x-1/2 rounded-2xl bg-background/80 px-3 py-1 text-center text-[0.68rem] leading-snug text-balance text-muted-foreground backdrop-blur">
+          Seret untuk memutar · klik kanan / dua jari untuk menggeser · pilih logo dulu untuk memindahkannya
         </p>
       )}
 

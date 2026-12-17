@@ -48,7 +48,17 @@ export interface PDH3D {
   FABRIC_PARTS: PDHPart[]
   TOP_PARTS: string[]
   renderer: { domElement: HTMLCanvasElement; getPixelRatio(): number }
-  controls: { enabled: boolean }
+  camera: { position: Vec3 }
+  /** OrbitControls (three.js). */
+  controls: {
+    enabled: boolean
+    target: Vec3
+    enablePan: boolean
+    screenSpacePanning: boolean
+    update(): boolean
+    addEventListener(type: string, fn: () => void): void
+    removeEventListener(type: string, fn: () => void): void
+  }
   designCanvas: HTMLCanvasElement
   designCtx: CanvasRenderingContext2D
   maskImage: HTMLImageElement
@@ -83,3 +93,11 @@ export interface PDH3D {
 }
 
 export function createPDH3D(container: HTMLElement, options?: PDH3DOptions): Promise<PDH3D>
+
+/** Titik 3D three.js (cukup yang dipakai situs). */
+export interface Vec3 {
+  x: number
+  y: number
+  z: number
+  set(x: number, y: number, z: number): unknown
+}

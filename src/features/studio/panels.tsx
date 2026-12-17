@@ -760,7 +760,7 @@ function FinishSteps({
         <StepHead n={embroidery ? 4 : 3}>Ukuran dan posisi</StepHead>
         <Slider label="Lebar" value={Math.round(layer.w * cmPerUnit)} min={2} max={Math.round(cmPerUnit)} suffix=" cm" onChange={(v) => onPreview({ w: v / cmPerUnit })} onCommit={onCommit} />
         <Slider label="Putar" value={Math.round(layer.rotation)} min={-180} max={180} suffix="°" onChange={(v) => onPreview({ rotation: v })} onCommit={onCommit} />
-        <p className="text-xs leading-relaxed text-muted-foreground">Untuk memindahkan: tekan gambarnya di PDH lalu seret. Seret di kain lain hanya memutar PDH.</p>
+        <p className="text-xs leading-relaxed text-muted-foreground">Untuk memindahkan: pilih gambarnya dulu, lalu seret gambar itu. Seret di tempat lain hanya memutar PDH; klik kanan atau dua jari untuk menggeser kanvas.</p>
       </section>
     </div>
   )

@@ -23,7 +23,17 @@ export async function createViewer(container: HTMLElement, model: Model3DSpec, o
     return createPDH3D(container, common)
   }
   const { createKaos3D } = await import('@/lib/kaos3d')
-  return createKaos3D(container, { ...common, info: model.info })
+  const v: Viewer3D = await createKaos3D(container, { ...common, info: model.info })
+  // Samakan dengan PDH: klik kanan / Shift + seret / dua jari = geser kanvas (titik pusat tetap di sekitar kaos)
+  const c = v.controls
+  c.enablePan = true
+  c.screenSpacePanning = true
+  c.addEventListener('change', () => {
+    const t = c.target
+    const lim = (n: number, m: number) => Math.max(-m, Math.min(m, n))
+    if (Math.abs(t.x) > 0.3 || Math.abs(t.y) > 0.4 || Math.abs(t.z) > 0.15) t.set(lim(t.x, 0.3), lim(t.y, 0.4), lim(t.z, 0.15))
+  })
+  return v
 }
 
 /**
@@ -47,10 +57,109 @@ export function applyColors(v: Viewer3D, model: Model3DSpec, colors: Record<stri
 
 const nextFrame = () => new Promise<void>((r) => requestAnimationFrame(() => r()))
 
+// ---------------------------------------------------------------
+// Pindah tampak dengan berputar di sumbu Y
+// ---------------------------------------------------------------
+type Spot = { x: number; y: number; z: number }
+const turning = new WeakMap<Viewer3D, () => void>()
+
+/**
+ * Arah pandang bawaan pustaka, tetapi semua sisi setinggi tampak depan (sejajar), jadi berpindah
+ * sisi hanya berputar di sumbu Y. (kaos3d.js memotret samping agak dari atas; di situs disejajarkan.)
+ */
+function setLevelView(v: Viewer3D & { setViewNow: (name: View3D) => void }, name: View3D) {
+  const { camera, controls } = v
+  // Geseran kanvas ikut kembali ke tengah (kaos3d.js tidak mengembalikannya sendiri)
+  controls.target.set(0, 0, 0)
+  v.setViewNow('depan')
+  const front = { x: camera.position.x - controls.target.x, y: camera.position.y - controls.target.y, z: camera.position.z - controls.target.z }
+  const el = Math.asin(Math.max(-1, Math.min(1, front.y / (Math.hypot(front.x, front.y, front.z) || 1))))
+  if (name === 'depan') return
+  v.setViewNow(name)
+  const t = controls.target
+  const x = camera.position.x - t.x
+  const y = camera.position.y - t.y
+  const z = camera.position.z - t.z
+  const r = Math.hypot(x, y, z) || 1
+  const az = Math.atan2(x, z)
+  camera.position.set(t.x + r * Math.cos(el) * Math.sin(az), t.y + r * Math.sin(el), t.z + r * Math.cos(el) * Math.cos(az))
+  controls.update()
+  v.requestRender()
+}
+
+/**
+ * Pindah ke tampak depan/belakang/kiri/kanan dengan memutar baju di sumbu Y (seperti meja putar).
+ * setView bawaan pustaka menarik garis lurus antar-arah kamera, jadi depan ↔ belakang dan kiri ↔ kanan
+ * melintas lewat atas kepala baju. Di sini sudut kelilingnya diputar lewat jalur terpendek, sedangkan
+ * tinggi pandang dan jarak berubah halus ke arah bawaan pustaka (diambil dari setViewNow).
+ */
+export function turnTo(v: Viewer3D, name: View3D, ms = 650) {
+  turning.get(v)?.()
+  const { camera, controls } = v
+  if (!v.setViewNow || !camera?.position || !controls?.target) {
+    v.setView(name, ms)
+    return
+  }
+  const t0: Spot = { x: controls.target.x, y: controls.target.y, z: controls.target.z }
+  const p0: Spot = { x: camera.position.x, y: camera.position.y, z: camera.position.z }
+  // Posisi akhir (arah pustaka, setinggi tampak depan), lalu kamera dikembalikan sebelum frame berikutnya digambar
+  setLevelView(v as Viewer3D & { setViewNow: (name: View3D) => void }, name)
+  const t1: Spot = { x: controls.target.x, y: controls.target.y, z: controls.target.z }
+  const p1: Spot = { x: camera.position.x, y: camera.position.y, z: camera.position.z }
+  const reduce = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches
+  if (ms <= 1 || reduce) return
+
+  const polar = (p: Spot, t: Spot) => {
+    const x = p.x - t.x
+    const y = p.y - t.y
+    const z = p.z - t.z
+    const r = Math.hypot(x, y, z) || 1
+    return { r, az: Math.atan2(x, z), el: Math.asin(Math.max(-1, Math.min(1, y / r))) }
+  }
+  const a = polar(p0, t0)
+  const b = polar(p1, t1)
+  let turn = b.az - a.az
+  while (turn > Math.PI) turn -= 2 * Math.PI
+  while (turn < -Math.PI) turn += 2 * Math.PI
+  if (Math.abs(turn) < 1e-4 && Math.abs(b.el - a.el) < 1e-4 && Math.abs(b.r - a.r) < 1e-4) return
+
+  const place = (e: number) => {
+    const tx = t0.x + (t1.x - t0.x) * e
+    const ty = t0.y + (t1.y - t0.y) * e
+    const tz = t0.z + (t1.z - t0.z) * e
+    const az = a.az + turn * e
+    const el = a.el + (b.el - a.el) * e
+    const r = a.r + (b.r - a.r) * e
+    controls.target.set(tx, ty, tz)
+    camera.position.set(tx + r * Math.cos(el) * Math.sin(az), ty + r * Math.sin(el), tz + r * Math.cos(el) * Math.cos(az))
+    v.requestRender()
+  }
+  place(0)
+
+  let raf = 0
+  let start: number | null = null
+  const stop = () => {
+    cancelAnimationFrame(raf)
+    controls.removeEventListener('start', stop)
+    turning.delete(v)
+  }
+  const step = (now: number) => {
+    start ??= now
+    const k = Math.min(1, (now - start) / ms)
+    place(k < 0.5 ? 2 * k * k : 1 - (-2 * k + 2) ** 2 / 2)
+    if (k < 1) raf = requestAnimationFrame(step)
+    else stop()
+  }
+  // Pengguna menyeret di tengah putaran: putaran berhenti, seretannya yang menang
+  controls.addEventListener('start', stop)
+  turning.set(v, stop)
+  raf = requestAnimationFrame(step)
+}
+
 /** Putar kamera langsung ke satu arah (untuk tangkapan layar). */
 async function viewNow(v: Viewer3D, view: View3D) {
   if (v.setViewNow) {
-    v.setViewNow(view)
+    setLevelView(v as Viewer3D & { setViewNow: (name: View3D) => void }, view)
     return
   }
   // pdh3d.js belum punya setViewNow: animasi 1 ms selesai dalam dua frame

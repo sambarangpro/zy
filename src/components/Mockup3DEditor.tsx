@@ -10,7 +10,7 @@ import type { MockupTemplate, PrintZone, ViewSide } from '@/types'
 import { MODELS_3D, SIDE_VIEW, type Model3DKey, type Viewer3D } from '@/lib/model3d'
 import { SIDE_LABEL, zonesOf3D } from '@/lib/catalog'
 import { FINISHES, FINISH_LABEL, type Finish } from '@/lib/design'
-import { applyColors, createViewer, drawDesign3D } from '@/features/studio/render3d'
+import { applyColors, createViewer, drawDesign3D, turnTo } from '@/features/studio/render3d'
 
 interface Props {
   item: MockupTemplate
@@ -148,7 +148,7 @@ export function Mockup3DEditor({ item, onClose, onSave }: Props) {
   }, [status, model, baseColor])
 
   useEffect(() => {
-    if (status === 'ready') kaosRef.current?.setView(SIDE_VIEW[side])
+    if (status === 'ready' && kaosRef.current) turnTo(kaosRef.current, SIDE_VIEW[side])
   }, [status, side])
 
   // Garis bantu titik cetak: semua, atau hanya yang sedang dipilih
@@ -292,7 +292,7 @@ export function Mockup3DEditor({ item, onClose, onSave }: Props) {
           )}
           {status === 'ready' && (
             <div className="pointer-events-none absolute bottom-4 left-1/2 -translate-x-1/2 rounded-full border border-border bg-card/90 px-3.5 py-1.5 text-[11px] text-muted-foreground shadow-sm">
-              Seret kain untuk memutar · klik titik di daftar untuk melihat letaknya
+              Seret untuk memutar · klik kanan untuk menggeser · klik titik di daftar untuk melihat letaknya
             </div>
           )}
         </main>

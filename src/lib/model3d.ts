@@ -66,11 +66,29 @@ export interface PickHit3D {
   point: { x: number; y: number; z: number }
 }
 
+/** Titik 3D three.js (cukup yang dipakai situs). */
+export interface Vec3Like {
+  x: number
+  y: number
+  z: number
+  set(x: number, y: number, z: number): unknown
+}
+
 /** Anggota penampil yang dipakai situs; kaos3d.js dan pdh3d.js sama-sama memenuhinya. */
 export interface Viewer3D {
   info: Model3DInfo
   renderer: { domElement: HTMLCanvasElement; getPixelRatio(): number }
-  controls: { enabled: boolean }
+  camera: { position: Vec3Like }
+  /** OrbitControls: "start" = pengguna mulai menyeret. */
+  controls: {
+    enabled: boolean
+    target: Vec3Like
+    enablePan: boolean
+    screenSpacePanning: boolean
+    update(): boolean
+    addEventListener(type: 'start' | 'change', fn: () => void): void
+    removeEventListener(type: 'start' | 'change', fn: () => void): void
+  }
   designCanvas: HTMLCanvasElement
   designCtx: CanvasRenderingContext2D
   maskImage: HTMLImageElement
