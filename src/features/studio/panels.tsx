@@ -722,12 +722,18 @@ function FinishSteps({
                     <ColorPick label="Benang" value={c.thread ?? c.hex} onPreview={(v) => setColorAt(i, { thread: v }, true)} onCommit={onCommit} />
                   )}
                 </div>
-                <div className="flex rounded-full border border-foreground/12 p-0.5">
+                {/* Bordir 3D: tusukan satin melintang garis, otomatis — jenis & arah benang tidak bisa dipilih */}
+                <div className={cn('flex rounded-full border border-foreground/12 p-0.5', raised && 'opacity-40')} title={raised ? 'Bordir 3D: tusukan satin melintang garis, otomatis' : undefined}>
                   {(Object.keys(STITCH_LABEL) as Stitch[]).map((st) => (
                     <button
                       key={st}
+                      disabled={raised}
                       onClick={() => setColorAt(i, { stitch: st })}
-                      className={cn('h-8 flex-1 cursor-pointer rounded-full text-xs transition-colors', c.stitch === st ? 'bg-foreground text-background' : 'text-foreground/60 hover:text-foreground')}
+                      className={cn(
+                        'h-8 flex-1 rounded-full text-xs transition-colors disabled:cursor-default',
+                        !raised && 'cursor-pointer',
+                        c.stitch === st && !raised ? 'bg-foreground text-background' : 'text-foreground/60 enabled:hover:text-foreground',
+                      )}
                     >
                       {STITCH_LABEL[st]}
                     </button>
@@ -745,8 +751,12 @@ function FinishSteps({
                     <span className={cn('absolute top-0.5 left-0.5 size-5 rounded-full bg-background shadow transition-transform', raised && 'translate-x-5')} />
                   </button>
                 </div>
-                {c.stitch !== 'kontur' && (
-                  <Slider label="Arah benang" value={Math.round(c.angle)} min={0} max={180} step={5} suffix="°" onChange={(v) => setColorAt(i, { angle: v }, true)} onCommit={onCommit} />
+                {raised ? (
+                  <p className="text-xs text-muted-foreground">Bordir 3D memakai tusukan satin melintang garis, mengikuti tikungan huruf secara otomatis.</p>
+                ) : (
+                  c.stitch !== 'kontur' && (
+                    <Slider label="Arah benang" value={Math.round(c.angle)} min={0} max={180} step={5} suffix="°" onChange={(v) => setColorAt(i, { angle: v }, true)} onCommit={onCommit} />
+                  )
                 )}
               </div>
             )

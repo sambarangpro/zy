@@ -163,9 +163,9 @@ export function finishNotes(layer: DesignLayer): string[] {
   const notes = [`Benang ${THREAD_LABEL[layer.threadSize ?? 'sedang'].toLowerCase()}`]
   for (const c of stitchColorsOf(layer) ?? []) {
     const raised = c.raised ?? layer.finish === 'bordir_3d'
-    const parts = [STITCH_LABEL[c.stitch]]
-    if (c.stitch !== 'kontur') parts.push(`arah ${Math.round(c.angle)}°`)
-    if (raised) parts.push('3D')
+    // Bordir 3D selalu satin melintang garis (pdh3d.js 5.1): jenis & arah tusukan tidak dipakai
+    const parts = raised ? ['3D, satin melintang garis'] : [STITCH_LABEL[c.stitch]]
+    if (!raised && c.stitch !== 'kontur') parts.push(`arah ${Math.round(c.angle)}°`)
     parts.push(`benang ${(c.thread ?? c.hex).toUpperCase()}`)
     notes.push(`${c.hex.toUpperCase()}: ${parts.join(', ')}`)
   }

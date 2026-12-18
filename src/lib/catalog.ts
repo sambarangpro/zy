@@ -404,6 +404,11 @@ export function productFor(product: Product, sleeve?: string): Product {
     sleeve: id,
     sideScale: sideScale3d(model),
     basePrice: product.basePrice + (product.sleevePrices?.[id] ?? 0),
+    // Bagian warna yang tidak ada di lengan ini disembunyikan (mis. PDH lengan pendek tanpa Manset)
+    colorSlots: product.colorSlots.filter((s) => {
+      const parts = model.parts[s.key]
+      return !model.info.bagian || !parts || parts.some((p) => model.info.bagian!.some((b) => b.id === p))
+    }),
     printZones: zones3d(model).map((z) => {
       const saved = product.printZones.find((p) => p.id === z.id)
       return saved ? { ...z, name: saved.name, price: saved.price } : z

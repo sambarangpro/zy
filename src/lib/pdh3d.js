@@ -1,4 +1,4 @@
-// pdh3d.js — penampil PDH (kemeja seragam lengan panjang) 3D yang realistis untuk studio desain.
+// pdh3d.js — penampil PDH (kemeja seragam, lengan panjang atau pendek) 3D yang realistis untuk studio desain.
 // Butuh three.js r163 ke atas (diuji dengan r187). Tidak bergantung pada React/Vue.
 // Cara pakainya sama dengan kaos3d.js, jadi komponen penampil di situs bisa dipakai untuk keduanya.
 //
@@ -10,6 +10,7 @@
 //   // atau, dengan efek teknik sablon / bordir (lihat TECHNIQUES, STITCHES):
 //   pdh.clearDesign(); pdh.drawLayer(gambar, { x, y, w, pola: 'depan', technique: 'bordir', colors: [...] }); pdh.updateDesign();
 //   await pdh.setLabelLogo('tekstur/label_logo.png');   // label brand di dalam leher belakang (bawaan: logo dari pdh.json)
+//   await pdh.setSleeve('pendek');         // pilihan lengan (lihat pdh.SLEEVES); sesudahnya pakai pdh.info yang baru
 //
 // Kanvas desain memakai tata letak pola di pdh.json: 150×150 cm, x ke kanan, y ke bawah.
 
@@ -82,7 +83,7 @@ export const STITCHES = { arsir: 'Arsiran', tarik: 'Tarikan', kontur: 'Kontur (i
 export const THREAD_SIZES = { halus: 'Halus', sedang: 'Sedang', tebal: 'Tebal' };
 const UKURAN_BENANG = { halus: 1, sedang: 1.5, tebal: 2 };
 const ukuranBenang = (v) => { const n = typeof v === 'number' ? v : UKURAN_BENANG[v] ?? 1.5; return Math.max(0.9, Math.min(2.1, n || 1.5)); };
-const TIPE = { sablon_dtf: 1, sablon_plastisol: 2, arsir: 3, tarik: 4, kontur: 5, kain_tempel: 6, tepi_tempel: 7 };
+const TIPE = { sablon_dtf: 1, sablon_plastisol: 2, arsir: 3, tarik: 4, kontur: 5, kain_tempel: 6, tepi_tempel: 7, satin_3d: 8 };      // satin_3d: warna yang dibordir 3D (tusukan satin melintang garis, otomatis)
 const hex2rgb = (h) => { const n = parseInt(String(h || '').replace('#', ''), 16) || 0; return [(n >> 16) & 255, (n >> 8) & 255, n & 255]; };
 const rgb2hex = (r, g, b) => '#' + ((1 << 24) | (Math.round(r) << 16) | (Math.round(g) << 8) | Math.round(b)).toString(16).slice(1);
 const srcSize = (s) => [s.naturalWidth || s.videoWidth || s.width || 1, s.naturalHeight || s.videoHeight || s.height || 1];
@@ -237,6 +238,22 @@ function buatBahanFx(src, wPx, hPx, o) {
       lab = l2;
     }
   }
+  // bordir 3D: arah benang satin = melintang lebar garis. Diambil dari arah lereng jarak-ke-tepi (sudut ganda, jadi tidak berbalik
+  // di poros garis), dihaluskan ±1 mm supaya berbelok perlahan di tikungan, lalu dibulatkan per 10° (seperti digitasi satin).
+  let arahS = null;
+  if (bordir && o.raised.some(Boolean)) {
+    const c2 = new Float32Array(N), s2 = new Float32Array(N), t1 = new Float32Array(N), r = Math.max(1, Math.round(0.7 / mm)), lb = 2 * r + 1;
+    for (let y = 1; y < H - 1; y++) for (let x = 1; x < W - 1; x++) {
+      const i = y * W + x, l = lab[i]; if (l < 0 || !o.raised[l]) continue;
+      const gx = dReg[i + 1] - dReg[i - 1], gy = dReg[i + W] - dReg[i - W]; c2[i] = gx * gx - gy * gy; s2[i] = 2 * gx * gy;
+    }
+    for (const a of [c2, s2]) for (let pass = 0; pass < 3; pass++) {
+      for (let y = 0; y < H; y++) { const o2 = y * W; let sum = 0; for (let x = -r; x <= r; x++) sum += a[o2 + Math.min(W - 1, Math.max(0, x))]; for (let x = 0; x < W; x++) { t1[o2 + x] = sum / lb; sum += a[o2 + Math.min(W - 1, x + r + 1)] - a[o2 + Math.max(0, x - r)]; } }
+      for (let x = 0; x < W; x++) { let sum = 0; for (let y = -r; y <= r; y++) sum += t1[Math.min(H - 1, Math.max(0, y)) * W + x]; for (let y = 0; y < H; y++) { a[y * W + x] = sum / lb; sum += t1[Math.min(H - 1, y + r + 1) * W + x] - t1[Math.max(0, y - r) * W + x]; } }
+    }
+    const lang = Math.PI / 18; arahS = new Float32Array(N);
+    for (let i = 0; i < N; i++) arahS[i] = Math.round((0.5 * Math.atan2(s2[i], c2[i])) / lang) * lang;      // arah di kanvas gambar (radian)
+  }
   // emblem bordir tempel: garis luar gambar dilebarkan, lekuk sempit dan lubang ditutup
   let dP = null;
   if (tempel) {
@@ -292,19 +309,21 @@ function buatBahanFx(src, wPx, hPx, o) {
   const kanvas = () => { const c = document.createElement('canvas'); c.width = W; c.height = H; return c; };
   const bahan = { W, H, sc, pad, wPx, warnaKanvas: bordir ? kanvas() : null, A: kanvas(), B: kanvas(), S: kanvas(), versi: 0, kunci: '' };
   bahan.S.getContext('2d').putImageData(new ImageData(ao8, W, H), 0, 0);
+  if (bordir) { bahan.tinggi = hgt; bahan.tinggiMaks = hgt.reduce((m, v) => (v > m ? v : m), 0); }      // tinggi relief (mm) untuk lapisan timbul (lihat bangunRelief)
   // Bagian ringan: warna benang, jenis tusukan dan arah per warna, warna emblem, sudut putar gambar.
   bahan.atur = (r) => {
     const kunci = JSON.stringify(r); if (kunci === bahan.kunci) return; bahan.kunci = kunci; bahan.versi++;
     const rr = (r.rot * Math.PI) / 180, cs = Math.cos(rr), sn = Math.sin(rr), A = new Uint8ClampedArray(N * 4), B = new Uint8ClampedArray(N * 4), col = bordir ? new Uint8ClampedArray(N * 4) : null;
+    const arahK = (a0) => { let m = (a0 + rr) % Math.PI; if (m < 0) m += Math.PI; return Math.round((m / Math.PI) * 255) % 255; };      // arah satin (radian, kanvas gambar) + putaran gambar
     const sudut = (deg) => { const a = (-deg * Math.PI) / 180 + rr; let m = a % Math.PI; if (m < 0) m += Math.PI; return Math.round((m / Math.PI) * 255) % 255; };     // arah di layar: 0° mendatar, 45° naik ke kanan
-    const sW = pal.map((_, j) => sudut(+r.angles[j] || 0)), kode = pal.map((_, j) => TIPE[r.stitches[j]] || TIPE.arsir), benang = pal.map((_, j) => hex2rgb(r.threads[j] || o.hexes[j]));
+    const sW = pal.map((_, j) => sudut(+r.angles[j] || 0)), kode = pal.map((_, j) => (o.raised[j] ? TIPE.satin_3d : TIPE[r.stitches[j]] || TIPE.arsir)), benang = pal.map((_, j) => hex2rgb(r.threads[j] || o.hexes[j]));
     const sKain = sudut(45), kain = hex2rgb(r.cloth), tepi = hex2rgb(r.border), kTepi = Math.round(borderMm * 50), kSablon = TIPE[tek];
     const tb = Math.max(-10, Math.min(10, Math.round((r.size - 1.5) / 0.06)));      // tebal benang, disimpan di kanal hijau di samping jenis (jenis × 24 ± 10)
     for (let i = 0; i < N; i++) {
       const j = i * 4, t = jenis[i], l = lab ? lab[i] : -1;
       A[j] = 128 - 56.1 * (gx[i] * cs - gy[i] * sn); A[j + 1] = 128 - 56.1 * (gx[i] * sn + gy[i] * cs); A[j + 2] = dch[i]; A[j + 3] = aA[i];
       if (t === JENIS.sablon) { B[j] = halus && halus[i] ? 255 : 0; B[j + 1] = kSablon * 24; B[j + 3] = 255; }      // kanal biru peta B dipakai untuk bayangan sekitar (lihat S)
-      else if (t === JENIS.logo) { B[j] = sW[l]; B[j + 1] = kode[l] * 24 + tb; B[j + 3] = 255; }
+      else if (t === JENIS.logo) { B[j] = arahS && o.raised[l] ? arahK(arahS[i]) : sW[l]; B[j + 1] = kode[l] * 24 + tb; B[j + 3] = 255; }
       else if (t) { B[j] = t === JENIS.kain ? sKain : kTepi; B[j + 1] = t === JENIS.kain ? TIPE.kain_tempel * 24 : TIPE.tepi_tempel * 24 + tb; B[j + 3] = 255; }
       if (!col) continue;
       if (tempel) {
@@ -396,34 +415,36 @@ float kGrain = 0.0; vec2 kGrainN = vec2( 0.0 );
 				float det = pdx.x * pdy.y - pdx.y * pdy.x;
 				vec2 gd = vec2( pdy.y * ddx - pdx.y * ddy, pdx.x * ddy - pdy.x * ddx ) / ( abs( det ) > 1e-12 ? det : 1e-12 );
 				float gl = length( gd ); vec2 gn = gl > 0.05 ? gd / gl : vec2( 1.0, 0.0 );      // arah menjauh dari tepi warna
-				float ang = fb.r * 3.14159265, seed = tipe > 6.5 ? fb.r * 255.0 : fb.r * 186.0 + tipe * 17.0;      // tepi emblem: lebar tepi (mm × 50); lainnya: pengacak baris benang
+				bool tepiE = tipe > 6.5 && tipe < 7.5, satin = tipe > 7.5;
+				float ang = fb.r * 3.14159265, seed = tepiE ? fb.r * 255.0 : fb.r * 186.0 + tipe * 17.0;      // tepi emblem: lebar tepi (mm × 50); lainnya: pengacak baris benang
 				vec2 dT = vec2( cos( ang ), sin( ang ) ), dA = vec2( - dT.y, dT.x );
 				{	// batas antarwarna dibuat tegas: di dekat batas, warna diambil dari sedikit lebih dalam di bidang warnanya sendiri
-					float geser = tipe > 6.5 ? max( 0.0, 0.5 - ( seed / 50.0 - dmm ) ) : max( 0.0, 0.5 - dmm );
-					if ( geser > 0.0 && gl > 0.05 ) dz.rgb = textureGrad( uDesign, vNormalMapUv + ( tipe > 6.5 ? - gn : gn ) * ( geser / uFxMm ), pdx / uFxMm, pdy / uFxMm ).rgb;
+					float geser = tepiE ? max( 0.0, 0.5 - ( seed / 50.0 - dmm ) ) : max( 0.0, 0.5 - dmm );
+					if ( geser > 0.0 && gl > 0.05 ) dz.rgb = textureGrad( uDesign, vNormalMapUv + ( tepiE ? - gn : gn ) * ( geser / uFxMm ), pdx / uFxMm, pdy / uFxMm ).rgb;
 				}
 				float sk = 1.5 + ( fb.g * 255.0 - tipe * 24.0 ) * 0.06;                                              // tebal benang: 1 = halus, 1,5 = sedang, 2 = tebal
 				float pitch = 0.4 * sk, amp = 0.15 * sk, lang = 3.4 * ( 0.5 + 0.5 * sk ), sh = 0.3, ph = 0.0, sambung = 1.0;
-				fxFlat = 1.0; fxRough = 0.5; fxSpec = 1.0; fxAniso = 0.6; fxThread = 1.0;
+				fxFlat = 1.0; fxRough = 0.86; fxSpec = 1.0; fxAniso = 0.6; fxThread = 1.0; sh = 0.42;
 				if ( tipe < 3.5 ) { ph = dot( pm, dA ) / pitch; }                                                   // arsiran: tusukan pendek berselang-seling
-				else if ( tipe < 4.5 ) { pitch = 0.36 * sk; lang = 0.0; fxRough = 0.42; fxAniso = 1.0; ph = dot( pm, dA ) / pitch; }      // tarikan: benang panjang mengilap
+				else if ( tipe < 4.5 ) { pitch = 0.36 * sk; lang = 0.0; fxRough = 0.8; fxAniso = 1.0; ph = dot( pm, dA ) / pitch; }      // tarikan: benang panjang mengilap
 				else if ( tipe < 5.5 ) {                                                                          // kontur: benang sejajar garis tepi warna
 					if ( dmm < 7.6 && gl > 0.05 ) { dA = gn; dT = vec2( - gn.y, gn.x ); lang = 0.0; fxAniso = 0.8; ph = dmm / pitch; }
 					else { ph = dot( pm, dA ) / pitch; }
 				}
-				else if ( tipe < 6.5 ) { pitch = 0.55; amp = 0.05; lang = 0.0; sh = 0.08; fxRough = 0.86; fxSpec = 0.3; fxAniso = 0.0; fxThread = 0.0; ph = dot( pm, dA ) / pitch; }      // kain dasar emblem (twill)
-				else {                                                                                            // tepi emblem: benang melintang tepi
+				else if ( tipe < 6.5 ) { pitch = 0.55; amp = 0.05; lang = 0.0; sh = 0.08; fxRough = 0.92; fxSpec = 0.15; fxAniso = 0.0; fxThread = 0.0; ph = dot( pm, dA ) / pitch; }      // kain dasar emblem (twill)
+				else if ( tepiE ) {                                                                               // tepi emblem: benang melintang tepi
 					float ta = atan( gn.y, gn.x ) / 0.3927 + 0.5, tq = ( floor( ta ) ) * 0.3927;
 					sambung = smoothstep( 0.0, 0.1, min( fract( ta ), 1.0 - fract( ta ) ) );          // di tikungan, sambungan antarkelompok benang dihaluskan
-					dT = vec2( cos( tq ), sin( tq ) ); dA = vec2( - dT.y, dT.x ); pitch = 0.36 * sk; lang = 0.0; fxRough = 0.42; fxAniso = 1.0; ph = dot( pm, dA ) / pitch;
+					dT = vec2( cos( tq ), sin( tq ) ); dA = vec2( - dT.y, dT.x ); pitch = 0.36 * sk; lang = 0.0; fxRough = 0.8; fxAniso = 1.0; ph = dot( pm, dA ) / pitch;
 				}
+				else { pitch = 0.4 * sk; lang = 0.0; fxRough = 0.84; fxAniso = 1.0; ph = dot( pm, dA ) / pitch; }      // bordir 3D: tusukan satin melintang lebar garis (arah per piksel dari bentuk garis, lihat arahS)
 				ph += seed * 0.137;
 				float fw = max( abs( dot( pdx, dA ) ), abs( dot( pdy, dA ) ) ) / pitch;      // benang per piksel layar
 				float tepiV = smoothstep( 0.08, 0.4, dmm );                                  // tepat di batas warna helai benang dilebur, supaya dua arah benang tidak saling tindih
-				if ( tipe > 6.5 ) tepiV *= smoothstep( 0.12, 0.6, abs( dmm - seed / 50.0 ) ) * sambung;  // batas tepi emblem dengan kain dasarnya
+				if ( tepiE ) tepiV *= smoothstep( 0.12, 0.6, abs( dmm - seed / 50.0 ) ) * sambung;  // batas tepi emblem dengan kain dasarnya
 				float dekat = 1.0 - smoothstep( 0.3, 0.75, fw );                             // dari jauh helai benang melebur ...
 				float vis = dekat * tepiV;
-				float vis2 = ( 1.0 - dekat ) * ( 1.0 - smoothstep( 0.25, 0.62, fw / 3.0 ) ) * tepiV * step( tipe, 5.5 );      // ... dan berganti alur kelompok benang (tiga helai), supaya dari jarak biasa bordir tetap terlihat berbenang
+				float vis2 = ( 1.0 - dekat ) * ( 1.0 - smoothstep( 0.25, 0.62, fw / 3.0 ) ) * tepiV * ( step( tipe, 5.5 ) + step( 7.5, tipe ) );      // ... dan berganti alur kelompok benang (tiga helai), supaya dari jarak biasa bordir tetap terlihat berbenang
 				float row = floor( ph ), tt = fract( ph ), rnd = fxHash( row + seed );
 				float prof = 0.5 - 0.5 * cos( 6.2831853 * tt ), dip = 0.0, sT = 0.0;
 				float sA = amp * 3.14159265 * sin( 6.2831853 * tt ) / pitch;
@@ -433,7 +454,18 @@ float kGrain = 0.0; vec2 kGrainN = vec2( 0.0 );
 				}
 				float p2 = ph / 3.0 + 0.37, t2 = fract( p2 ), rnd2 = fxHash( floor( p2 ) + seed + 31.0 ), prof2 = 0.5 - 0.5 * cos( 6.2831853 * t2 );
 				fxN -= ( ( dA * sA * ( 1.0 - 0.6 * dip ) + dT * sT ) * vis + dA * ( amp * 1.2 * 3.14159265 * sin( 6.2831853 * t2 ) / ( 3.0 * pitch ) ) * vis2 ) * fxK;
+				{	// tiap helai berpilin (garis serat miring) dan sedikit berbulu: benang tidak licin seperti plastik
+					float sp = dot( pm, dT ) / ( 0.75 * pitch ) - tt * 1.6 + rnd * 5.0, pil = sin( 6.2831853 * sp );
+					float bulu = fxHash( floor( dot( pm, dT ) / 0.09 ) * 3.1 + row * 7.0 + seed ) - 0.5;
+					float kS = vis * fxThread * ( 1.0 - smoothstep( 0.35, 0.8, fw * 2.2 ) );
+					dz.rgb *= 1.0 + kS * ( 0.05 * pil + 0.035 * bulu );
+					fxN -= dT * ( 0.32 * cos( 6.2831853 * sp ) * kS ) * fxK;
+				}
 				dz.rgb *= ( 1.0 - sh * 0.23 ) * ( 1.0 - vis - vis2 ) + ( 1.0 - sh * 0.73 + sh * prof ) * ( 0.96 + 0.08 * rnd ) * ( 1.0 - 0.22 * dip ) * vis + ( 1.0 - sh * 0.6 + sh * 0.74 * prof2 ) * ( 0.96 + 0.08 * rnd2 ) * vis2;
+				{	// benang gelap: punggung tiap helai sedikit terang (kilau benang yang tersebar), supaya arsiran dan arah benang tetap terbaca pada hitam
+					float gelap = 1.0 - smoothstep( 0.02, 0.25, dot( dz.rgb, vec3( 0.3333 ) ) );
+					dz.rgb += vec3( 0.03 * prof * ( 0.85 + 0.3 * rnd ) * ( 1.0 - 0.5 * dip ) * vis + 0.03 * prof2 * vis2 ) * gelap * fxThread;
+				}
 				fxDir = dT;
 			}
 		}
@@ -478,12 +510,12 @@ float kGrain = 0.0; vec2 kGrainN = vec2( 0.0 );
 	#endif
 	material.sheenColor *= ( 1.0 - 0.8 * inkA );
 	#ifdef PDH_DESIGN
-		material.sheenColor *= ( 1.0 - fxThread * fxK );
+		material.sheenColor = mix( material.sheenColor, diffuseColor.rgb * 0.5 + 0.045, fxThread * fxK );      // benang: kilap lembut selebar permukaan (seperti satin), mengikuti warna benang
 	#endif
 #endif
 #ifdef PDH_DESIGN
-	material.specularColor = mix( material.specularColor, vec3( 0.045 ), fxSpec * fxK );
-	material.specularF90 = mix( material.specularF90, 1.0, fxSpec * fxK );
+	material.specularColor = mix( material.specularColor, vec3( mix( 0.045, 0.028, fxThread ) ), fxSpec * fxK );
+	material.specularF90 = mix( material.specularF90, 1.0 - 0.9 * fxThread, fxSpec * fxK );      // benang tidak memantul seperti cermin di sudut miring (itu yang membuatnya tampak plastik)
 #endif`)
     .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
 #if defined( PDH_DESIGN ) && defined( USE_NORMALMAP_TANGENTSPACE ) && NUM_DIR_LIGHTS > 0
@@ -492,9 +524,10 @@ float kGrain = 0.0; vec2 kGrainN = vec2( 0.0 );
 		for ( int i = 0; i < NUM_DIR_LIGHTS; i ++ ) {
 			vec3 fxL = directionalLights[ i ].direction, fxH = normalize( fxL + fxV );
 			float th = dot( fxT, fxH );
-			reflectedLight.directSpecular += directionalLights[ i ].color * ( pow( max( 1.0 - th * th, 0.0 ), 24.0 ) * saturate( dot( normal, fxL ) ) * 0.05 * fxAniso * fxK );
+			reflectedLight.directSpecular += directionalLights[ i ].color * ( max( material.diffuseColor * 0.8, vec3( 0.09 ) ) + 0.012 ) * ( pow( max( 1.0 - th * th, 0.0 ), 6.0 ) * saturate( dot( normal, fxL ) ) * 0.22 * fxAniso * fxK );      // kilap lebar & lembut, sedikit berwarna benang
 		}
 	}
+	reflectedLight.indirectSpecular *= 1.0 - 0.9 * fxThread * fxK;      // pantulan lingkungan pada benang diredam: benang menyebar cahaya, tidak memantulkan bayangan ruangan
 #endif`)
     .replace('#include <aomap_fragment>', `#include <aomap_fragment>
 	{	// cahaya pantul dari kain di bawahnya: permukaan yang menghadap ke bawah (sisi bawah lidah bahu, tutup saku, ujung kerah) tidak gelap total
@@ -532,6 +565,7 @@ export async function createPDH3D(container, options = {}) {
     mannequin: false,                    // tampilkan manekin (manekin_pdh.glb, file terpisah) sejak awal
     mannequinParts: {},                  // { badan: true, kepala: true, tiang: true }
     labelLogo: 'auto',                   // logo di label leher: 'auto' = file dari pdh.json (label.logo), false = label polos, atau URL gambar 5:6
+    sleeve: null,                        // lengan awal: 'panjang' | 'pendek' (daftar di pdh.json -> lengan.pilihan); null = panjang
     ...options,
   };
   const coarse = matchMedia('(pointer: coarse)').matches;
@@ -539,7 +573,19 @@ export async function createPDH3D(container, options = {}) {
   const shadows = o.shadows === 'auto' ? !coarse : !!o.shadows;
   const base = new URL(o.baseUrl, location.href);
   const url = (p) => new URL(p, base).href;
-  const info = await (await fetch(url('pdh.json'))).json();
+  let info = await (await fetch(url('pdh.json'))).json();
+  // pilihan lengan: tiap lengan punya JSON, GLB, normal map jahitan dan masker pola sendiri (badan, kerah, saku sama persis)
+  const LENGAN = info.lengan?.pilihan || [{ id: info.lengan?.id || 'panjang', nama: 'Panjang', json: 'pdh.json' }];
+  const infoLengan = { [info.lengan?.id || 'panjang']: info };
+  async function muatInfo(id) {
+    if (!infoLengan[id]) {
+      const e = LENGAN.find((l) => l.id === id); if (!e) throw new Error(`pdh3d: lengan "${id}" tidak ada (pilihan: ${LENGAN.map((l) => l.id).join(', ')})`);
+      infoLengan[id] = await (await fetch(url(e.json))).json();
+    }
+    return infoLengan[id];
+  }
+  if (o.sleeve && o.sleeve !== (info.lengan?.id || 'panjang')) info = await muatInfo(o.sleeve);
+  let lengan = info.lengan?.id || o.sleeve || 'panjang';
   const S = info.atlas.sisi_cm;
 
   // --- renderer, scene, kamera ---
@@ -592,11 +638,12 @@ export async function createPDH3D(container, options = {}) {
   }, undefined, rej));
   const rep = S / info.tekstur.tile_cm;   // tile anyaman 1,2 cm diulang di seluruh atlas
   const GJ = info.pilihan?.garis_jahitan || {}, GT = info.tekstur.jahitan_garis;
-  const [stitchN, weaveN, weaveInN, seamN, maskImg] = await Promise.all([
+  const loadImg = (p) => new Promise((res, rej) => { const i = new Image(); i.crossOrigin = 'anonymous'; i.onload = () => res(i); i.onerror = rej; i.src = url(p); });
+  let [stitchN, weaveN, weaveInN, seamN, maskImg] = await Promise.all([
 
     loadTex(info.tekstur.jahitan_normal[hi ? '4k' : '2k']),
     loadTex(info.tekstur.tenun_normal), loadTex(info.tekstur.tenun_normal, rep), GT ? loadTex(GT.file) : null,
-    new Promise((res, rej) => { const i = new Image(); i.crossOrigin = 'anonymous'; i.onload = () => res(i); i.onerror = rej; i.src = url(info.tekstur.masker_pola); }),
+    loadImg(info.tekstur.masker_pola),
   ]);
   weaveN.wrapS = weaveN.wrapT = THREE.RepeatWrapping;
   if (seamN) { seamN.wrapS = THREE.RepeatWrapping; seamN.wrapT = THREE.ClampToEdgeWrapping; }
@@ -609,7 +656,8 @@ export async function createPDH3D(container, options = {}) {
 
   // peta efek teknik cetak: 1×1 piksel sampai ada gambar yang memakai teknik (lihat drawLayer)
   const fxKosong = (r, g, b) => { const t = new THREE.DataTexture(new Uint8Array([r, g, b, 255]), 1, 1, THREE.RGBAFormat, THREE.UnsignedByteType); t.colorSpace = THREE.NoColorSpace; t.needsUpdate = true; return t; };
-  const fx = { A: null, B: null, texA: fxKosong(128, 128, 0), texB: fxKosong(0, 0, 0), ops: [], n: 0, sig: '', sigLama: '', cache: new WeakMap() };      // n = banyaknya layer berteknik
+  const fx = { A: null, B: null, texA: fxKosong(128, 128, 0), texB: fxKosong(0, 0, 0), ops: [], n: 0, sig: '', sigLama: '', cache: new WeakMap(), relief: [] };      // n = banyaknya layer berteknik
+  const relief = { grup: [], sig: '', gen: 0, timer: 0, segitiga: new WeakMap() };      // lapisan bordir timbul (lihat bangunRelief)
   const grainTex = makeFabricTexture(hi ? 512 : 256);
   grainTex.anisotropy = Math.min(8, maxAniso);
   const shared = {
@@ -655,20 +703,29 @@ export async function createPDH3D(container, options = {}) {
   // --- model ---
   const loader = new GLTFLoader();
   if (o.draco) { const d = new DRACOLoader(); d.setDecoderPath(o.dracoDecoderPath); loader.setDRACOLoader(d); }
-  const gltf = await loader.loadAsync(url(o.draco ? info.model.glb_draco : info.model.glb));
-  const model = gltf.scene;
+  const muatGlb = (inf) => loader.loadAsync(url(o.draco ? inf.model.glb_draco : inf.model.glb));
+  const gltf = await muatGlb(info);
+  const model = new THREE.Group();        // pembungkus: isi GLB diganti saat lengan diganti, geseran & label tetap
   const meshes = [];
-  model.traverse((c) => {
-    if (!c.isMesh) return;
-    const [part, side] = (c.material.name || '').split('_');
-    c.castShadow = c.receiveShadow = shadows;
-    if (part === 'KancingLubang') { c.material.dispose(); c.material = btnHole; return; }
-    if (!mats[part]) return;
-    c.material.dispose();
-    c.material = (side === 'Dalam' && mats[part].dalam) || mats[part].luar;
-    c.userData.part = part; c.userData.outer = side !== 'Dalam';
-    meshes.push(c);
-  });
+  let isi = null;
+  function pasang(root) {
+    meshes.length = 0;
+    root.traverse((c) => {
+      if (!c.isMesh) return;
+      const [part, side] = (c.material.name || '').split('_');
+      c.castShadow = c.receiveShadow = shadows;
+      if (part === 'KancingLubang') { c.material.dispose(); c.material = btnHole; return; }
+      if (!mats[part]) return;
+      c.material.dispose();
+      c.material = (side === 'Dalam' && mats[part].dalam) || mats[part].luar;
+      c.userData.part = part; c.userData.outer = side !== 'Dalam';
+      meshes.push(c);
+    });
+    if (isi) { model.remove(isi); isi.traverse((c) => { if (c.isMesh) c.geometry.dispose(); }); }
+    isi = root; model.add(root);
+    relief.grup = []; relief.gen++;           // lapisan bordir timbul ikut mesh lama: dibangun ulang di updateDesign berikutnya
+  }
+  pasang(gltf.scene);
   const box = new THREE.Box3().setFromObject(model);
   const center = box.getCenter(new THREE.Vector3()), size = box.getSize(new THREE.Vector3());
   model.position.sub(center);
@@ -865,10 +922,105 @@ export async function createPDH3D(container, options = {}) {
       }
       shared.uFxOn.value = fx.n ? 1 : 0;
     }
+    const rs = fx.relief.map((r) => `${r.bahan.versi}:${r.x},${r.y},${Math.round(r.w)},${Math.round(r.h)},${r.rot}`).join(';') + '#' + relief.gen;
+    if (rs !== relief.sig) {                   // bordir timbul dibangun ulang sesaat setelah desain berhenti berubah (tidak di setiap langkah geser)
+      relief.sig = rs; clearTimeout(relief.timer); for (const m of relief.grup) m.visible = false;
+      if (!fx.relief.some((r) => r.draft)) relief.timer = setTimeout(() => { bangunRelief(); requestRender(); }, 120);
+    }
     designTex.needsUpdate = true; requestRender();
   }
+  // Bordir timbul sungguhan: untuk tiap gambar bordir dibuat lapisan tipis yang mengikuti permukaan kain dan diangkat setinggi relief bordir
+  // (emblem ±1,5 mm, bordir 3D sampai ±2,3 mm, bordir langsung ±0,5 mm), jadi dari samping bordir menonjol dari kain.
+  // Lapisan memakai material & UV kain yang sama, jadi warna, benang dan efek tampil persis sama dengan desain di kain.
+  function hapusRelief() { for (const m of relief.grup) { m.parent?.remove(m); m.geometry.dispose(); } relief.grup = []; }
+  function segitigaUV(mesh) {                  // UV & kotak batas tiap segitiga, disimpan per geometri
+    const g = mesh.geometry; let t = relief.segitiga.get(g); if (t) return t;
+    const uv = g.attributes.uv, idx = g.index, n = idx ? idx.count / 3 : uv.count / 3, U = new Float32Array(n * 6), I = new Uint32Array(n * 3);
+    for (let i = 0; i < n * 3; i++) { const v = idx ? idx.getX(i) : i; I[i] = v; U[i * 2] = uv.getX(v); U[i * 2 + 1] = uv.getY(v); }
+    t = { n, U, I }; relief.segitiga.set(g, t); return t;
+  }
+  const PRIORITAS = { TutupSaku: 3, LidahBahu: 3, Saku: 2, Kerah: 2 };      // UV yang bertumpuk: lapisan paling luar yang dipakai
+  function bangunRelief() {
+    hapusRelief();
+    const k = pxPerCm, N = o.designSize, MMuv = 1 / (S * 10), sumber = meshes.filter((m) => m.userData.outer && m.userData.part !== 'Kancing');
+    for (const r of fx.relief) {
+      const b = r.bahan, cs = Math.cos((r.rot * Math.PI) / 180), sn = Math.sin((r.rot * Math.PI) / 180), skala = b.sc / r.f;
+      const tinggiDi = (X, Y) => {               // X, Y: piksel atlas -> tinggi relief (mm)
+        if (r.rect && (X < r.rect[0] * k || Y < r.rect[1] * k || X > (r.rect[0] + r.rect[2]) * k || Y > (r.rect[1] + r.rect[3]) * k)) return 0;
+        const dx = X - r.x * k, dy = Y - r.y * k, lx = dx * cs + dy * sn, ly = -dx * sn + dy * cs;
+        const bx = (lx + r.w / 2) * skala + b.pad - 0.5, by = (ly + r.h / 2) * skala + b.pad - 0.5;
+        if (bx < 0 || by < 0 || bx >= b.W - 1 || by >= b.H - 1) return 0;
+        const x0 = bx | 0, y0 = by | 0, fx_ = bx - x0, fy = by - y0, i = y0 * b.W + x0, T = b.tinggi;
+        return (T[i] * (1 - fx_) + T[i + 1] * fx_) * (1 - fy) + (T[i + b.W] * (1 - fx_) + T[i + b.W + 1] * fx_) * fy;
+      };
+      // kotak batas gambar di atlas (UV)
+      const ox = -r.w / 2 - b.pad / skala, oy = -r.h / 2 - b.pad / skala, ew = b.W / skala, eh = b.H / skala;
+      let u0 = 1, v0 = 1, u1 = 0, v1 = 0;
+      for (const [lx, ly] of [[ox, oy], [ox + ew, oy], [ox, oy + eh], [ox + ew, oy + eh]]) {
+        const X = r.x * k + lx * cs - ly * sn, Y = r.y * k + lx * sn + ly * cs;
+        u0 = Math.min(u0, X / N); u1 = Math.max(u1, X / N); v0 = Math.min(v0, Y / N); v1 = Math.max(v1, Y / N);
+      }
+      if (r.rect) { u0 = Math.max(u0, r.rect[0] / S); v0 = Math.max(v0, r.rect[1] / S); u1 = Math.min(u1, (r.rect[0] + r.rect[2]) / S); v1 = Math.min(v1, (r.rect[1] + r.rect[3]) / S); }
+      if (u1 <= u0 || v1 <= v0) continue;
+      const lang = Math.max(0.45 * MMuv, Math.max(u1 - u0, v1 - v0) / 260), nx = Math.ceil((u1 - u0) / lang) + 1, ny = Math.ceil((v1 - v0) / lang) + 1;
+      // segitiga sumber yang menyentuh kotak, dikelompokkan per sel (8 × 8 titik kisi)
+      const SEL = 8, cx = Math.ceil(nx / SEL), cy = Math.ceil(ny / SEL), sel = Array.from({ length: cx * cy }, () => []);
+      sumber.forEach((m, mi) => {
+        const t = segitigaUV(m), U = t.U;
+        for (let i = 0; i < t.n; i++) {
+          const a = i * 6, mu = Math.min(U[a], U[a + 2], U[a + 4]), Mu = Math.max(U[a], U[a + 2], U[a + 4]), mv = Math.min(U[a + 1], U[a + 3], U[a + 5]), Mv = Math.max(U[a + 1], U[a + 3], U[a + 5]);
+          if (Mu < u0 || mu > u1 || Mv < v0 || mv > v1) continue;
+          const i0 = Math.max(0, Math.floor((mu - u0) / lang / SEL)), i1 = Math.min(cx - 1, Math.floor((Mu - u0) / lang / SEL)), j0 = Math.max(0, Math.floor((mv - v0) / lang / SEL)), j1 = Math.min(cy - 1, Math.floor((Mv - v0) / lang / SEL));
+          for (let j = j0; j <= j1; j++) for (let q = i0; q <= i1; q++) sel[j * cx + q].push(mi, i);
+        }
+      });
+      // tiap titik kisi: segitiga yang memuatnya (barisentrik) dan tingginya
+      const NP = nx * ny, pem = new Int16Array(NP).fill(-1), tri = new Int32Array(NP), bw = new Float32Array(NP * 3), hh = new Float32Array(NP);
+      for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
+        const u = u0 + i * lang, v = v0 + j * lang, p = j * nx + i, hm = tinggiDi(u * N, v * N); hh[p] = hm;
+        const L = sel[Math.min(cy - 1, (j / SEL) | 0) * cx + Math.min(cx - 1, (i / SEL) | 0)]; let best = -1;
+        for (let q = 0; q < L.length; q += 2) {
+          const mi = L[q], ti = L[q + 1], U = segitigaUV(sumber[mi]).U, a = ti * 6;
+          const x1 = U[a + 2] - U[a], y1 = U[a + 3] - U[a + 1], x2 = U[a + 4] - U[a], y2 = U[a + 5] - U[a + 1], d = x1 * y2 - x2 * y1; if (Math.abs(d) < 1e-14) continue;
+          const px_ = u - U[a], py = v - U[a + 1], l1 = (px_ * y2 - x2 * py) / d, l2 = (x1 * py - px_ * y1) / d, l0 = 1 - l1 - l2;
+          if (l0 < -1e-5 || l1 < -1e-5 || l2 < -1e-5) continue;
+          const pr = PRIORITAS[sumber[mi].userData.part] || 1; if (best >= 0 && pr <= best) continue;
+          best = pr; pem[p] = mi; tri[p] = ti; bw[p * 3] = l0; bw[p * 3 + 1] = l1; bw[p * 3 + 2] = l2;
+        }
+      }
+      // satu mesh lapisan per mesh sumber
+      sumber.forEach((m, mi) => {
+        const g = m.geometry, A = g.attributes, I = segitigaUV(m).I, nomor = new Int32Array(NP).fill(-1), idx = [];
+        const nama = Object.keys(A).filter((a) => a !== 'position' && a !== 'normal'), data = { position: [], normal: [] }; for (const a of nama) data[a] = [];
+        const titik = (p) => {
+          if (nomor[p] >= 0) return nomor[p];
+          const t = tri[p] * 3, w = [bw[p * 3], bw[p * 3 + 1], bw[p * 3 + 2]], vs = [I[t], I[t + 1], I[t + 2]], P = [0, 0, 0], Nn = [0, 0, 0];
+          for (let c = 0; c < 3; c++) for (let e = 0; e < 3; e++) { P[e] += w[c] * A.position.getComponent(vs[c], e); Nn[e] += w[c] * A.normal.getComponent(vs[c], e); }
+          const nl = Math.hypot(...Nn) || 1, angkat = hh[p] * 0.001 + 0.00008;      // +0,08 mm: tepi lapisan tidak berkedip dengan kain di bawahnya
+          for (let e = 0; e < 3; e++) { Nn[e] /= nl; data.position.push(P[e] + Nn[e] * angkat); data.normal.push(Nn[e]); }
+          // sisi tegak bordir dibungkus benang: di lereng, UV digeser ke arah yang lebih tinggi (sampai ±0,7 mm), jadi sisinya berwarna benang, bukan warna kain
+          const i_ = p % nx, j_ = (p / nx) | 0, gx = (hh[p + (i_ < nx - 1 ? 1 : 0)] - hh[p - (i_ > 0 ? 1 : 0)]) / (2 * lang / MMuv), gy = (hh[p + (j_ < ny - 1 ? nx : 0)] - hh[p - (j_ > 0 ? nx : 0)]) / (2 * lang / MMuv);
+          const gl = Math.hypot(gx, gy), gs = gl > 1e-4 ? (Math.min(0.7, 0.7 * gl) * MMuv) / gl : 0;
+          for (const a of nama) { const at = A[a]; for (let e = 0; e < at.itemSize; e++) { let s_ = 0; for (let c = 0; c < 3; c++) s_ += w[c] * at.getComponent(vs[c], e); if (a === 'uv') s_ += (e ? gy : gx) * gs; data[a].push(s_); } }
+          return (nomor[p] = data.position.length / 3 - 1);
+        };
+        for (let j = 0; j < ny - 1; j++) for (let i = 0; i < nx - 1; i++) {
+          const p = j * nx + i, q = [p, p + 1, p + nx, p + nx + 1];
+          if (q.some((x) => pem[x] !== mi) || Math.max(hh[q[0]], hh[q[1]], hh[q[2]], hh[q[3]]) < 0.03) continue;
+          const [a, b_, c, d] = q.map(titik); idx.push(a, c, b_, b_, c, d);
+        }
+        if (!idx.length) return;
+        const geo = new THREE.BufferGeometry();
+        geo.setAttribute('position', new THREE.Float32BufferAttribute(data.position, 3)); geo.setAttribute('normal', new THREE.Float32BufferAttribute(data.normal, 3));
+        for (const a of nama) geo.setAttribute(a, new THREE.Float32BufferAttribute(data[a], A[a].itemSize));
+        geo.setIndex(idx); geo.computeBoundingSphere();
+        const lap = new THREE.Mesh(geo, m.material); lap.name = 'BordirTimbul'; lap.receiveShadow = m.receiveShadow; lap.castShadow = false; lap.visible = shared.uDesignOn.value > 0.5;
+        m.add(lap); relief.grup.push(lap);
+      });
+    }
+  }
   // Kosongkan kanvas desain beserta efek tekniknya. Panggil sebelum menggambar ulang semua layer dengan drawLayer().
-  function clearDesign() { designCtx.clearRect(0, 0, o.designSize, o.designSize); fx.ops = []; fx.n = 0; fx.sig = ''; }
+  function clearDesign() { designCtx.clearRect(0, 0, o.designSize, o.designSize); fx.ops = []; fx.n = 0; fx.sig = ''; fx.relief = []; }
   // Gambar satu layer (gambar / kanvas teks) ke kanvas desain, lengkap dengan efek tekniknya.
   //   opt: { x, y, w, h (cm; h boleh kosong = ikut bentuk gambar), rot (derajat), pola (nama pola = batas potong),
   //          technique: salah satu kunci TECHNIQUES (kosong = gambar biasa tanpa efek),
@@ -906,6 +1058,7 @@ export async function createPDH3D(container, options = {}) {
       if (bahan) {
         bahan.atur({ stitches: warna.map((c) => c.stitch), angles: warna.map((c) => +c.angle || 0), threads: warna.map((c) => c.thread || c.hex), cloth: P.cloth, border: P.border, rot, size: tebal });
         f = w / bahan.wPx; fx.n++; fx.sig += `${simpan.id}.${bahan.versi}:${opt.x},${opt.y},${Math.round(w)},${opt.pola || ''};`;
+        if (bahan.tinggi && bahan.tinggiMaks > 0.05) fx.relief.push({ bahan, x: +opt.x || 0, y: +opt.y || 0, w, h, rot, f, rect, draft: !!opt.draft });
       }
     }
     if (!bahan) { pasang(designCtx, (c) => { c.imageSmoothingQuality = 'high'; c.drawImage(src, -w / 2, -h / 2, w, h); });      // 'high': gambar besar yang diperkecil tidak jadi bintik-bintik
@@ -957,13 +1110,30 @@ export async function createPDH3D(container, options = {}) {
     pmrem.dispose(); renderer.dispose(); renderer.domElement.remove();
   }
 
+  // --- pilihan lengan ---
+  let antre = Promise.resolve();
+  function setSleeve(id) {
+    const kerja = antre.then(async () => {
+      if (id === lengan) return false;
+      const inf = await muatInfo(id);
+      const [g, st, mi] = await Promise.all([muatGlb(inf), loadTex(inf.tekstur.jahitan_normal[hi ? '4k' : '2k']), loadImg(inf.tekstur.masker_pola)]);
+      pasang(g.scene);
+      for (const p of FABRIC_PARTS) { mats[p].luar.normalMap = st; mats[p].luar.needsUpdate = true; }
+      stitchN.dispose(); stitchN = st; maskImg = mi; info = inf; lengan = id;
+      requestRender();
+      return true;
+    });
+    antre = kerja.catch(() => {});
+    return kerja;
+  }
+
   const api = {
-    info, PARTS, FABRIC_PARTS, renderer, scene, camera, controls, model,
-    designCanvas, designCtx, maskImage: maskImg, pxPerCm, cmToPx: (cm) => cm * pxPerCm,
+    get info() { return info; }, PARTS, FABRIC_PARTS, renderer, scene, camera, controls, model,
+    designCanvas, designCtx, get maskImage() { return maskImg; }, pxPerCm, cmToPx: (cm) => cm * pxPerCm,
     setPartColor, setFabricColor, getColors, TOP_PARTS: Object.keys(TOP_PARTS), setSeam, getSeam, updateDesign, clearDesign, drawLayer, analyzeColors, TECHNIQUES, STITCHES, THREAD_SIZES, pick, panelAt, setView, setViewNow, setDragMode, getDragMode: () => dragMode, screenshot, requestRender, dispose,
     async setBackSeam(on) { setSeam('belakang', { on }); },      // nama lama, tetap berfungsi
     getBackSeam: () => seams.belakang.on,
-    setDesignVisible(on) { shared.uDesignOn.value = on ? 1 : 0; requestRender(); },
+    setDesignVisible(on) { shared.uDesignOn.value = on ? 1 : 0; for (const m of relief.grup) m.visible = !!on; requestRender(); },
     setWeaveStrength(v) { shared.uDetailScale.value.set(v, -v); requestRender(); },                    // anyaman kain saat didekati
     setFabricGrain(v) { shared.uGrain.value = Math.max(0, Math.min(2, +v || 0)); requestRender(); },   // serat kain dari jarak biasa
     lights: { key, rim, rig },                             // untuk penyetelan lanjut (mis. pdh.lights.key.intensity)
@@ -972,6 +1142,9 @@ export async function createPDH3D(container, options = {}) {
     isMannequinVisible: () => mk.visible,
     setLabelLogo,                                          // async: URL / kanvas / gambar 5:6 untuk label leher; null = label polos
     get label() { return labelMesh; },                     // mesh label leher (null kalau pdh.json tidak punya "label")
+    SLEEVES: LENGAN.map(({ id, nama }) => ({ id, nama })),  // pilihan lengan: [{ id: 'panjang', nama: 'Panjang' }, { id: 'pendek', nama: 'Pendek' }]
+    getSleeve: () => lengan,
+    setSleeve,                                             // async: ganti lengan; resolve true bila berganti. Sesudahnya pakai pdh.info (pola, area cetak) yang baru lalu gambar ulang desain
   };
   {                                                        // logo label bawaan (dari pdh.json / opsi)
     const src = o.labelLogo === 'auto' ? info.label?.logo : o.labelLogo;

@@ -19,13 +19,14 @@ import raglanPendek from '@/data/kaos/kaos_oneck_rg.json'
 import raglan34 from '@/data/kaos/kaos_oneck_rg34.json'
 import raglanPanjang from '@/data/kaos/kaos_oneck_rglp.json'
 import pdhRaw from '@/data/pdh.json'
+import pdhPendek from '@/data/pdh_pd.json'
 
 /** Nama pola di atlas (depan, belakang, lengan_kiri, lengan_kanan, kerah, manset_kiri, …). */
 export type Pola = string
 /** Bagian model kaos (PDH punya lebih banyak; lihat pdh3d.d.ts). */
 export type Part = 'Badan' | 'LenganKanan' | 'LenganKiri' | 'Kerah'
 export type View3D = 'depan' | 'belakang' | 'kiri' | 'kanan'
-/** Pilihan lengan kaos (kaos3d.js 7+). */
+/** Pilihan lengan (kaos3d.js 8+, pdh3d.js 5.1+). */
 export type SleeveId = 'pendek' | '34' | 'panjang'
 export const SLEEVE_IDS: SleeveId[] = ['pendek', '34', 'panjang']
 export const SLEEVE_LABEL: Record<SleeveId, string> = { pendek: 'Lengan pendek', '34': 'Lengan 3/4', panjang: 'Lengan panjang' }
@@ -65,6 +66,8 @@ export interface Model3DInfo {
   >
   area_cetak: { id: string; nama: string; pola: Pola; x_cm: number; y_cm: number; w_cm: number; h_cm: number }[]
   model: { glb: string; glb_draco: string }
+  /** Bagian warna model ini (mis. PDH lengan pendek tanpa Manset). */
+  bagian?: { id: string }[]
   tekstur: Record<string, unknown>
   pilihan?: { garis_jahitan?: Partial<Record<SeamSide, SeamInfo>> }
   [key: string]: unknown
@@ -174,8 +177,10 @@ export interface Model3DSpec {
   effects: boolean
   /** Kaos: model yang dibuka penampil ('kaos' = O-neck, 'raglan'). */
   kaosModel?: 'kaos' | 'raglan'
-  /** Kaos: info tiap pilihan lengan (`info` = lengan pertama). Kosong = tanpa pilihan lengan. */
+  /** Info tiap pilihan lengan (`info` = lengan bawaan). Kosong = tanpa pilihan lengan. */
   variants?: Partial<Record<SleeveId, Model3DInfo>>
+  /** Lengan bawaan bila desain belum memilih (tanpa ini: lengan pertama). */
+  defaultSleeve?: SleeveId
   /** Lengan yang dipakai `info` (diisi modelVariant). */
   sleeve?: SleeveId
 }
@@ -272,7 +277,9 @@ export const PDH_LENGAN_PANJANG: Model3DSpec = {
   title: 'PDH 3D',
   viewer: 'pdh',
   baseUrl: '/models/pdh/',
-  info: pdhRaw as unknown as Model3DInfo,
+  info: asInfo(pdhRaw),
+  variants: { panjang: asInfo(pdhRaw), pendek: asInfo(pdhPendek) },
+  defaultSleeve: 'panjang',
   slots: [
     { key: 'body', label: 'Badan', default: PDH_FABRIC, fabric: true },
     { key: 'sleeves', label: 'Lengan', default: PDH_FABRIC, fabric: true },
@@ -311,17 +318,20 @@ export const MODELS_3D = { 'kaos-oneck': KAOS_ONECK, 'kaos-raglan': KAOS_RAGLAN,
 export type Model3DKey = keyof typeof MODELS_3D
 
 // ---------------------------------------------------------------
-// Pilihan lengan (kaos): satu spesifikasi per lengan, info-nya dari JSON lengan itu.
+// Pilihan lengan (kaos, PDH): satu spesifikasi per lengan, info-nya dari JSON lengan itu.
 // Objeknya disimpan, jadi spesifikasi lengan yang sama selalu objek yang sama (aman untuk React).
 // ---------------------------------------------------------------
 const variantCache = new WeakMap<Model3DSpec, Map<SleeveId, Model3DSpec>>()
 
-/** Lengan yang tersedia untuk model ini (kosong bila tanpa pilihan lengan). */
+/** Lengan yang tersedia untuk model ini, lengan bawaan lebih dulu (kosong bila tanpa pilihan lengan). */
 export function sleevesOf(model: Model3DSpec | undefined): SleeveId[] {
-  return model?.variants ? SLEEVE_IDS.filter((s) => model.variants?.[s]) : []
+  if (!model?.variants) return []
+  const list = SLEEVE_IDS.filter((s) => model.variants?.[s])
+  const first = model.defaultSleeve
+  return first && list.includes(first) ? [first, ...list.filter((s) => s !== first)] : list
 }
 
-/** Spesifikasi model untuk lengan tertentu (lengan tak dikenal = lengan pertama). */
+/** Spesifikasi model untuk lengan tertentu (lengan tak dikenal = lengan bawaan). */
 export function modelVariant(model: Model3DSpec, sleeve?: string): Model3DSpec {
   const list = sleevesOf(model)
   if (!list.length) return model

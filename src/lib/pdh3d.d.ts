@@ -1,6 +1,6 @@
-// Deklarasi tipe untuk pdh3d.js 4.8 (penampil PDH lengan panjang 3D, three.js).
+// Deklarasi tipe untuk pdh3d.js 5.1 (penampil PDH 3D lengan panjang / pendek, three.js).
 // Modulnya disalin apa adanya dari paket_3d_pdh; perbaikan dikerjakan di paketnya.
-import type { DrawLayerOptions, Model3DInfo, PickHit3D, SeamSide, SeamState, View3D } from './model3d'
+import type { DrawLayerOptions, Model3DInfo, PickHit3D, SeamSide, SeamState, SleeveId, View3D } from './model3d'
 
 export type PDHPart = 'Badan' | 'LenganKanan' | 'LenganKiri' | 'Kerah' | 'Manset' | 'Saku' | 'TutupSaku' | 'LidahBahu' | 'Kancing'
 
@@ -42,10 +42,17 @@ export interface PDH3DOptions {
   mannequinParts?: { badan?: boolean; kepala?: boolean; tiang?: boolean }
   /** Logo di label leher belakang (5.0): 'auto' = dari pdh.json, false = polos, atau URL gambar 5:6. */
   labelLogo?: 'auto' | false | string
+  /** Pilihan lengan (5.1): 'panjang' (bawaan) atau 'pendek'. */
+  sleeve?: SleeveId
 }
 
 export interface PDH3D {
   info: Model3DInfo
+  /** Pilihan lengan (5.1). */
+  SLEEVES: { id: SleeveId; nama: string }[]
+  getSleeve(): SleeveId
+  /** Ganti lengan: `info` dan `maskImage` berganti; gambar ulang desain sesudahnya. */
+  setSleeve(id: SleeveId): Promise<Model3DInfo>
   PARTS: PDHPart[]
   FABRIC_PARTS: PDHPart[]
   TOP_PARTS: string[]

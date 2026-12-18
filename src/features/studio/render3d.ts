@@ -20,7 +20,7 @@ export async function createViewer(container: HTMLElement, model: Model3DSpec, o
   const common = { baseUrl: assetUrl(model.baseUrl)!, dracoDecoderPath: assetUrl('/draco/')!, ...options }
   if (model.viewer === 'pdh') {
     const { createPDH3D } = await import('@/lib/pdh3d')
-    return createPDH3D(container, common)
+    return createPDH3D(container, { ...common, sleeve: model.sleeve ?? model.defaultSleeve ?? 'panjang' })
   }
   const { createKaos3D } = await import('@/lib/kaos3d')
   // Model (O-neck / raglan) dari produknya, lengan dari desain; JSON tiap pilihan dimuat modul dari baseUrl
