@@ -103,6 +103,8 @@ export interface Design {
   layers: DesignLayer[]
   /** Hanya model 3D yang punya garis jahitan badan; warna bagian atas ada di colors.yoke_depan / yoke_belakang. */
   seams?: Partial<Record<'depan' | 'belakang', DesignSeam>>
+  /** Hanya kaos: pilihan lengan ('pendek' | '34' | 'panjang'); kosong = lengan pendek. */
+  sleeve?: string
   updatedAt: number
 }
 

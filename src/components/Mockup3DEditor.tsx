@@ -7,7 +7,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Box, Eye, Save, Upload, X } from 'lucide-react'
 import type { MockupTemplate, PrintZone, ViewSide } from '@/types'
-import { MODELS_3D, SIDE_VIEW, type Model3DKey, type Viewer3D } from '@/lib/model3d'
+import { MODELS_3D, modelVariant, SIDE_VIEW, SLEEVE_LABEL, sleevesOf, zones3d, type Model3DKey, type SleeveId, type Viewer3D } from '@/lib/model3d'
 import { SIDE_LABEL, zonesOf3D } from '@/lib/catalog'
 import { isTouch } from '@/lib/utils'
 import { FINISHES, FINISH_LABEL, type Finish } from '@/lib/design'
@@ -108,6 +108,13 @@ export function Mockup3DEditor({ item, onClose, onSave }: Props) {
   const [d100, setD100] = useState(item.discount100 ?? 15000)
   const [zones, setZones] = useState<PrintZone[]>(() => zonesOf3D(key, item))
   const [finishPrices, setFinishPrices] = useState<Partial<Record<Finish, number>>>(item.finishPrices ?? {})
+  // Kaos: tambahan harga per lengan; lengan yang sedang dipratinjau (titik lengan bawah hanya ada di 3/4 & panjang)
+  const sleeves = sleevesOf(model)
+  const [sleevePrices, setSleevePrices] = useState<Partial<Record<string, number>>>(item.sleevePrices ?? {})
+  const [preview, setPreview] = useState<SleeveId | undefined>(sleeves[0])
+  const [shownSleeve, setShownSleeve] = useState<SleeveId | undefined>(sleeves[0])
+  const view = modelVariant(model, preview)
+  const shortIds = useMemo(() => new Set(zones3d(modelVariant(model, sleeves[0])).map((z) => z.id)), [model, sleeves])
   // Foto gantungan untuk rak beranda (menggantikan ilustrasi bawaan)
   const [hangerFront, setHangerFront] = useState(item.hangerFrontImg)
   const [hangerSide, setHangerSide] = useState(item.hangerSideImg)
@@ -154,17 +161,34 @@ export function Mockup3DEditor({ item, onClose, onSave }: Props) {
     if (status === 'ready' && kaosRef.current) turnTo(kaosRef.current, SIDE_VIEW[side])
   }, [status, side])
 
-  // Garis bantu titik cetak: semua, atau hanya yang sedang dipilih
-  const shownZones = useMemo(() => (selectedZone ? zones.filter((z) => z.id === selectedZone) : zones), [zones, selectedZone])
+  // Ganti lengan pratinjau (kaos): penampil yang sama, model lengan itu
   useEffect(() => {
     const k = kaosRef.current
-    if (!k || status !== 'ready') return
+    if (status !== 'ready' || !preview || !k?.setSleeve) return
+    let alive = true
+    k.setSleeve(preview).then(() => alive && setShownSleeve(preview)).catch(() => alive && setStatus('error'))
+    return () => {
+      alive = false
+    }
+  }, [status, preview])
+
+  // Garis bantu titik cetak: semua, atau hanya yang sedang dipilih. Letaknya dari lengan yang dipratinjau.
+  const shownZones = useMemo(() => {
+    const byId = new Map(zones.map((z) => [z.id, z]))
+    return zones3d(view)
+      .filter((z) => byId.has(z.id) && (!selectedZone || z.id === selectedZone))
+      .map((z) => ({ ...z, name: byId.get(z.id)!.name, price: byId.get(z.id)!.price }))
+  }, [zones, selectedZone, view])
+  const switching = !!preview && shownSleeve !== preview
+  useEffect(() => {
+    const k = kaosRef.current
+    if (!k || status !== 'ready' || switching) return
     const id = requestAnimationFrame(() => {
-      drawDesign3D(k.designCtx, k.designCanvas.width, model, [], { images: new Map() }, { mask: k.maskImage, zones: shownZones })
+      drawDesign3D(k.designCtx, k.designCanvas.width, view, [], { images: new Map() }, { mask: k.maskImage, zones: shownZones })
       k.updateDesign()
     })
     return () => cancelAnimationFrame(id)
-  }, [status, model, shownZones])
+  }, [status, switching, view, shownZones])
 
   const updateZone = (id: string, patch: Partial<PrintZone>) =>
     setZones((prev) => prev.map((z) => (z.id === id ? { ...z, ...patch } : z)))
@@ -172,6 +196,8 @@ export function Mockup3DEditor({ item, onClose, onSave }: Props) {
   const pickZone = (z: PrintZone) => {
     setSelectedZone((prev) => (prev === z.id ? null : z.id))
     setSide(z.side)
+    // Titik lengan bawah tidak ada di lengan pendek: pratinjau pindah ke lengan panjang
+    if (preview && !zones3d(view).some((x) => x.id === z.id)) setPreview(sleeves[sleeves.length - 1])
   }
 
   const pickHanger = (target: 'front' | 'side' | 'back') => {
@@ -212,6 +238,7 @@ export function Mockup3DEditor({ item, onClose, onSave }: Props) {
         discount100: Number(d100) || 0,
         printZones: zones.map((z) => ({ ...z, name: z.name.trim() || z.id, price: Number(z.price) || 0 })),
         finishPrices: model.effects ? Object.fromEntries(FINISHES.map((f) => [f, Number(finishPrices[f]) || 0])) : item.finishPrices,
+        sleevePrices: sleeves.length ? Object.fromEntries(sleeves.map((s) => [s, Number(sleevePrices[s]) || 0])) : item.sleevePrices,
         createdAt: item.createdAt || Date.now(),
       },
       openStudio,
@@ -238,7 +265,9 @@ export function Mockup3DEditor({ item, onClose, onSave }: Props) {
           <h1 className="truncate font-display text-lg leading-tight">{name || model.title}</h1>
         </div>
 
-        <div className="order-last mx-auto flex w-full shrink-0 items-center gap-0.5 rounded-full border border-border bg-card p-1 sm:max-w-md lg:order-none lg:w-auto lg:max-w-none">
+        {/* Baris sendiri di bawah judul (HP & tablet), di tengah header pada layar lebar */}
+        <div className="order-last flex w-full shrink-0 justify-center lg:order-none lg:w-auto">
+        <div className="flex w-full items-center gap-0.5 rounded-full border border-border bg-card p-1 sm:max-w-md lg:w-auto lg:max-w-none">
           {SIDES.map((s) => (
             <button
               key={s}
@@ -254,6 +283,7 @@ export function Mockup3DEditor({ item, onClose, onSave }: Props) {
               {SIDE_LABEL[s]}
             </button>
           ))}
+        </div>
         </div>
 
         <div className="flex shrink-0 items-center gap-1.5">
@@ -446,6 +476,41 @@ export function Mockup3DEditor({ item, onClose, onSave }: Props) {
             </div>
           </section>
 
+          {sleeves.length > 1 && (
+            <section className="space-y-2 border-b border-border p-4">
+              <div>
+                <p className="text-[12px] font-semibold">Tambahan harga per lengan</p>
+                <p className="text-[10px] text-muted-foreground">Ditambahkan ke harga dasar per pcs sesuai lengan pilihan pelanggan. Ketuk satu lengan untuk melihatnya di pratinjau.</p>
+              </div>
+              <div className="space-y-1.5">
+                {sleeves.map((s) => (
+                  <div
+                    key={s}
+                    onClick={() => setPreview(s)}
+                    className={`flex cursor-pointer items-center justify-between gap-2 rounded-xl border bg-card px-2.5 py-2 transition-colors ${
+                      preview === s ? 'border-foreground ring-1 ring-foreground/20' : 'border-border hover:border-foreground/30'
+                    }`}
+                  >
+                    <span className="min-w-0 truncate text-[12px] font-semibold">{SLEEVE_LABEL[s]}</span>
+                    <span className="flex items-center gap-1 rounded-lg border border-border bg-background px-1.5 py-1 text-[11px] tabular-nums">
+                      <span className="text-muted-foreground">+Rp</span>
+                      <input
+                        type="number"
+                        min={0}
+                        step={1000}
+                        value={sleevePrices[s] ?? 0}
+                        onClick={(e) => e.stopPropagation()}
+                        onChange={(e) => setSleevePrices((p) => ({ ...p, [s]: Number(e.target.value) }))}
+                        className="w-16 bg-transparent text-right font-bold outline-none"
+                        aria-label={`Tambahan harga ${SLEEVE_LABEL[s]}`}
+                      />
+                    </span>
+                  </div>
+                ))}
+              </div>
+            </section>
+          )}
+
           {model.effects && (
             <section className="space-y-2 border-b border-border p-4">
               <div>
@@ -519,6 +584,7 @@ export function Mockup3DEditor({ item, onClose, onSave }: Props) {
                         </div>
                         <p className="mt-1 px-1.5 text-[10px] text-muted-foreground">
                           Maks. {z.maxSizeCm ?? '—'} · {rupiah(z.price)} per pcs
+                          {sleeves.length > 1 && !shortIds.has(z.id) && ' · hanya lengan 3/4 & panjang'}
                         </p>
                       </div>
                     )

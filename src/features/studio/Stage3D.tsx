@@ -51,8 +51,12 @@ export function Stage3D({ product, model, side, colors, seams, layers, selectedI
   const [dragOver, setDragOver] = useState(false)
   const drag = useRef<Drag | null>(null)
   const press = useRef<{ pointerId: number; x: number; y: number; target: string | null } | null>(null)
+  /** Lengan yang sedang tampil di penampil (kaos); beda dengan model.sleeve = sedang diganti. */
+  const [shownSleeve, setShownSleeve] = useState<string | undefined>(model.sleeve)
+  const switching = !!model.sleeve && shownSleeve !== model.sleeve
 
-  // Penampil 3D (three.js dimuat saat pertama kali)
+  // Penampil 3D (three.js dimuat saat pertama kali). Ganti lengan tidak membuat penampil baru.
+  const baseKey = `${model.viewer}|${model.kaosModel ?? ''}|${model.baseUrl}`
   useEffect(() => {
     const el = box.current
     if (!el) return
@@ -67,6 +71,7 @@ export function Stage3D({ product, model, side, colors, seams, layers, selectedI
         }
         kaos = k
         kaosRef.current = k
+        setShownSleeve(k.getSleeve?.() ?? model.sleeve)
         setStatus('ready')
       })
       .catch((err: unknown) => {
@@ -79,7 +84,29 @@ export function Stage3D({ product, model, side, colors, seams, layers, selectedI
       kaosRef.current = null
       kaos?.dispose()
     }
-  }, [model])
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [baseKey])
+
+  // Ganti lengan (kaos): muat model lengan itu, lalu desain digambar ulang di atlas barunya
+  useEffect(() => {
+    const k = kaosRef.current
+    const want = model.sleeve
+    if (status !== 'ready' || !k?.setSleeve || !want || k.getSleeve?.() === want) {
+      if (status === 'ready' && want && k?.getSleeve?.() === want) setShownSleeve(want)
+      return
+    }
+    let alive = true
+    k.setSleeve(want)
+      .then(() => alive && kaosRef.current === k && setShownSleeve(k.getSleeve?.() ?? want))
+      .catch((err: unknown) => {
+        if (!alive) return
+        setError(err instanceof Error ? err.message : String(err))
+        setStatus('error')
+      })
+    return () => {
+      alive = false
+    }
+  }, [status, model.sleeve])
 
   // Warna kain & garis jahitan
   const colorKey = JSON.stringify([colors, seams])
@@ -109,7 +136,7 @@ export function Stage3D({ product, model, side, colors, seams, layers, selectedI
   const zonesVisible = showZones || dragging
   useEffect(() => {
     const k = kaosRef.current
-    if (!k || status !== 'ready') return
+    if (!k || status !== 'ready' || switching) return
     const id = requestAnimationFrame(() => {
       drawDesign3D(k.designCtx, k.designCanvas.width, model, layers, assets, {
         mask: k.maskImage,
@@ -121,13 +148,13 @@ export function Stage3D({ product, model, side, colors, seams, layers, selectedI
       k.updateDesign()
     })
     return () => cancelAnimationFrame(id)
-  }, [status, model, layers, assets, selectedId, zonesVisible, product.printZones, draft, dragging])
+  }, [status, switching, model, layers, assets, selectedId, zonesVisible, product.printZones, draft, dragging])
 
   // ---- Sentuhan: ketuk logo = pilih; seret logo yang SUDAH dipilih = pindah; seret di tempat lain = putar;
   //      klik kanan / Shift + seret / dua jari = geser kanvas ----
   const onPointerDownCapture = (e: React.PointerEvent) => {
     const k = kaosRef.current
-    if (!k || e.button > 0 || drag.current) return
+    if (!k || e.button > 0 || drag.current || switching) return
     const hit = k.pick(e.clientX, e.clientY)
     const target = hit?.pola ? layerAtCm(model, layers, hit.pola, hit.xCm, hit.yCm) : null
     press.current = { pointerId: e.pointerId, x: e.clientX, y: e.clientY, target: target?.id ?? null }
@@ -205,6 +232,14 @@ export function Stage3D({ product, model, side, colors, seams, layers, selectedI
             <span className="size-6 animate-spin rounded-full border-2 border-foreground/15 border-t-foreground" />
             Menyiapkan {model.label} 3D…
           </div>
+        </div>
+      )}
+      {status === 'ready' && switching && (
+        <div className="pointer-events-none absolute inset-x-0 top-1/2 grid place-items-center">
+          <span className="flex items-center gap-2 rounded-full border border-border bg-background/90 px-3.5 py-1.5 text-xs text-muted-foreground shadow-sm backdrop-blur">
+            <span className="size-3.5 animate-spin rounded-full border-2 border-foreground/15 border-t-foreground" />
+            Memuat lengan…
+          </span>
         </div>
       )}
       {status === 'error' && (

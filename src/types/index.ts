@@ -156,6 +156,8 @@ export interface MockupTemplate {
   model3d?: string
   /** Model 3D dengan efek teknik (PDH): tambahan harga per titik untuk tiap teknik, di atas harga titik cetak. Kosong = Rp 0. */
   finishPrices?: Partial<Record<Finish, number>>
+  /** Kaos 3D: tambahan harga per pcs menurut lengan ('pendek' | '34' | 'panjang'), diisi di Dasbor Admin. */
+  sleevePrices?: Partial<Record<string, number>>
   createdAt: number
 }
 

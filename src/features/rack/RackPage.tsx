@@ -25,10 +25,12 @@ async function toRailItem(p: Product, colors: Record<string, string>): Promise<R
   const base = { id: p.id, name: p.name, description: p.description, details: p.details, tag: rupiahShort(p.basePrice) }
   if (p.source.type === 'art' && !p.rackFront) {
     const kind = p.source.kind
-    if ((BUILT_IN as string[]).includes(kind)) {
+    // Lengan beda warna (mis. raglan) tidak bisa digambar ilustrasi rak bawaan: pakai mesin ilustrasi
+    const twoTone = !!colors.sleeves && colors.sleeves.toLowerCase() !== (colors.body ?? '').toLowerCase()
+    if ((BUILT_IN as string[]).includes(kind) && !twoTone) {
       return { ...base, kind: kind as RailKind, color: colors.body, trim: colors.trim }
     }
-    // Polo & rompi: digambar dengan mesin ilustrasi yang sama, lalu dipasang sebagai gambar.
+    // Polo, rompi & kaos dua warna: digambar dengan mesin ilustrasi yang sama, lalu dipasang sebagai gambar.
     const c = { body: colors.body ?? '#222222', sleeves: colors.sleeves, trim: colors.trim }
     return {
       ...base,

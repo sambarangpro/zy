@@ -6,7 +6,7 @@ import type { OrderDraft } from '@/app/store'
 import type { ViewSide } from '@/types'
 import { ZyLogo } from '@/components/brand/ZyLogo'
 import { Button, Chip } from '@/components/ui/button'
-import { SIDE_LABEL, type Product } from '@/lib/catalog'
+import { productLabel, SIDE_LABEL, type Product } from '@/lib/catalog'
 import { finishNotes, techniqueLabel, type Design } from '@/lib/design'
 import { activeSeams } from '@/lib/model3d'
 import { layerPrice, SIZES, type Quote, type Size } from '@/lib/pricing'
@@ -92,7 +92,7 @@ export function PrintSheet({ mode, onMode, onClose, number, product, design, ord
             </Info>
             <Info title={spk ? 'Produksi' : 'Rincian'}>
               <p>
-                Model: <b>{product.name}</b>
+                Model: <b>{productLabel(product)}</b>
               </p>
               <p>Bahan: {fabricName}</p>
               <p>Jumlah: {q.qty} pcs</p>

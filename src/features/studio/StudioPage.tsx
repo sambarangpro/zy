@@ -4,12 +4,12 @@ import type { PrintZone, ViewSide } from '@/types'
 import { useApp } from '@/app/store'
 import { navigate } from '@/app/router'
 import { Button } from '@/components/ui/button'
-import { CATEGORY_LABEL, SIDE_LABEL, type Product } from '@/lib/catalog'
+import { CATEGORY_LABEL, productFor, SIDE_LABEL, type Product } from '@/lib/catalog'
 import { finishFamily, isEmbroidery, layerAspect, techniqueLabel, type Design, type DesignLayer, type DesignSeam, type Finish, type ImageLayer, type TextLayer } from '@/lib/design'
 import { garmentPrice, layerPrice, printCostPerPcs } from '@/lib/pricing'
 import { readImageFile, removeWhiteBackground } from '@/lib/assets'
 import { luminance } from '@/features/garment-art/art-data'
-import { polaAspect, polaWidth, seamInfo, SEAM_LABEL, SEAM_SIDE_VIEW, SEAM_SIDES, YOKE_KEY, type SeamSide } from '@/lib/model3d'
+import { modelVariant, polaAspect, polaWidth, remapLayers, seamInfo, SEAM_LABEL, SEAM_SIDE_VIEW, SEAM_SIDES, SLEEVE_LABEL, sleevesOf, YOKE_KEY, type SeamSide, type SleeveId } from '@/lib/model3d'
 import { rupiah, uid, clamp } from '@/lib/format'
 import { cn } from '@/lib/utils'
 import { useHistory } from './useHistory'
@@ -45,10 +45,13 @@ export function StudioPage({ productId }: { productId?: string }) {
   return <Studio key={product.id} product={product} initial={design(product)} />
 }
 
-function Studio({ product, initial }: { product: Product; initial: Design }) {
+function Studio({ product: baseProduct, initial }: { product: Product; initial: Design }) {
   const { saveDesign } = useApp()
   const history = useHistory<Design>(initial)
   const d = history.present
+  // Kaos: model, titik cetak & harga mengikuti lengan yang dipilih di kanvas
+  const product = productFor(baseProduct, d.sleeve)
+  const sleeves = sleevesOf(baseProduct.model3d)
   const [side, setSide] = useState<ViewSide>(product.sides[0] ?? 'front')
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [tool, setTool] = useState<Tool>(initial.layers.length ? 'lapisan' : 'tambah')
@@ -120,6 +123,13 @@ function Studio({ product, initial }: { product: Product; initial: Design }) {
     setLayers((ls) => [...ls, layer])
     setSelectedId(layer.id)
     setSheet(null)
+  }
+
+  /** Ganti lengan (kaos): lapisan tetap di tempatnya dalam cm (jarak dari leher / bahu), lalu dijaga di dalam pola. */
+  const setSleeve = (s: SleeveId) => {
+    const base = baseProduct.model3d
+    if (!base || s === product.sleeve) return
+    history.update((prev) => ({ ...prev, sleeve: s, layers: remapLayers(modelVariant(base, prev.sleeve), modelVariant(base, s), prev.layers) }))
   }
 
   /** Ganti teknik lapisan (PDH); pilihan ini juga dipakai gambar berikutnya. */
@@ -460,6 +470,33 @@ function Studio({ product, initial }: { product: Product; initial: Design }) {
             </Button>
           </div>
         </div>
+
+        {/* Pilihan lengan (kaos): satu-satunya pilihan model di kanvas */}
+        {sleeves.length > 1 && (
+          <div className="flex justify-center px-3 pt-2">
+            <div role="radiogroup" aria-label="Lengan" className="flex rounded-full border border-foreground/10 bg-background/80 p-1 backdrop-blur">
+              {sleeves.map((s) => {
+                const extra = baseProduct.sleevePrices?.[s] ?? 0
+                const on = product.sleeve === s
+                return (
+                  <button
+                    key={s}
+                    role="radio"
+                    aria-checked={on}
+                    onClick={() => setSleeve(s)}
+                    className={cn(
+                      'h-7 cursor-pointer rounded-full px-3 text-xs whitespace-nowrap transition-colors',
+                      on ? 'bg-foreground text-background' : 'text-foreground/60 hover:text-foreground',
+                    )}
+                  >
+                    {SLEEVE_LABEL[s]}
+                    {extra > 0 && <span className={cn('ml-1 tabular-nums', on ? 'text-background/60' : 'text-foreground/40')}>+{rupiah(extra).replace('Rp ', '')}</span>}
+                  </button>
+                )
+              })}
+            </div>
+          </div>
+        )}
 
         {product.model3d ? (
           <Suspense fallback={<div className="grid flex-1 place-items-center text-sm text-muted-foreground">Menyiapkan {product.model3d.label} 3D…</div>}>

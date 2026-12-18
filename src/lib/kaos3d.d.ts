@@ -21,9 +21,14 @@ export interface Kaos3DOptions {
   mannequin?: boolean
   mannequinParts?: { badan?: boolean; kepala?: boolean; tiang?: boolean }
   labelLogo?: 'auto' | false | string
-  /** Isi kaos_oneck.json yang sudah dimuat (tanpa fetch). */
-  info?: KaosInfo
+  /** Model awal (8.0+): 'kaos' (O-neck) atau 'raglan'. */
+  model?: KaosModelId
+  /** Lengan awal (7.0+): 'pendek', '34' atau 'panjang'. */
+  sleeve?: SleeveId
 }
+
+export type KaosModelId = 'kaos' | 'raglan'
+export type SleeveId = 'pendek' | '34' | 'panjang'
 
 export interface PickHit {
   u: number
@@ -73,6 +78,14 @@ export interface Kaos3D {
   setMannequinVisible(on: boolean): Promise<void>
   setMannequinParts(parts: { badan?: boolean; kepala?: boolean; tiang?: boolean }): void
   isMannequinVisible(): boolean
+  /** Pilihan lengan model aktif (urut: pendek, 3/4, panjang). */
+  readonly SLEEVES: { id: SleeveId; nama: string }[]
+  getSleeve(): SleeveId
+  /** Muat & tukar lengan; info, maskImage dan ukuran designCanvas ikut berganti. Gambar ulang desain sesudahnya. */
+  setSleeve(id: SleeveId): Promise<KaosInfo>
+  readonly MODELS: { id: KaosModelId; nama: string }[]
+  getModel(): KaosModelId
+  setModel(id: KaosModelId, sleeve?: SleeveId): Promise<KaosInfo>
 }
 
 export function createKaos3D(container: HTMLElement, options?: Kaos3DOptions): Promise<Kaos3D>

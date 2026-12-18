@@ -1,15 +1,23 @@
 // ==========================================================
-// Mockup 3D (kaos O-neck, PDH lengan panjang): peta sisi Studio → pola di atlas
-// desain, titik cetak, garis jahitan badan, dan ukuran lapisan dalam cm.
+// Mockup 3D (kaos O-neck, kaos raglan, PDH lengan panjang): peta sisi Studio → pola di
+// atlas desain, titik cetak, garis jahitan badan, pilihan lengan, dan ukuran lapisan dalam cm.
 // Penggambarannya ada di features/studio/render3d.ts.
 //
-// Atlas desain = satu kanvas persegi (kaos 128 cm, PDH 150 cm; x ke kanan, y ke bawah)
-// berisi pola depan, belakang, lengan kiri, lengan kanan, dan potongan kecil.
+// Atlas desain = satu kanvas persegi (sisi = info.atlas.sisi_cm: kaos 128/160/176 cm menurut
+// lengan, PDH 150 cm; x ke kanan, y ke bawah) berisi pola depan, belakang, lengan, dan potongan kecil.
 // Lapisan Studio tetap memakai koordinat 0–1, relatif terhadap kotak pola sisinya.
+//
+// Kaos punya pilihan lengan (pendek, 3/4, panjang): tiap lengan = info (JSON) sendiri.
+// modelVariant(model, lengan) memberi spesifikasi dengan info lengan itu.
 // ==========================================================
 import type { PrintZone, ViewSide } from '@/types'
 import { layerAspect, type Design, type DesignLayer, type Finish, type PatchStyle, type StitchColor, type ThreadSize } from '@/lib/design'
-import kaosRaw from '@/data/kaos-oneck.json'
+import kaosPendek from '@/data/kaos/kaos_oneck.json'
+import kaos34 from '@/data/kaos/kaos_oneck_34.json'
+import kaosPanjang from '@/data/kaos/kaos_oneck_lp.json'
+import raglanPendek from '@/data/kaos/kaos_oneck_rg.json'
+import raglan34 from '@/data/kaos/kaos_oneck_rg34.json'
+import raglanPanjang from '@/data/kaos/kaos_oneck_rglp.json'
 import pdhRaw from '@/data/pdh.json'
 
 /** Nama pola di atlas (depan, belakang, lengan_kiri, lengan_kanan, kerah, manset_kiri, …). */
@@ -17,6 +25,11 @@ export type Pola = string
 /** Bagian model kaos (PDH punya lebih banyak; lihat pdh3d.d.ts). */
 export type Part = 'Badan' | 'LenganKanan' | 'LenganKiri' | 'Kerah'
 export type View3D = 'depan' | 'belakang' | 'kiri' | 'kanan'
+/** Pilihan lengan kaos (kaos3d.js 7+). */
+export type SleeveId = 'pendek' | '34' | 'panjang'
+export const SLEEVE_IDS: SleeveId[] = ['pendek', '34', 'panjang']
+export const SLEEVE_LABEL: Record<SleeveId, string> = { pendek: 'Lengan pendek', '34': 'Lengan 3/4', panjang: 'Lengan panjang' }
+export const isSleeve = (v: unknown): v is SleeveId => SLEEVE_IDS.includes(v as SleeveId)
 /** Sisi garis jahitan mendatar di badan: dada atau punggung. */
 export type SeamSide = 'depan' | 'belakang'
 
@@ -46,7 +59,10 @@ export interface Model3DInfo {
   nama: string
   atlas: { sisi_cm: number }
   /** Kotak tiap pola di atlas: [x, y, lebar, tinggi] cm. */
-  pola: Record<Pola, { rect_cm: [number, number, number, number]; garis_tengah_x_cm?: number }>
+  pola: Record<
+    Pola,
+    { rect_cm: [number, number, number, number]; garis_tengah_x_cm?: number; titik_leher_cm?: [number, number]; titik_bahu_cm?: [number, number] }
+  >
   area_cetak: { id: string; nama: string; pola: Pola; x_cm: number; y_cm: number; w_cm: number; h_cm: number }[]
   model: { glb: string; glb_draco: string }
   tekstur: Record<string, unknown>
@@ -109,6 +125,9 @@ export interface Viewer3D {
   clearDesign?(): void
   /** Hanya model dengan efek teknik: gambar satu lapisan beserta efek sablon/bordirnya. */
   drawLayer?(src: CanvasImageSource, opt: DrawLayerOptions): boolean
+  /** Hanya kaos (7+): lengan aktif & penggantinya (info, masker, ukuran kanvas ikut berganti). */
+  getSleeve?(): SleeveId
+  setSleeve?(id: SleeveId): Promise<Model3DInfo>
 }
 
 export interface DrawLayerOptions {
@@ -153,6 +172,12 @@ export interface Model3DSpec {
   zoneMeta: Record<string, { name: string; price: number }>
   /** Penampilnya bisa menampilkan efek teknik (sablon DTF/plastisol, bordir, bordir 3D, emblem). */
   effects: boolean
+  /** Kaos: model yang dibuka penampil ('kaos' = O-neck, 'raglan'). */
+  kaosModel?: 'kaos' | 'raglan'
+  /** Kaos: info tiap pilihan lengan (`info` = lengan pertama). Kosong = tanpa pilihan lengan. */
+  variants?: Partial<Record<SleeveId, Model3DInfo>>
+  /** Lengan yang dipakai `info` (diisi modelVariant). */
+  sleeve?: SleeveId
 }
 
 export const SIDE_POLA: Record<ViewSide, Pola> = { front: 'depan', back: 'belakang', left: 'lengan_kiri', right: 'lengan_kanan' }
@@ -184,12 +209,29 @@ export function zones3d(model: Model3DSpec): PrintZone[] {
   return zones
 }
 
+const asInfo = (raw: unknown) => raw as Model3DInfo
+
+/** Titik cetak kaos (O-neck & raglan). Area A4 di JSON tidak ditampilkan; lengan bawah hanya ada di lengan 3/4 & panjang. */
+const KAOS_ZONES: Model3DSpec['zoneMeta'] = {
+  dada_kiri: { name: 'Dada Kiri', price: 15000 },
+  dada_kanan: { name: 'Dada Kanan', price: 15000 },
+  depan_a3: { name: 'Depan penuh', price: 35000 },
+  tengkuk: { name: 'Tengkuk', price: 10000 },
+  punggung_a3: { name: 'Punggung penuh', price: 45000 },
+  lengan_kiri: { name: 'Lengan Kiri', price: 15000 },
+  lengan_kanan: { name: 'Lengan Kanan', price: 15000 },
+  lengan_kiri_bawah: { name: 'Lengan Kiri Bawah', price: 20000 },
+  lengan_kanan_bawah: { name: 'Lengan Kanan Bawah', price: 20000 },
+}
+
 export const KAOS_ONECK: Model3DSpec = {
   label: 'kaos',
-  title: 'Kaos 3D',
+  title: 'Kaos O-neck 3D',
   viewer: 'kaos',
+  kaosModel: 'kaos',
   baseUrl: '/models/kaos-oneck/',
-  info: kaosRaw as unknown as Model3DInfo,
+  info: asInfo(kaosPendek),
+  variants: { pendek: asInfo(kaosPendek), '34': asInfo(kaos34), panjang: asInfo(kaosPanjang) },
   slots: [
     { key: 'body', label: 'Badan', default: '#ffffff', fabric: true },
     { key: 'sleeves', label: 'Lengan', default: '#ffffff', fabric: true },
@@ -197,16 +239,26 @@ export const KAOS_ONECK: Model3DSpec = {
   ],
   parts: { body: ['Badan'], sleeves: ['LenganKanan', 'LenganKiri'], trim: ['Kerah'] },
   effects: false,
-  // Area A4 di JSON tidak ditampilkan
-  zoneMeta: {
-    dada_kiri: { name: 'Dada Kiri', price: 15000 },
-    dada_kanan: { name: 'Dada Kanan', price: 15000 },
-    depan_a3: { name: 'Depan penuh', price: 35000 },
-    tengkuk: { name: 'Tengkuk', price: 10000 },
-    punggung_a3: { name: 'Punggung penuh', price: 45000 },
-    lengan_kiri: { name: 'Lengan Kiri', price: 15000 },
-    lengan_kanan: { name: 'Lengan Kanan', price: 15000 },
-  },
+  zoneMeta: KAOS_ZONES,
+}
+
+/** Kaos raglan: produk sendiri (badan putih, lengan sampai kerah navy; pelanggan bebas menggantinya). */
+export const KAOS_RAGLAN: Model3DSpec = {
+  label: 'kaos raglan',
+  title: 'Kaos Raglan 3D',
+  viewer: 'kaos',
+  kaosModel: 'raglan',
+  baseUrl: '/models/kaos-oneck/',
+  info: asInfo(raglanPendek),
+  variants: { pendek: asInfo(raglanPendek), '34': asInfo(raglan34), panjang: asInfo(raglanPanjang) },
+  slots: [
+    { key: 'body', label: 'Badan', default: '#ffffff', fabric: true },
+    { key: 'sleeves', label: 'Lengan & bahu', default: '#1f2a44', fabric: false },
+    { key: 'trim', label: 'Kerah rib', default: '#ffffff', fabric: true },
+  ],
+  parts: { body: ['Badan'], sleeves: ['LenganKanan', 'LenganKiri'], trim: ['Kerah'] },
+  effects: false,
+  zoneMeta: KAOS_ZONES,
 }
 
 /** Semua bagian PDH (termasuk kancing) mulai putih polos; warnanya dipilih pelanggan sendiri. */
@@ -252,8 +304,70 @@ export const PDH_LENGAN_PANJANG: Model3DSpec = {
 }
 
 /** Semua model 3D yang tersedia; kuncinya disimpan di MockupTemplate.model3d. */
-export const MODELS_3D = { 'kaos-oneck': KAOS_ONECK, 'pdh-lengan-panjang': PDH_LENGAN_PANJANG } as const
+export const MODELS_3D = { 'kaos-oneck': KAOS_ONECK, 'kaos-raglan': KAOS_RAGLAN, 'pdh-lengan-panjang': PDH_LENGAN_PANJANG } as const
 export type Model3DKey = keyof typeof MODELS_3D
+
+// ---------------------------------------------------------------
+// Pilihan lengan (kaos): satu spesifikasi per lengan, info-nya dari JSON lengan itu.
+// Objeknya disimpan, jadi spesifikasi lengan yang sama selalu objek yang sama (aman untuk React).
+// ---------------------------------------------------------------
+const variantCache = new WeakMap<Model3DSpec, Map<SleeveId, Model3DSpec>>()
+
+/** Lengan yang tersedia untuk model ini (kosong bila tanpa pilihan lengan). */
+export function sleevesOf(model: Model3DSpec | undefined): SleeveId[] {
+  return model?.variants ? SLEEVE_IDS.filter((s) => model.variants?.[s]) : []
+}
+
+/** Spesifikasi model untuk lengan tertentu (lengan tak dikenal = lengan pertama). */
+export function modelVariant(model: Model3DSpec, sleeve?: string): Model3DSpec {
+  const list = sleevesOf(model)
+  if (!list.length) return model
+  const id = isSleeve(sleeve) && list.includes(sleeve) ? sleeve : list[0]!
+  let byModel = variantCache.get(model)
+  if (!byModel) variantCache.set(model, (byModel = new Map()))
+  let v = byModel.get(id)
+  if (!v) byModel.set(id, (v = { ...model, info: model.variants![id]!, sleeve: id }))
+  return v
+}
+
+/** Titik acuan pola: garis tengah + titik bahu (lengan raglan) / titik leher (badan) / tepi atas. */
+function anchor(p: Model3DInfo['pola'][string]): [number, number] {
+  return [p.garis_tengah_x_cm ?? p.rect_cm[0], p.titik_bahu_cm?.[1] ?? p.titik_leher_cm?.[1] ?? p.rect_cm[1]]
+}
+
+/**
+ * Lapisan ikut berpindah saat lengan diganti: jaraknya dari titik leher (badan) / titik bahu (lengan)
+ * tetap dalam cm, ukurannya tetap dalam cm, lalu dijaga tetap di dalam pola (lengan yang lebih pendek).
+ */
+export function remapLayers<T extends DesignLayer>(from: Model3DSpec, to: Model3DSpec, layers: T[]): T[] {
+  if (from.info === to.info) return layers
+  return layers.map((l) => {
+    const pola = SIDE_POLA[l.side]
+    const a = from.info.pola[pola]
+    const b = to.info.pola[pola]
+    if (!a || !b) return l
+    const [ax, ay, aw, ah] = a.rect_cm
+    const [bx, by, bw, bh] = b.rect_cm
+    const [a0, a1] = anchor(a)
+    const [b0, b1] = anchor(b)
+    const wCm = l.w * aw
+    const hCm = wCm * layerAspect(l)
+    const cx = ax + l.x * aw + (b0 - a0)
+    const cy = ay + l.y * ah + (b1 - a1)
+    const w = Math.min(wCm / bw, 1)
+    const halfH = Math.min((hCm / bh) / 2, 0.5)
+    const x = Math.min(Math.max((cx - bx) / bw, w / 2), 1 - w / 2)
+    const y = Math.min(Math.max((cy - by) / bh, halfH), 1 - halfH)
+    return { ...l, x, y, w }
+  })
+}
+
+/** Titik cetak semua lengan (harga di Dasbor Admin): lengan pertama + titik yang hanya ada di lengan lain. */
+export function allZones3d(model: Model3DSpec): PrintZone[] {
+  const zones = zones3d(modelVariant(model))
+  for (const s of sleevesOf(model)) for (const z of zones3d(modelVariant(model, s))) if (!zones.some((x) => x.id === z.id)) zones.push(z)
+  return zones
+}
 
 // ---------------------------------------------------------------
 // Garis jahitan badan (PDH): sakelar + tinggi per sisi disimpan di Design.seams,

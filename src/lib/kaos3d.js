@@ -5,8 +5,12 @@
 //   kaos.setPartColor('Badan', '#1f2a44');
 //   const ctx = kaos.designCtx;            // gambar desain di kanvas atlas (lihat kaos.info.pola)
 //   ...; kaos.updateDesign();
+//   await kaos.setSleeve('panjang');       // ganti lengan (pilihan: kaos.SLEEVES); sesudahnya gambar ulang desain
+//   await kaos.setModel('raglan');         // ganti model kaos <-> raglan (pilihan: kaos.MODELS), lengan tetap bila ada
 //
-// Kanvas desain memakai tata letak pola di kaos_oneck.json: 128×128 cm, x ke kanan, y ke bawah.
+// Kanvas desain memakai tata letak pola di JSON pilihan yang aktif (kaos.info): kaos lengan pendek 128×128 cm,
+// lainnya 160×160 cm (raglan lengan panjang 176×176 cm); x ke kanan, y ke bawah, selalu 16 px/cm (designSize 2048).
+// Titik leher pola depan & belakang berada di tempat yang sama pada semua model dan lengan.
 
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
@@ -16,9 +20,20 @@ import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 
 export const PARTS = ['Badan', 'LenganKanan', 'LenganKiri', 'Kerah'];
 
-export const VIEWS = {        // arah kamera (three: depan kaos menghadap +z, kiri pemakai = +x)
+const VIEWS = {               // arah kamera (three: depan kaos menghadap +z, kiri pemakai = +x)
   depan: [0, 0.12, 1], belakang: [0, 0.12, -1], kiri: [1, 0.36, 0.12], kanan: [-1, 0.36, 0.12],  // samping agak dari atas: lengan turun ±50°
 };
+
+// Perpindahan sudut pandang: kamera diputar mengelilingi sumbu Y lewat jalur terpendek (azimut), sudut naik dan jarak di-lerp.
+// (Melerp vektor arah lurus lalu menormalkannya membuat kamera melintas lewat atas kepala baju saat depan <-> belakang.)
+function orbitLerp(from, to, e, out = new THREE.Vector3()) {
+  const rf = from.length() || 1, rt = to.length() || 1;
+  const af = Math.atan2(from.x, from.z), at = Math.atan2(to.x, to.z);
+  const ef = Math.asin(THREE.MathUtils.clamp(from.y / rf, -1, 1)), et = Math.asin(THREE.MathUtils.clamp(to.y / rt, -1, 1));
+  let da = at - af; da -= Math.round(da / (2 * Math.PI)) * 2 * Math.PI;      // jalur terpendek, paling jauh setengah putaran
+  const a = af + da * e, el = THREE.MathUtils.lerp(ef, et, e), r = THREE.MathUtils.lerp(rf, rt, e);
+  return out.set(Math.sin(a) * Math.cos(el) * r, Math.sin(el) * r, Math.cos(a) * Math.cos(el) * r);
+}
 
 // Tekstur "serat kain" dibuat di browser (tanpa file tambahan). Satu tile dipakai pada dua skala:
 // kecil (±8 cm, benang & serat, terlihat saat didekati) dan besar (±37 cm, belang halus, terlihat dari jauh).
@@ -63,7 +78,7 @@ function patchShader(shader, u, defines) {
 uniform sampler2D uDesign; uniform float uDesignOn;
 uniform sampler2D uDetailMap; uniform float uDetailRepeat; uniform vec2 uDetailScale;
 uniform float uInkFlatten; uniform float uInkRoughness; uniform float uAOStrength; uniform float uAODirect;
-uniform float uWashed;
+uniform float uWashed; uniform float uUvK; uniform float uAtlasDm;
 uniform sampler2D uGrainMap; uniform vec2 uGrainRep; uniform float uGrain; uniform float uGrainBump; uniform float uFiberFloor;
 float inkA = 0.0;
 float kGrain = 0.0; vec2 kGrainN = vec2( 0.0 );
@@ -73,7 +88,7 @@ float kNoise( vec2 p ) { vec2 i = floor( p ), f = fract( p ); f = f * f * ( 3.0 
     .replace('#include <map_fragment>', `#include <map_fragment>
 #ifdef USE_NORMALMAP
 	{	// serat kain: belang halus + garis benang, pada dua skala supaya terlihat dari jauh maupun dekat
-		vec2 ku = vNormalMapUv * KAOS_UVK;
+		vec2 ku = vNormalMapUv * uUvK;
 		vec4 g1 = texture2D( uGrainMap, ku * uGrainRep.x );
 		vec4 g2 = texture2D( uGrainMap, ku * uGrainRep.y + vec2( 0.37, 0.61 ) );
 		diffuseColor.rgb = diffuseColor.rgb * ( 1.0 - uFiberFloor ) + uFiberFloor;      // serat katun memantulkan sedikit cahaya walau warnanya hitam
@@ -84,7 +99,7 @@ float kNoise( vec2 p ) { vec2 i = floor( p ), f = fract( p ); f = f * f * ( 3.0 
 		diffuseColor.rgb *= 1.0 + kGrain;
 	}
 	if ( uWashed > 0.0 ) {      // efek "washed": pudar lembut tidak merata, lebih terasa di tonjolan lipatan
-		vec2 pc = vNormalMapUv * 12.8;
+		vec2 pc = vNormalMapUv * uAtlasDm;
 		float wn = kNoise( pc ) * 0.6 + kNoise( pc * 2.3 + 7.1 ) * 0.3 + kNoise( pc * 5.1 + 3.7 ) * 0.1;
 		float wm = smoothstep( 0.38, 0.68, wn );
 	#if defined( USE_COLOR ) || defined( USE_COLOR_ALPHA )
@@ -139,7 +154,9 @@ export async function createKaos3D(container, options = {}) {
     draco: true,                         // pakai kaos_oneck_draco.glb — butuh dekoder Draco
     dracoDecoderPath: 'https://www.gstatic.com/draco/versioned/decoders/1.5.7/',
     quality: 'auto',                     // 'auto' | '2k' | '4k'
-    designSize: 2048,                    // resolusi kanvas desain (2048 = 16 px/cm)
+    designSize: 2048,                    // resolusi kanvas desain untuk atlas 128 cm (2048 = 16 px/cm); atlas lengan panjang (160 cm) otomatis 2560 px
+    model: 'kaos',                       // model awal: 'kaos' | 'raglan' (daftar: kaos.MODELS); ganti dengan kaos.setModel()
+    sleeve: 'pendek',                    // pilihan lengan awal: 'pendek' | '34' | 'panjang' (daftar: kaos.SLEEVES); ganti dengan kaos.setSleeve()
     shadows: 'auto',
     colors: {},                          // { Badan: '#ffffff', ... }
     knitStrength: 0.6, aoStrength: 0.85,
@@ -155,8 +172,31 @@ export async function createKaos3D(container, options = {}) {
   const shadows = o.shadows === 'auto' ? !coarse : !!o.shadows;
   const base = new URL(o.baseUrl, location.href);
   const url = (p) => new URL(p, base).href;
-  const info = o.info || await (await fetch(url('kaos_oneck.json'))).json();   // info: objek kaos_oneck.json yang sudah dimuat (tanpa fetch)
-  const S = info.atlas.sisi_cm;
+  // --- model (kaos / raglan) dan pilihan lengan: tiap pilihan punya JSON, model 3D, peta jahitan dan masker sendiri;
+  //     yang dimuat hanya yang dipakai. Daftar model ada di JSON (kunci "potongan"), daftar lengan per model ("lengan").
+  const infoDasar = await (await fetch(url('kaos_oneck.json'))).json();
+  const MODELS = (infoDasar.potongan?.pilihan ?? [{ id: 'kaos', nama: 'Kaos', json: 'kaos_oneck.json' }]).map((p) => ({ ...p }));
+  const daftarModel = {}, semuaVarian = [];     // daftarModel[model] = Promise<{ SLEEVES, varian: { [lengan]: {...} } }>
+  function muatDaftar(m) {
+    return (daftarModel[m] ??= (async () => {
+      const p = MODELS.find((q) => q.id === m);
+      const inf = p.json === 'kaos_oneck.json' ? infoDasar : await (await fetch(url(p.json))).json();
+      const SL = (inf.lengan?.pilihan ?? [{ id: 'pendek', nama: 'Lengan pendek', json: p.json }]).map((q) => ({ ...q }));
+      const v0 = { id: SL.find((q) => q.json === p.json)?.id ?? 'pendek', info: inf }; semuaVarian.push(v0);
+      return { SLEEVES: SL, varian: { [v0.id]: v0 } };
+    })());
+  }
+  async function infoVarian(m, id) {
+    const d = await muatDaftar(m);
+    let v = d.varian[id]; if (!v) { v = d.varian[id] = { id }; semuaVarian.push(v); }
+    v.info ??= await (await fetch(url(d.SLEEVES.find((p) => p.id === id).json))).json();
+    return v;
+  }
+  let modelId = MODELS.some((p) => p.id === o.model) ? o.model : 'kaos';
+  let SLEEVES = (await muatDaftar(modelId)).SLEEVES;
+  let lenganId = SLEEVES.some((p) => p.id === o.sleeve) ? o.sleeve : SLEEVES[0].id;
+  let info = (await infoVarian(modelId, lenganId)).info;
+  let S = info.atlas.sisi_cm;
 
   // --- renderer, scene, kamera ---
   const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
@@ -207,16 +247,18 @@ export async function createKaos3D(container, options = {}) {
     if (repeat) { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(repeat, repeat); }
     res(t);
   }, undefined, rej));
-  const rep = S / info.tekstur.tile_cm;   // tile 1,2 cm diulang di seluruh atlas
-  const [stitchN, knitN, ribN, purlN, maskImg] = await Promise.all([
+  let rep = S / info.tekstur.tile_cm;     // tile 1,2 cm diulang di seluruh atlas
+  const loadMask = (p) => new Promise((res, rej) => { const i = new Image(); i.crossOrigin = 'anonymous'; i.onload = () => res(i); i.onerror = rej; i.src = url(p); });
+  let [stitchN, knitN, ribN, purlN, maskImg] = await Promise.all([
     loadTex(info.tekstur.jahitan_normal[hi ? '4k' : '2k']),
     loadTex(info.tekstur.rajut_normal), loadTex(info.tekstur.rib_normal, rep), loadTex(info.tekstur.purl_normal, rep),
-    new Promise((res, rej) => { const i = new Image(); i.crossOrigin = 'anonymous'; i.onload = () => res(i); i.onerror = rej; i.src = url(info.tekstur.masker_pola); }),
+    loadMask(info.tekstur.masker_pola),
   ]);
   knitN.wrapS = knitN.wrapT = THREE.RepeatWrapping;
 
   const designCanvas = document.createElement('canvas');
-  designCanvas.width = designCanvas.height = o.designSize;
+  const pxPerCm = o.designSize / 128;      // sama untuk semua pilihan lengan
+  designCanvas.width = designCanvas.height = Math.round(pxPerCm * S);
   const designCtx = designCanvas.getContext('2d');
   const designTex = new THREE.CanvasTexture(designCanvas);
   designTex.flipY = false; designTex.colorSpace = THREE.SRGBColorSpace; designTex.anisotropy = Math.min(8, maxAniso);
@@ -230,7 +272,7 @@ export async function createKaos3D(container, options = {}) {
     uDetailMap: { value: knitN }, uDetailRepeat: { value: rep }, uDetailScale: { value: new THREE.Vector2(o.knitStrength, -o.knitStrength) },
     uInkFlatten: { value: 0.75 }, uInkRoughness: { value: 0.62 },
     uAOStrength: { value: o.aoStrength }, uAODirect: { value: 0.45 },
-    uWashed: { value: o.washed },
+    uWashed: { value: o.washed }, uAtlasDm: { value: S / 10 },
   };
 
   // --- material per bagian ---
@@ -247,8 +289,9 @@ export async function createKaos3D(container, options = {}) {
     });
     if (!outerBody) m.normalScale.set(0.7, -0.7);
     m.name = `${part}_${side}`;
-    const defines = outerBody ? { KAOS_DESIGN: '', KAOS_DETAIL: '', KAOS_UVK: '1.0' } : { KAOS_UVK: (1 / rep).toFixed(8) };   // normal map rib/purl diulang: kembalikan UV ke skala atlas
-    m.onBeforeCompile = (sh) => patchShader(sh, shared, defines);
+    const defines = outerBody ? { KAOS_DESIGN: '', KAOS_DETAIL: '' } : {};
+    m.userData.uvK = { value: outerBody ? 1 : 1 / rep };          // normal map rib/purl diulang: kembalikan UV ke skala atlas
+    m.onBeforeCompile = (sh) => patchShader(sh, { ...shared, uUvK: m.userData.uvK }, defines);
     m.customProgramCacheKey = () => `kaos-${outerBody ? 'luar' : part === 'Kerah' ? 'rib' : 'dalam'}`;
     return m;
   }
@@ -257,37 +300,46 @@ export async function createKaos3D(container, options = {}) {
   // --- model ---
   const loader = new GLTFLoader();
   if (o.draco) { const d = new DRACOLoader(); d.setDecoderPath(o.dracoDecoderPath); loader.setDRACOLoader(d); }
-  const gltf = await loader.loadAsync(url(o.draco ? info.model.glb_draco : info.model.glb));
-  const model = gltf.scene;
-  const meshes = [];
-  let labelMesh = null;
-  model.traverse((c) => {
-    if (!c.isMesh) return;
-    const [part, side] = (c.material.name || '').split('_');
-    if (part === 'Label') {                  // label tenun di dalam leher belakang: tetap abu-abu
-      c.material.roughness = 0.8; c.material.metalness = 0;
+  async function muatModel(v) {              // model satu pilihan lengan (sekali muat, lalu disimpan)
+    if (v.model) return v;
+    const root = (await loader.loadAsync(url(o.draco ? v.info.model.glb_draco : v.info.model.glb))).scene;
+    const ms = []; let label = null;
+    root.traverse((c) => {
+      if (!c.isMesh) return;
+      const [part, side] = (c.material.name || '').split('_');
+      if (part === 'Label') {                  // label tenun di dalam leher belakang: tetap abu-abu
+        c.material.roughness = 0.8; c.material.metalness = 0;
+        c.userData.warnaAsli = c.material.color.clone();
+        c.castShadow = c.receiveShadow = shadows;
+        label = c;
+        return;
+      }
+      if (!mats[part]) return;
+      c.material.dispose();
+      c.material = side === 'Dalam' ? mats[part].dalam : mats[part].luar;
+      c.userData.part = part; c.userData.outer = side !== 'Dalam';
       c.castShadow = c.receiveShadow = shadows;
-      labelMesh = c;
-      return;
-    }
-    if (!mats[part]) return;
-    c.material.dispose();
-    c.material = side === 'Dalam' ? mats[part].dalam : mats[part].luar;
-    c.userData.part = part; c.userData.outer = side !== 'Dalam';
-    c.castShadow = c.receiveShadow = shadows;
-    meshes.push(c);
-  });
+      ms.push(c);
+    });
+    v.model = root; v.meshes = ms; v.label = label;
+    return v;
+  }
+  const v0 = await muatModel(await infoVarian(modelId, lenganId)); v0.maskImg = maskImg;
+  let model = v0.model, labelMesh = v0.label;
+  const meshes = [...v0.meshes];
   const box = new THREE.Box3().setFromObject(model);
-  const center = box.getCenter(new THREE.Vector3()), size = box.getSize(new THREE.Vector3());
+  const center = box.getCenter(new THREE.Vector3());
+  let size = box.getSize(new THREE.Vector3());
   model.position.sub(center);
+  const posisiModel = model.position.clone();   // sama untuk semua pilihan lengan dan manekin: badan kaos tidak bergeser saat lengan diganti
   scene.add(model);
   controls.target.set(0, 0, 0);
 
   // --- logo di label leher (opsional): gambar 5:6 (label 5 x 6 cm) dipetakan ke kotak UV label ---
-  const labelAsli = labelMesh ? labelMesh.material.color.clone() : null;
   const LABEL_CERMIN = 1;                                  // arah U gambar di label (1 = searah UV)
-  let labelTex = null;
+  let labelTex = null, labelSrc = null;
   async function setLabelLogo(src) {
+    labelSrc = src || null;
     if (!labelMesh) return false;
     const m = labelMesh.material;
     let tex = null;
@@ -302,13 +354,13 @@ export async function createKaos3D(container, options = {}) {
       tex.offset.set(LABEL_CERMIN > 0 ? -u0 / (u1 - u0) : u1 / (u1 - u0), -v0 / (v1 - v0));
     }
     labelTex?.dispose(); labelTex = tex;
-    m.map = tex; if (tex) m.color.setRGB(1, 1, 1); else m.color.copy(labelAsli); m.needsUpdate = true;
+    m.map = tex; if (tex) m.color.setRGB(1, 1, 1); else m.color.copy(labelMesh.userData.warnaAsli); m.needsUpdate = true;
     requestRender();
     return !!tex;
   }
   // --- manekin (opsional): file terpisah, baru dimuat saat pertama kali ditampilkan ---
   const MK_NODE = { badan: 'Mannequin_Body', kepala: 'Mannequin_Head', tiang: 'Mannequin_Stand' };
-  const mk = { group: null, loading: null, visible: false, parts: { badan: true, kepala: true, tiang: true, ...o.mannequinParts } };
+  const mk = { group: null, files: {}, visible: false, parts: { badan: true, kepala: true, tiang: true, ...o.mannequinParts } };
   const mkSkin = new THREE.MeshPhysicalMaterial({ color: 0xdcd9d2, roughness: 0.55, metalness: 0, clearcoat: 0.12, clearcoatRoughness: 0.6 });
   const mkSteel = new THREE.MeshStandardMaterial({ color: 0xb9babd, roughness: 0.32, metalness: 1 });
   // label leher menggantung tegak di dalam leher; saat badan manekin tampil label disembunyikan (tertutup leher manekin)
@@ -319,21 +371,25 @@ export async function createKaos3D(container, options = {}) {
     for (const [k, n] of Object.entries(MK_NODE)) { const ob = mk.group.getObjectByName(n); if (ob) ob.visible = !!mk.parts[k]; }
     requestRender();
   }
-  function loadMannequin() {
-    mk.loading ??= (async () => {
-      const m = info.manekin || { glb: 'manekin.glb', glb_draco: 'manekin_draco.glb' };
-      const root = (await loader.loadAsync(url(o.draco ? m.glb_draco : m.glb))).scene;
-      root.traverse((c) => {
+  const fileManekin = () => { const m = info.manekin || { glb: 'manekin.glb', glb_draco: 'manekin_draco.glb' }; return o.draco ? m.glb_draco : m.glb; };
+  async function loadMannequin() {              // tiap pilihan lengan bisa punya file manekin sendiri (lengan manekin harus muat di lengan kaos)
+    const file = fileManekin();
+    const root = await (mk.files[file] ??= (async () => {
+      const r = (await loader.loadAsync(url(file))).scene;
+      r.traverse((c) => {
         if (!c.isMesh) return;
         const stand = /Stand/.test(c.name) || /Stand/.test(c.parent?.name || '');
         c.material.dispose(); c.material = stand ? mkSteel : mkSkin;
         c.castShadow = c.receiveShadow = shadows;
       });
-      root.position.copy(model.position);          // offset sama dengan kaos -> posisi pas
-      mk.group = root; root.visible = mk.visible; scene.add(root); applyMannequinParts();
-      return root;
-    })();
-    return mk.loading;
+      r.position.copy(posisiModel);                // offset sama dengan kaos -> posisi pas
+      r.visible = false; scene.add(r);
+      return r;
+    })());
+    if (file !== fileManekin()) return root;       // lengan sudah diganti lagi selagi memuat
+    if (mk.group && mk.group !== root) mk.group.visible = false;
+    mk.group = root; root.visible = mk.visible; applyMannequinParts();
+    return root;
   }
   async function setMannequinVisible(on) {
     mk.visible = !!on;
@@ -363,21 +419,13 @@ export async function createKaos3D(container, options = {}) {
   camera.position.set(0, size.y * 0.06, fitDist());
   controls.update();
 
-  // Lompat langsung ke arah pandang (tanpa animasi) — dipakai untuk tangkapan layar di luar layar.
-  function setViewNow(name) {
-    viewAnim = null;
-    const dir = new THREE.Vector3(...(VIEWS[name] || VIEWS.depan)).normalize();
-    camera.position.copy(dir.multiplyScalar(fitDist()));
-    controls.update(); requestRender();
-  }
   function setView(name, ms = 650) {
     const dir = new THREE.Vector3(...(VIEWS[name] || VIEWS.depan)).normalize();
     const from = camera.position.clone(), to = dir.multiplyScalar(fitDist());
     let t0 = null;
     viewAnim = (t) => {
       t0 ??= t; const k = Math.min(1, (t - t0) / ms), e = k < 0.5 ? 2 * k * k : 1 - (-2 * k + 2) ** 2 / 2;
-      const r = THREE.MathUtils.lerp(from.length(), to.length(), e);
-      camera.position.copy(from.clone().normalize().lerp(to.clone().normalize(), e).normalize().multiplyScalar(r));
+      orbitLerp(from, to, e, camera.position);
       if (k >= 1) viewAnim = null;
     };
   }
@@ -393,10 +441,9 @@ export async function createKaos3D(container, options = {}) {
     mats[part].luar.sheenColor.copy(fuzz); mats[part].dalam.sheenColor.copy(fuzz).multiplyScalar(0.8);
     requestRender();
   }
-  for (const p of PARTS) setPartColor(p, o.colors[p] || '#f4f3f0');
+  for (const p of PARTS) setPartColor(p, o.colors[p] || info.warna_awal?.[p] || '#f4f3f0');      // raglan: warna awal dua warna dari JSON
 
   // --- desain ---
-  const pxPerCm = o.designSize / S;
   function updateDesign() { designTex.needsUpdate = true; requestRender(); }
   function panelAt(xCm, yCm) {
     for (const [id, p] of Object.entries(info.pola)) {
@@ -423,9 +470,66 @@ export async function createKaos3D(container, options = {}) {
     renderer.setPixelRatio(pr); renderer.setSize(w, h, false); requestRender();
     return data;
   }
+  // --- ganti lengan ---
+  // Memuat JSON, model, peta jahitan dan masker pilihan itu (model disimpan, jadi kembali ke pilihan sebelumnya cepat),
+  // menukar model di tempat yang sama, lalu menyesuaikan kanvas desain dengan atlas pilihan itu (px/cm tetap).
+  // Isi kanvas di pola depan & belakang dibawa; desain di lengan harus digambar ulang oleh pemanggil (letak pola lengan berubah).
+  let antre = 0;
+  async function setSleeve(id) {
+    if (!SLEEVES.some((p) => p.id === id)) throw new Error(`kaos3d: pilihan lengan "${id}" tidak ada`);
+    return ganti(modelId, id);
+  }
+  // ganti model (kaos <-> raglan); lengan tetap kalau model itu punya lengan yang sama, kalau tidak lengan pertamanya.
+  // Warna kain tidak diubah (pakai info.warna_awal sendiri kalau ingin raglan langsung dua warna).
+  async function setModel(m, id = lenganId) {
+    if (!MODELS.some((p) => p.id === m)) throw new Error(`kaos3d: model "${m}" tidak ada`);
+    const d = await muatDaftar(m);
+    return ganti(m, d.SLEEVES.some((p) => p.id === id) ? id : d.SLEEVES[0].id);
+  }
+  async function ganti(m, id) {
+    const no = ++antre;
+    if (m === modelId && id === lenganId) return info;
+    const d = await muatDaftar(m), v = await infoVarian(m, id);
+    const [st, mask] = await Promise.all([loadTex(v.info.tekstur.jahitan_normal[hi ? '4k' : '2k']), v.maskImg ?? loadMask(v.info.tekstur.masker_pola), muatModel(v)]);
+    v.maskImg = mask;
+    if (no !== antre) { st.dispose(); return info; }          // sudah ada permintaan yang lebih baru
+    const infoLama = info, salin = document.createElement('canvas');
+    salin.width = designCanvas.width; salin.height = designCanvas.height; salin.getContext('2d').drawImage(designCanvas, 0, 0);
+    const jarakLama = fitDist();
+    scene.remove(model);
+    modelId = m; SLEEVES = d.SLEEVES; lenganId = id; info = v.info; S = info.atlas.sisi_cm; rep = S / info.tekstur.tile_cm;
+    stitchN.dispose(); stitchN = st; maskImg = mask;
+    for (const p of PARTS) {
+      if (p !== 'Kerah') mats[p].luar.normalMap = stitchN; else mats[p].luar.userData.uvK.value = 1 / rep;
+      mats[p].dalam.userData.uvK.value = 1 / rep;
+    }
+    ribN.repeat.set(rep, rep); purlN.repeat.set(rep, rep);
+    shared.uGrainRep.value.set(S / 8.0, S / 37.0); shared.uDetailRepeat.value = rep; shared.uAtlasDm.value = S / 10;
+    model = v.model; model.position.copy(posisiModel); scene.add(model);
+    meshes.length = 0; meshes.push(...v.meshes); labelMesh = v.label;
+    size = new THREE.Box3().setFromObject(model).getSize(new THREE.Vector3());
+    const jarak = camera.position.distanceTo(controls.target);              // kamera masih di jarak bawaan: ikuti lebar model yang baru
+    if (Math.abs(jarak - jarakLama) < 0.03 * jarakLama && Math.abs(fitDist() - jarakLama) > 1e-4) {
+      camera.position.sub(controls.target).setLength(fitDist()).add(controls.target); controls.update();
+    }
+    designCanvas.width = designCanvas.height = Math.round(pxPerCm * S);     // mengosongkan kanvas
+    for (const nm of ['depan', 'belakang']) {
+      const a = infoLama.pola[nm], b = info.pola[nm]; if (!a || !b) continue;
+      const [x, y, w, h] = a.rect_cm, dx = b.garis_tengah_x_cm - a.garis_tengah_x_cm, dy = b.titik_leher_cm[1] - a.titik_leher_cm[1], k = pxPerCm;
+      designCtx.drawImage(salin, x * k, y * k, w * k, h * k, (x + dx) * k, (y + dy) * k, w * k, h * k);
+    }
+    designTex.dispose(); designTex.needsUpdate = true;                      // ukuran kanvas berubah: tekstur dibuat ulang
+    await setLabelLogo(labelSrc).catch((e) => console.warn('kaos3d: logo label tidak termuat', e));
+    if (mk.visible) await loadMannequin().catch((e) => console.warn('manekin gagal dimuat', e));
+    else if (mk.group) mk.group.visible = false;
+    syncLabel(); requestRender();
+    return info;
+  }
+
   function dispose() {
     renderer.setAnimationLoop(null); ro.disconnect(); controls.dispose();
     scene.traverse((c) => { if (c.isMesh) c.geometry.dispose(); });
+    for (const v of semuaVarian) v.model?.traverse((c) => { if (c.isMesh) c.geometry.dispose(); });
     for (const p of PARTS) { mats[p].luar.dispose(); mats[p].dalam.dispose(); }
     [stitchN, knitN, ribN, purlN, grainTex, designTex, labelTex, scene.environment].forEach((t) => t?.dispose());
     mkSkin.dispose(); mkSteel.dispose();
@@ -438,9 +542,12 @@ export async function createKaos3D(container, options = {}) {
   }
 
   return {
-    info, PARTS, renderer, scene, camera, controls, model,
-    designCanvas, designCtx, maskImage: maskImg, pxPerCm, cmToPx: (cm) => cm * pxPerCm,
-    setPartColor, getColors: () => ({ ...colors }), updateDesign, pick, panelAt, setView, setViewNow, screenshot, requestRender, dispose,
+    get info() { return info; }, get model() { return model; }, get maskImage() { return maskImg; },   // mengikuti pilihan lengan yang aktif
+    PARTS, renderer, scene, camera, controls,
+    get SLEEVES() { return SLEEVES.map(({ id, nama }) => ({ id, nama })); }, getSleeve: () => lenganId, setSleeve,   // pilihan lengan model aktif; setSleeve async
+    MODELS: MODELS.map(({ id, nama }) => ({ id, nama })), getModel: () => modelId, setModel,          // model kaos / raglan; setModel async
+    designCanvas, designCtx, pxPerCm, cmToPx: (cm) => cm * pxPerCm,
+    setPartColor, getColors: () => ({ ...colors }), updateDesign, pick, panelAt, setView, screenshot, requestRender, dispose,
     setDesignVisible(on) { shared.uDesignOn.value = on ? 1 : 0; requestRender(); },
     setKnitStrength(v) { shared.uDetailScale.value.set(v, -v); requestRender(); },
     setFabricGrain(v) { shared.uGrain.value = Math.max(0, Math.min(2, +v || 0)); requestRender(); },   // serat kain dari jarak biasa

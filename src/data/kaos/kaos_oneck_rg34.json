@@ -1,0 +1,329 @@
+{
+ "nama": "Kaos O-neck raglan lengan 3/4 unisex reguler (ukuran L)",
+ "versi": 5,
+ "ukuran": {
+  "nama": "L",
+  "lebar_dada_cm": 50.4,
+  "panjang_badan_cm": 72.0,
+  "lebar_bahu_cm": 52.5,
+  "panjang_lengan_cm": 44.5,
+  "lebar_lengan_cm": 20.7,
+  "lebar_ujung_lengan_cm": 15.4,
+  "keliling_leher_cm": 60.8,
+  "tinggi_kerah_cm": 3.0,
+  "lipatan_kelim_cm": 2.0,
+  "lebar_bawah_cm": 54.4,
+  "panjang_lengan_dari_leher_cm": 62.6,
+  "jahitan_raglan_depan_cm": 37.4,
+  "jahitan_raglan_belakang_cm": 42.3
+ },
+ "satuan": "cm",
+ "bahan": {
+  "jenis": "katun jersey 180–200 gsm, doff",
+  "kekasaran": 0.9,
+  "sheen": 0.5,
+  "washed": "opsional: kaos.setWashed(0..1), default 0"
+ },
+ "model": {
+  "glb": "kaos_oneck_rg34.glb",
+  "glb_draco": "kaos_oneck_rg34_draco.glb",
+  "skala": "1 unit = 1 meter",
+  "segitiga": 178816,
+  "vertex": 89408
+ },
+ "manekin": {
+  "glb": "manekin_34.glb",
+  "glb_draco": "manekin_34_draco.glb",
+  "bawaan": false,
+  "bagian": {
+   "badan": "Mannequin_Body",
+   "kepala": "Mannequin_Head",
+   "tiang": "Mannequin_Stand"
+  },
+  "keterangan": "manekin yang sama, lengan bawahnya dirapatkan supaya berada di dalam lengan kaos; opsional, file terpisah: kaos.setMannequinVisible(true), kaos.setMannequinParts({kepala, tiang})"
+ },
+ "bagian": [
+  {
+   "id": "Badan",
+   "nama": "Badan",
+   "material_luar": "Badan_Luar",
+   "material_dalam": "Badan_Dalam",
+   "pola": [
+    "depan",
+    "belakang"
+   ]
+  },
+  {
+   "id": "LenganKanan",
+   "nama": "Lengan Kanan",
+   "material_luar": "LenganKanan_Luar",
+   "material_dalam": "LenganKanan_Dalam",
+   "pola": [
+    "lengan_kanan"
+   ]
+  },
+  {
+   "id": "LenganKiri",
+   "nama": "Lengan Kiri",
+   "material_luar": "LenganKiri_Luar",
+   "material_dalam": "LenganKiri_Dalam",
+   "pola": [
+    "lengan_kiri"
+   ]
+  },
+  {
+   "id": "Kerah",
+   "nama": "Kerah (rib)",
+   "material_luar": "Kerah_Luar",
+   "material_dalam": "Kerah_Dalam",
+   "pola": [
+    "kerah"
+   ]
+  }
+ ],
+ "detail": {
+  "label": {
+   "material": "Label",
+   "ukuran_cm": [
+    5,
+    6
+   ],
+   "keterangan": "label tenun 5 x 6 cm, menggantung tegak dari jahitan kerah belakang, bergambar logo brand (gambar 5:6 menutup seluruh label); disembunyikan saat badan manekin tampil",
+   "logo": "tekstur/label_logo.png",
+   "logo_px": [
+    1000,
+    1200
+   ]
+  },
+  "neck_tape": "ikut warna Badan (sisi dalam)",
+  "kelim": "kelim bawah dan ujung lengan dilipat 2 cm, double-needle 6 mm",
+  "kerah": "rib 3 cm, coverstitch di sambungan",
+  "raglan": "jahitan raglan dari ketiak ke garis leher (depan dan belakang), tanpa jahitan bahu; lengan dan bahu satu pola"
+ },
+ "atlas": {
+  "sisi_cm": 160.0,
+  "px_per_cm_2048": 12.8,
+  "px_per_cm_4096": 25.6,
+  "kanvas_16_px_per_cm": 2560,
+  "keterangan": "UV glTF 0..1 menutupi 160×160 cm. x ke kanan, y ke bawah (sama dengan koordinat kanvas). Kiri/kanan = sisi pemakai. Pola depan dan belakang: titik leher di tempat yang sama (cm dari kiri-atas) pada semua model dan lengan."
+ },
+ "pola": {
+  "depan": {
+   "rect_cm": [
+    7.47,
+    8.26,
+    53.28,
+    70.22
+   ],
+   "garis_tengah_x_cm": 34.11,
+   "titik_leher_cm": [
+    34.11,
+    12.27
+   ]
+  },
+  "belakang": {
+   "rect_cm": [
+    66.79,
+    4.01,
+    54.86,
+    74.94
+   ],
+   "garis_tengah_x_cm": 94.22,
+   "titik_leher_cm": [
+    94.22,
+    6.05
+   ]
+  },
+  "lengan_kanan": {
+   "rect_cm": [
+    37.61,
+    80.89,
+    41.39,
+    63.75
+   ],
+   "garis_tengah_x_cm": 58.25,
+   "titik_bahu_cm": [
+    58.25,
+    100.6
+   ]
+  },
+  "lengan_kiri": {
+   "rect_cm": [
+    81.0,
+    80.89,
+    41.39,
+    63.75
+   ],
+   "garis_tengah_x_cm": 101.75,
+   "titik_bahu_cm": [
+    101.75,
+    100.6
+   ]
+  },
+  "kerah": {
+   "rect_cm": [
+    37.24,
+    146.64,
+    60.76,
+    3.0
+   ]
+  }
+ },
+ "area_cetak": [
+  {
+   "id": "dada_kiri",
+   "nama": "Dada Kiri (8×10 cm)",
+   "pola": "depan",
+   "x_cm": 36.86,
+   "y_cm": 19.27,
+   "w_cm": 8.0,
+   "h_cm": 10.0
+  },
+  {
+   "id": "dada_kanan",
+   "nama": "Dada Kanan (8×10 cm)",
+   "pola": "depan",
+   "x_cm": 23.36,
+   "y_cm": 19.27,
+   "w_cm": 8.0,
+   "h_cm": 10.0
+  },
+  {
+   "id": "depan_a4",
+   "nama": "Dada Tengah A4 (21×30 cm)",
+   "pola": "depan",
+   "x_cm": 23.61,
+   "y_cm": 19.27,
+   "w_cm": 21.0,
+   "h_cm": 30.0
+  },
+  {
+   "id": "depan_a3",
+   "nama": "Depan Maks (21×35 cm)",
+   "pola": "depan",
+   "x_cm": 23.61,
+   "y_cm": 19.27,
+   "w_cm": 21.0,
+   "h_cm": 35.0
+  },
+  {
+   "id": "tengkuk",
+   "nama": "Tengkuk (8×8 cm)",
+   "pola": "belakang",
+   "x_cm": 90.22,
+   "y_cm": 9.05,
+   "w_cm": 8.0,
+   "h_cm": 8.0
+  },
+  {
+   "id": "punggung_a4",
+   "nama": "Punggung A4 (19×30 cm)",
+   "pola": "belakang",
+   "x_cm": 84.72,
+   "y_cm": 16.05,
+   "w_cm": 19.0,
+   "h_cm": 30.0
+  },
+  {
+   "id": "punggung_a3",
+   "nama": "Punggung Maks (17×35 cm)",
+   "pola": "belakang",
+   "x_cm": 85.72,
+   "y_cm": 13.05,
+   "w_cm": 17.0,
+   "h_cm": 35.0
+  },
+  {
+   "id": "lengan_kiri",
+   "nama": "Lengan Kiri (8×8 cm)",
+   "pola": "lengan_kiri",
+   "x_cm": 97.75,
+   "y_cm": 105.98,
+   "w_cm": 8.0,
+   "h_cm": 8.0
+  },
+  {
+   "id": "lengan_kiri_bawah",
+   "nama": "Lengan Kiri Bawah (7×10 cm)",
+   "pola": "lengan_kiri",
+   "x_cm": 98.25,
+   "y_cm": 130.6,
+   "w_cm": 7.0,
+   "h_cm": 10.0
+  },
+  {
+   "id": "lengan_kanan",
+   "nama": "Lengan Kanan (8×8 cm)",
+   "pola": "lengan_kanan",
+   "x_cm": 54.25,
+   "y_cm": 105.98,
+   "w_cm": 8.0,
+   "h_cm": 8.0
+  },
+  {
+   "id": "lengan_kanan_bawah",
+   "nama": "Lengan Kanan Bawah (7×10 cm)",
+   "pola": "lengan_kanan",
+   "x_cm": 54.75,
+   "y_cm": 130.6,
+   "w_cm": 7.0,
+   "h_cm": 10.0
+  }
+ ],
+ "tekstur": {
+  "jahitan_normal": {
+   "2k": "tekstur/jahitan_normal_rg34_2k.png",
+   "4k": "tekstur/jahitan_normal_rg34_4k.png"
+  },
+  "rajut_normal": "tekstur/rajut_normal.png",
+  "rib_normal": "tekstur/rib_normal.png",
+  "purl_normal": "tekstur/purl_normal.png",
+  "tile_cm": 1.2,
+  "masker_pola": "tekstur/masker_pola_rg34_2k.png"
+ },
+ "template": {
+  "svg": "template_pola_rg34.svg",
+  "png": "template_pola_rg34_4096.png"
+ },
+ "lengan": {
+  "id": "34",
+  "pilihan": [
+   {
+    "id": "pendek",
+    "nama": "Lengan pendek",
+    "json": "kaos_oneck_rg.json"
+   },
+   {
+    "id": "34",
+    "nama": "Lengan 3/4",
+    "json": "kaos_oneck_rg34.json"
+   },
+   {
+    "id": "panjang",
+    "nama": "Lengan panjang",
+    "json": "kaos_oneck_rglp.json"
+   }
+  ]
+ },
+ "potongan": {
+  "id": "raglan",
+  "pilihan": [
+   {
+    "id": "kaos",
+    "nama": "Kaos",
+    "json": "kaos_oneck.json"
+   },
+   {
+    "id": "raglan",
+    "nama": "Raglan",
+    "json": "kaos_oneck_rg.json"
+   }
+  ]
+ },
+ "warna_awal": {
+  "Badan": "#f4f3f0",
+  "Kerah": "#f4f3f0",
+  "LenganKanan": "#1f2a44",
+  "LenganKiri": "#1f2a44"
+ }
+}

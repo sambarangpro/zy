@@ -10,7 +10,7 @@ import type { Finish } from '@/lib/design'
 import type { GarmentKind } from '@/features/garment-art/art-data'
 import { FABRICS, PRINT_ZONES } from '@/data/garments'
 import { assetUrl } from '@/lib/assets'
-import { MODELS_3D, sideScale3d, zones3d, type Model3DKey, type Model3DSpec } from '@/lib/model3d'
+import { allZones3d, MODELS_3D, modelVariant, sideScale3d, SLEEVE_LABEL, sleevesOf, zones3d, type Model3DKey, type Model3DSpec, type SleeveId } from '@/lib/model3d'
 
 export type ProductSource =
   | { type: 'art'; kind: GarmentKind }
@@ -41,6 +41,10 @@ export interface Product {
   printZones: PrintZone[]
   /** Tambahan harga per titik menurut teknik (hanya model 3D berefek, diisi di Dasbor Admin). */
   finishPrices?: Partial<Record<Finish, number>>
+  /** Kaos: tambahan harga per pcs menurut lengan (diisi di Dasbor Admin). */
+  sleevePrices?: Partial<Record<SleeveId, number>>
+  /** Kaos: lengan yang dipakai produk ini (diisi productFor). */
+  sleeve?: SleeveId
   /** Foto gantung (rak) untuk produk foto. */
   rackFront?: string
   rackSide?: string
@@ -109,12 +113,24 @@ const ART_SEEDS: ArtSeed[] = [
     id: 'kaos',
     category: 'kaos',
     kind: 'tee',
-    name: 'Kaos Combed',
+    name: 'Kaos O-neck',
     description: 'Kaos harian untuk komunitas, event, dan merchandise. Sablon plastisol atau DTF.',
-    details: ['Combed 24s / 30s', 'Sablon & DTF', 'Pratinjau 3D'],
+    details: ['Combed 24s / 30s', 'Lengan pendek, 3/4, panjang', 'Pratinjau 3D'],
     body: '#ffffff',
     trim: '#ffffff',
     model3d: 'kaos-oneck',
+  },
+  {
+    id: 'kaos-raglan',
+    category: 'kaos',
+    kind: 'tee',
+    name: 'Kaos Raglan',
+    description: 'Kaos raglan dua warna: lengan menyambung sampai kerah. Cocok untuk komunitas, olahraga, dan event.',
+    details: ['Combed 24s / 30s', 'Lengan pendek, 3/4, panjang', 'Pratinjau 3D'],
+    body: '#ffffff',
+    sleeves: '#1f2a44',
+    trim: '#ffffff',
+    model3d: 'kaos-raglan',
   },
   {
     id: 'polo',
@@ -204,7 +220,7 @@ const ART_SEEDS: ArtSeed[] = [
  * rekaman admin bila ada (agar perubahan model tidak merusak data tersimpan).
  */
 export function zonesOf3D(key: Model3DKey, record?: MockupTemplate): PrintZone[] {
-  return zones3d(MODELS_3D[key]).map((z) => {
+  return allZones3d(MODELS_3D[key]).map((z) => {
     const saved = record?.printZones?.find((p) => p.id === z.id)
     return saved ? { ...z, name: saved.name || z.name, price: saved.price } : z
   })
@@ -229,6 +245,7 @@ function artProduct(seed: ArtSeed, record?: MockupTemplate): Product {
     sides: model ? ['front', 'back', 'left', 'right'] : ['front', 'back'],
     printZones: seed.model3d ? zonesOf3D(seed.model3d, record) : ART_ZONES,
     finishPrices: model?.effects ? record?.finishPrices : undefined,
+    sleevePrices: sleevesOf(model).length ? record?.sleevePrices : undefined,
     // Foto gantungan dari admin menggantikan ilustrasi di rak
     rackFront: assetUrl(record?.hangerFrontImg),
     rackSide: assetUrl(record?.hangerSideImg),
@@ -364,6 +381,41 @@ export function buildCatalog(mockups: MockupTemplate[]): Product[] {
   const rest = arts.filter((p) => !centre.includes(p))
   const mid = Math.floor(rest.length / 2)
   return [...rest.slice(0, mid), ...centre, ...photos, ...rest.slice(mid)]
+}
+
+/**
+ * Produk untuk lengan tertentu (kaos): model, titik cetak & skala sisi dari lengan itu, dan
+ * harga dasar + tambahan lengan. Produk tanpa pilihan lengan dikembalikan apa adanya.
+ * Hasilnya disimpan, jadi pemanggilan yang sama memberi objek yang sama.
+ */
+const sleeveCache = new WeakMap<Product, Map<SleeveId, Product>>()
+export function productFor(product: Product, sleeve?: string): Product {
+  const base = product.model3d
+  if (!base || !sleevesOf(base).length) return product
+  const model = modelVariant(base, sleeve)
+  const id = model.sleeve!
+  let byProduct = sleeveCache.get(product)
+  if (!byProduct) sleeveCache.set(product, (byProduct = new Map()))
+  const hit = byProduct.get(id)
+  if (hit) return hit
+  const out: Product = {
+    ...product,
+    model3d: model,
+    sleeve: id,
+    sideScale: sideScale3d(model),
+    basePrice: product.basePrice + (product.sleevePrices?.[id] ?? 0),
+    printZones: zones3d(model).map((z) => {
+      const saved = product.printZones.find((p) => p.id === z.id)
+      return saved ? { ...z, name: saved.name, price: saved.price } : z
+    }),
+  }
+  byProduct.set(id, out)
+  return out
+}
+
+/** Nama produk beserta lengannya ("Kaos Raglan · Lengan panjang") untuk pesanan, WhatsApp, dan lembar produksi. */
+export function productLabel(product: Product) {
+  return product.sleeve ? `${product.name} · ${SLEEVE_LABEL[product.sleeve]}` : product.name
 }
 
 export function defaultColors(product: Product): Record<string, string> {

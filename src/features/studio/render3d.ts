@@ -23,7 +23,8 @@ export async function createViewer(container: HTMLElement, model: Model3DSpec, o
     return createPDH3D(container, common)
   }
   const { createKaos3D } = await import('@/lib/kaos3d')
-  const v: Viewer3D = await createKaos3D(container, { ...common, info: model.info })
+  // Model (O-neck / raglan) dari produknya, lengan dari desain; JSON tiap pilihan dimuat modul dari baseUrl
+  const v: Viewer3D = await createKaos3D(container, { ...common, model: model.kaosModel ?? 'kaos', sleeve: model.sleeve ?? 'pendek' })
   // Samakan dengan PDH: klik kanan / Shift + seret / dua jari = geser kanvas (titik pusat tetap di sekitar kaos)
   const c = v.controls
   c.enablePan = true
@@ -322,8 +323,16 @@ interface Hidden {
 let hidden: Hidden | null = null
 let queue: Promise<unknown> = Promise.resolve()
 
+/** Model yang sama dengan lengan lain cukup ganti lengan, tidak membuat penampil baru. */
+const sameBase = (a: Model3DSpec, b: Model3DSpec) => a.viewer === b.viewer && a.kaosModel === b.kaosModel && a.baseUrl === b.baseUrl
+
 async function hiddenViewer(model: Model3DSpec): Promise<Hidden> {
   if (hidden?.model === model) return hidden
+  if (hidden && sameBase(hidden.model, model) && model.sleeve && hidden.kaos.setSleeve) {
+    await hidden.kaos.setSleeve(model.sleeve)
+    hidden.model = model
+    return hidden
+  }
   if (hidden) {
     hidden.kaos.dispose()
     hidden.box.remove()

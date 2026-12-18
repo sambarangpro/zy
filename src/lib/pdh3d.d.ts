@@ -40,6 +40,8 @@ export interface PDH3DOptions {
   fabricGrain?: number
   mannequin?: boolean
   mannequinParts?: { badan?: boolean; kepala?: boolean; tiang?: boolean }
+  /** Logo di label leher belakang (5.0): 'auto' = dari pdh.json, false = polos, atau URL gambar 5:6. */
+  labelLogo?: 'auto' | false | string
 }
 
 export interface PDH3D {
@@ -90,6 +92,8 @@ export interface PDH3D {
   setMannequinVisible(on: boolean): Promise<void>
   setMannequinParts(parts: { badan?: boolean; kepala?: boolean; tiang?: boolean }): void
   isMannequinVisible(): boolean
+  /** Ganti logo label leher (5.0): URL, kanvas/gambar, atau null untuk label polos. */
+  setLabelLogo(src: string | CanvasImageSource | null): Promise<boolean>
 }
 
 export function createPDH3D(container: HTMLElement, options?: PDH3DOptions): Promise<PDH3D>

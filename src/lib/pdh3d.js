@@ -9,6 +9,7 @@
 //   ...; pdh.updateDesign();
 //   // atau, dengan efek teknik sablon / bordir (lihat TECHNIQUES, STITCHES):
 //   pdh.clearDesign(); pdh.drawLayer(gambar, { x, y, w, pola: 'depan', technique: 'bordir', colors: [...] }); pdh.updateDesign();
+//   await pdh.setLabelLogo('tekstur/label_logo.png');   // label brand di dalam leher belakang (bawaan: logo dari pdh.json)
 //
 // Kanvas desain memakai tata letak pola di pdh.json: 150×150 cm, x ke kanan, y ke bawah.
 
@@ -21,6 +22,17 @@ import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 export const PARTS = ['Badan', 'LenganKanan', 'LenganKiri', 'Kerah', 'Manset', 'Saku', 'TutupSaku', 'LidahBahu', 'Kancing'];
 export const FABRIC_PARTS = PARTS.filter((p) => p !== 'Kancing');
 const BERSISI_DALAM = ['Badan', 'LenganKanan', 'LenganKiri'];      // bagian yang punya material sisi dalam
+
+// Perpindahan sudut pandang: kamera diputar mengelilingi sumbu Y lewat jalur terpendek (azimut), sudut naik dan jarak di-lerp.
+// (Melerp vektor arah lurus lalu menormalkannya membuat kamera melintas lewat atas kepala baju saat depan <-> belakang.)
+function orbitLerp(from, to, e, out = new THREE.Vector3()) {
+  const rf = from.length() || 1, rt = to.length() || 1;
+  const af = Math.atan2(from.x, from.z), at = Math.atan2(to.x, to.z);
+  const ef = Math.asin(THREE.MathUtils.clamp(from.y / rf, -1, 1)), et = Math.asin(THREE.MathUtils.clamp(to.y / rt, -1, 1));
+  let da = at - af; da -= Math.round(da / (2 * Math.PI)) * 2 * Math.PI;      // jalur terpendek, paling jauh setengah putaran
+  const a = af + da * e, el = THREE.MathUtils.lerp(ef, et, e), r = THREE.MathUtils.lerp(rf, rt, e);
+  return out.set(Math.sin(a) * Math.cos(el) * r, Math.sin(el) * r, Math.cos(a) * Math.cos(el) * r);
+}
 
 const VIEWS = {               // arah kamera (three: depan PDH menghadap +z, kiri pemakai = +x)
   depan: [0, 0.1, 1], belakang: [0, 0.1, -1], kiri: [1, 0.1, 0.16], kanan: [-1, 0.1, 0.16],   // lengan panjang jatuh hampir tegak
@@ -519,6 +531,7 @@ export async function createPDH3D(container, options = {}) {
     fabricGrain: 0.5,                    // 0..2: serat kain yang terlihat dari jarak biasa (belang halus & garis benang); 0 = polos
     mannequin: false,                    // tampilkan manekin (manekin_pdh.glb, file terpisah) sejak awal
     mannequinParts: {},                  // { badan: true, kepala: true, tiang: true }
+    labelLogo: 'auto',                   // logo di label leher: 'auto' = file dari pdh.json (label.logo), false = label polos, atau URL gambar 5:6
     ...options,
   };
   const coarse = matchMedia('(pointer: coarse)').matches;
@@ -661,6 +674,39 @@ export async function createPDH3D(container, options = {}) {
   model.position.sub(center);
   scene.add(model);
   controls.target.set(0, 0, 0);
+
+  // --- label brand 5 x 6 cm di dalam leher belakang (sama dengan label kaos) ---
+  // pdh.glb tidak berisi label: mesh label dibuat dari kisi titik di pdh.json (koordinat model), lalu ditempel ke model.
+  // Tepi atasnya dijahit tepat di bawah kaki kerah, sisanya menggantung tegak; terlihat lewat bukaan kerah dari depan atas.
+  const LABEL_POLOS = 0xc8c7c2;
+  let labelMesh = null, labelTex = null;
+  if (info.label?.titik) {
+    const [nx, ny] = info.label.kisi, uv = new Float32Array(nx * ny * 2), idx = [];
+    for (let r = 0; r < ny; r++) for (let c = 0; c < nx; c++) { const i = r * nx + c; uv[2 * i] = c / (nx - 1); uv[2 * i + 1] = 1 - r / (ny - 1); }
+    for (let r = 0; r < ny - 1; r++) for (let c = 0; c < nx - 1; c++) { const a = r * nx + c; idx.push(a, a + nx, a + 1, a + 1, a + nx, a + nx + 1); }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(info.label.titik), 3));
+    g.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); g.setIndex(idx); g.computeVertexNormals();
+    labelMesh = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ color: LABEL_POLOS, roughness: 0.8, metalness: 0, side: THREE.DoubleSide }));
+    labelMesh.name = 'Label'; labelMesh.castShadow = labelMesh.receiveShadow = shadows;
+    model.add(labelMesh);                         // ikut geseran model; tidak ikut pick() dan tidak berubah warna
+  }
+  // gambar 5:6 (label 5 x 6 cm) menutup seluruh label; src = URL (relatif ke baseUrl), kanvas/gambar, atau null = label polos
+  async function setLabelLogo(src) {
+    if (!labelMesh) return false;
+    let tex = null;
+    if (src) {
+      if (typeof src === 'string') tex = await new THREE.TextureLoader().loadAsync(url(src));
+      else { tex = new THREE.Texture(src); tex.needsUpdate = true; }
+      tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = Math.min(8, maxAniso);
+    }
+    labelTex?.dispose(); labelTex = tex;
+    const m = labelMesh.material; m.map = tex; m.color.set(tex ? 0xffffff : LABEL_POLOS); m.needsUpdate = true;
+    requestRender();
+    return !!tex;
+  }
+  // saat badan manekin tampil label disembunyikan (tertutup leher manekin), sama dengan kaos
+  const syncLabel = () => { if (labelMesh) labelMesh.visible = !(mk.visible && mk.parts.badan); };
   const panLim = size.clone().multiplyScalar(0.5), panMin = panLim.clone().negate();      // titik pusat pandangan tidak bisa keluar dari PDH
 
   // --- manekin (opsional): file terpisah, baru dimuat saat pertama kali ditampilkan ---
@@ -671,7 +717,7 @@ export async function createPDH3D(container, options = {}) {
   function applyMannequinParts() {
     if (!mk.group) return;
     for (const [k, n] of Object.entries(MK_NODE)) { const ob = mk.group.getObjectByName(n); if (ob) ob.visible = !!mk.parts[k]; }
-    requestRender();
+    syncLabel(); requestRender();
   }
   function loadMannequin() {
     mk.loading ??= (async () => {
@@ -693,7 +739,7 @@ export async function createPDH3D(container, options = {}) {
     mk.visible = !!on;
     if (mk.visible) await loadMannequin();
     if (mk.group) mk.group.visible = mk.visible;
-    requestRender();
+    syncLabel(); requestRender();
   }
 
   // --- render sesuai kebutuhan ---
@@ -728,9 +774,8 @@ export async function createPDH3D(container, options = {}) {
     let t0 = null;
     viewAnim = (t) => {
       t0 ??= t; const k = Math.min(1, (t - t0) / ms), e = k < 0.5 ? 2 * k * k : 1 - (-2 * k + 2) ** 2 / 2;
-      const r = THREE.MathUtils.lerp(from.length(), to.length(), e);
       controls.target.copy(tFrom).multiplyScalar(1 - e);
-      camera.position.copy(from.clone().normalize().lerp(to.clone().normalize(), e).normalize().multiplyScalar(r)).add(controls.target);
+      orbitLerp(from, to, e, camera.position).add(controls.target);
       if (k >= 1) viewAnim = null;
     };
   }
@@ -907,8 +952,8 @@ export async function createPDH3D(container, options = {}) {
     renderer.setAnimationLoop(null); ro.disconnect(); controls.dispose();
     scene.traverse((c) => { if (c.isMesh) c.geometry.dispose(); });
     for (const p of PARTS) { mats[p].luar.dispose(); mats[p].dalam?.dispose(); }
-    [stitchN, seamN, weaveN, weaveInN, grainTex, designTex, fx.texA, fx.texB, scene.environment].forEach((t) => t?.dispose());
-    btnHole.dispose(); mkSkin.dispose(); mkSteel.dispose();
+    [stitchN, seamN, weaveN, weaveInN, grainTex, designTex, fx.texA, fx.texB, labelTex, scene.environment].forEach((t) => t?.dispose());
+    labelMesh?.material.dispose(); btnHole.dispose(); mkSkin.dispose(); mkSteel.dispose();
     pmrem.dispose(); renderer.dispose(); renderer.domElement.remove();
   }
 
@@ -925,6 +970,12 @@ export async function createPDH3D(container, options = {}) {
     setMannequinVisible,                                   // async: memuat manekin_pdh.glb saat pertama kali
     setMannequinParts(parts) { Object.assign(mk.parts, parts); applyMannequinParts(); },
     isMannequinVisible: () => mk.visible,
+    setLabelLogo,                                          // async: URL / kanvas / gambar 5:6 untuk label leher; null = label polos
+    get label() { return labelMesh; },                     // mesh label leher (null kalau pdh.json tidak punya "label")
   };
+  {                                                        // logo label bawaan (dari pdh.json / opsi)
+    const src = o.labelLogo === 'auto' ? info.label?.logo : o.labelLogo;
+    if (src) await setLabelLogo(src).catch((e) => console.warn('pdh3d: logo label tidak termuat', e));
+  }
   return api;
 }

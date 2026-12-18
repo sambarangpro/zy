@@ -4,7 +4,7 @@ import { useApp, type NameRow, type OrderDraft } from '@/app/store'
 import { navigate } from '@/app/router'
 import { waLink } from '@/app/Shell'
 import { Button, Chip, Eyebrow } from '@/components/ui/button'
-import { CATEGORY_LABEL, SIDE_LABEL, type Product } from '@/lib/catalog'
+import { CATEGORY_LABEL, productFor, productLabel, SIDE_LABEL, type Product } from '@/lib/catalog'
 import { finishNotes, techniqueLabel, type Design } from '@/lib/design'
 import { activeSeams } from '@/lib/model3d'
 import { fabricsFor, layerPrice, quote, SIZES, SIZE_SURCHARGE, type Size, type Quote } from '@/lib/pricing'
@@ -26,8 +26,10 @@ export function sizesOf(order: OrderDraft): Partial<Record<Size, number>> {
 
 export function OrderPage() {
   const { product: find, lastProductId, design: designOf, order, setOrder } = useApp()
-  const product = find(lastProductId)
-  const design = product ? designOf(product) : undefined
+  const base = find(lastProductId)
+  const design = base ? designOf(base) : undefined
+  // Kaos: harga, titik cetak & pratinjau mengikuti lengan yang dipilih di Studio
+  const product = base && design ? productFor(base, design.sleeve) : undefined
 
   if (!product || !design) {
     return (
@@ -102,7 +104,7 @@ function OrderForm({ product, design, order, setOrder }: { product: Product; des
             </div>
             <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2">
               <div>
-                <p className="mb-2 text-xs text-muted-foreground">{product.name}</p>
+                <p className="mb-2 text-xs text-muted-foreground">{productLabel(product)}</p>
                 <div className="flex flex-wrap gap-1.5">
                   {product.colorSlots.map((s) => (
                     <span key={s.key} className="inline-flex items-center gap-1.5 rounded-full border border-border bg-card py-1 pr-2.5 pl-1 text-xs">
@@ -387,7 +389,7 @@ function buildMessage({ product, design, order, sizes, q, fabricName, number }: 
   const lines: string[] = []
   lines.push(`*PESANAN SERAGAM — ${number}*`)
   lines.push('')
-  lines.push(`Model: ${product.name}`)
+  lines.push(`Model: ${productLabel(product)}`)
   lines.push(`Bahan: ${fabricName}`)
   lines.push(`Warna: ${product.colorSlots.map((s) => `${s.label} ${(design.colors[s.key] ?? s.default).toUpperCase()}`).join(', ')}`)
   for (const g of activeSeams(product.model3d, design)) lines.push(`Garis ${g.label.toLowerCase()}: ${g.text}, warna atas ${g.color.toUpperCase()}`)
