@@ -344,9 +344,10 @@ function photoProduct(m: MockupTemplate): Product {
 }
 
 /**
- * Susun katalog. Model 3D menggantikan mockup foto berkategori sama (PDH 3D menggantikan
- * foto PDH), mockup foto menggantikan ilustrasi berkategori sama, dan mockup contoh
- * ("demo_") disembunyikan bila sudah ada mockup asli.
+ * Susun katalog: hanya produk milik toko, yaitu model 3D (kaos, PDH) dan mockup foto dari Dasbor Admin.
+ * Ilustrasi contoh bawaan (polo, rompi, jaket, dll.) tidak ditampilkan. Model 3D menggantikan mockup foto
+ * berkategori sama (PDH 3D menggantikan foto PDH), dan mockup contoh ("demo_") disembunyikan bila sudah
+ * ada mockup asli.
  */
 export function buildCatalog(mockups: MockupTemplate[]): Product[] {
   const models = mockups.filter((m) => m.model3d)
@@ -355,8 +356,7 @@ export function buildCatalog(mockups: MockupTemplate[]): Product[] {
   const usable = (real.length ? real : photoMockups).filter((m) => m.frontImg)
   const replaced = new Set(usable.filter(replacedBy3D).map(categoryOf))
   const photos = usable.filter((m) => !replacedBy3D(m)).map(photoProduct)
-  const photoCats = new Set(photos.map((p) => p.category))
-  const arts = ART_SEEDS.filter((s) => s.model3d || !(s.kind === 'shirt' && s.category === 'pdh' && photoCats.has('pdh'))).map((s) =>
+  const arts = ART_SEEDS.filter((s) => s.model3d).map((s) =>
     artProduct(s, s.model3d ? models.find((m) => m.model3d === s.model3d) : undefined),
   )
   // Urutan rak: foto asli (atau model 3D penggantinya) di tengah agar jadi pusat perhatian.
