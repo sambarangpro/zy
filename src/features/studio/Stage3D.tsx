@@ -9,7 +9,7 @@ import type { Product } from '@/lib/catalog'
 import type { Design, DesignLayer } from '@/lib/design'
 import { cmToLayer, layerAtCm, layerCm, POLA_SIDE, SIDE_POLA, SIDE_VIEW, type Model3DSpec, type Viewer3D } from '@/lib/model3d'
 import { clamp } from '@/lib/format'
-import { cn } from '@/lib/utils'
+import { cn, isTouch } from '@/lib/utils'
 import { loadLayerAssets, type LayerAssets } from './render'
 import { applyColors, createViewer, drawDesign3D, turnTo } from './render3d'
 
@@ -218,7 +218,9 @@ export function Stage3D({ product, model, side, colors, seams, layers, selectedI
       )}
       {status === 'ready' && (
         <p className="pointer-events-none absolute top-2 left-1/2 w-max max-w-[calc(100%-1.5rem)] -translate-x-1/2 rounded-2xl bg-background/80 px-3 py-1 text-center text-[0.68rem] leading-snug text-balance text-muted-foreground backdrop-blur">
-          Seret untuk memutar · klik kanan / dua jari untuk menggeser · pilih logo dulu untuk memindahkannya
+          {isTouch
+            ? 'Geser untuk memutar · dua jari untuk menggeser · ketuk logo dulu untuk memindahkannya'
+            : 'Seret untuk memutar · klik kanan untuk menggeser · pilih logo dulu untuk memindahkannya'}
         </p>
       )}
 

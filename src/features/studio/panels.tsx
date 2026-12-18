@@ -46,7 +46,7 @@ import {
 import { polaWidth, type SeamSide } from '@/lib/model3d'
 import { layerPrice, zoneAt } from '@/lib/pricing'
 import { rupiah } from '@/lib/format'
-import { cn } from '@/lib/utils'
+import { cn, isTouch } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
 
 export function PanelTitle({ children, hint }: { children: ReactNode; hint?: ReactNode }) {
@@ -760,7 +760,9 @@ function FinishSteps({
         <StepHead n={embroidery ? 4 : 3}>Ukuran dan posisi</StepHead>
         <Slider label="Lebar" value={Math.round(layer.w * cmPerUnit)} min={2} max={Math.round(cmPerUnit)} suffix=" cm" onChange={(v) => onPreview({ w: v / cmPerUnit })} onCommit={onCommit} />
         <Slider label="Putar" value={Math.round(layer.rotation)} min={-180} max={180} suffix="°" onChange={(v) => onPreview({ rotation: v })} onCommit={onCommit} />
-        <p className="text-xs leading-relaxed text-muted-foreground">Untuk memindahkan: pilih gambarnya dulu, lalu seret gambar itu. Seret di tempat lain hanya memutar PDH; klik kanan atau dua jari untuk menggeser kanvas.</p>
+        <p className="text-xs leading-relaxed text-muted-foreground">{isTouch
+            ? 'Untuk memindahkan: ketuk gambarnya dulu, lalu geser gambar itu. Geser di tempat lain hanya memutar PDH; dua jari untuk menggeser kanvas.'
+            : 'Untuk memindahkan: pilih gambarnya dulu, lalu seret gambar itu. Seret di tempat lain hanya memutar PDH; klik kanan untuk menggeser kanvas.'}</p>
       </section>
     </div>
   )

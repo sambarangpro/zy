@@ -9,6 +9,7 @@ import { Box, Eye, Save, Upload, X } from 'lucide-react'
 import type { MockupTemplate, PrintZone, ViewSide } from '@/types'
 import { MODELS_3D, SIDE_VIEW, type Model3DKey, type Viewer3D } from '@/lib/model3d'
 import { SIDE_LABEL, zonesOf3D } from '@/lib/catalog'
+import { isTouch } from '@/lib/utils'
 import { FINISHES, FINISH_LABEL, type Finish } from '@/lib/design'
 import { applyColors, createViewer, drawDesign3D, turnTo } from '@/features/studio/render3d'
 
@@ -216,9 +217,10 @@ export function Mockup3DEditor({ item, onClose, onSave }: Props) {
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex h-screen w-screen flex-col overflow-hidden bg-background font-body text-[13px] text-foreground antialiased select-none">
+    <div className="fixed inset-0 z-50 flex h-[100dvh] w-screen flex-col overflow-hidden bg-background font-body text-[13px] text-foreground antialiased select-none">
       <input ref={hangerInput} type="file" accept="image/png,image/*" onChange={onHangerFile} className="hidden" />
-      <header className="z-50 flex h-16 shrink-0 items-center gap-3 border-b border-border bg-background/90 px-3 backdrop-blur-xl lg:px-4">
+      {/* HP & tablet tegak: dua baris (judul + simpan, lalu tombol sisi); layar lebar: satu baris */}
+      <header className="z-50 flex shrink-0 flex-wrap items-center gap-x-3 gap-y-2 border-b border-border bg-background/90 px-3 py-2 backdrop-blur-xl lg:h-16 lg:flex-nowrap lg:px-4 lg:py-0">
         <button
           type="button"
           onClick={onClose}
@@ -227,14 +229,14 @@ export function Mockup3DEditor({ item, onClose, onSave }: Props) {
         >
           <X className="size-4" />
         </button>
-        <div className="min-w-0 shrink">
+        <div className="min-w-0 flex-1 lg:flex-none lg:shrink">
           <p className="truncate text-[10px] font-medium tracking-[0.2em] text-muted-foreground uppercase">
             Mockup 3D · {category} · {zones.length} titik cetak
           </p>
           <h1 className="truncate font-display text-lg leading-tight">{name || model.title}</h1>
         </div>
 
-        <div className="mx-auto flex shrink-0 items-center gap-0.5 rounded-full border border-border bg-card p-1">
+        <div className="order-last mx-auto flex w-full shrink-0 items-center gap-0.5 rounded-full border border-border bg-card p-1 sm:max-w-md lg:order-none lg:w-auto lg:max-w-none">
           {SIDES.map((s) => (
             <button
               key={s}
@@ -243,7 +245,7 @@ export function Mockup3DEditor({ item, onClose, onSave }: Props) {
                 setSide(s)
                 setSelectedZone(null)
               }}
-              className={`cursor-pointer rounded-full px-3.5 py-1.5 text-[12px] font-medium whitespace-nowrap transition-colors ${
+              className={`flex-1 cursor-pointer rounded-full px-3.5 py-1.5 text-[12px] font-medium whitespace-nowrap transition-colors lg:flex-none ${
                 side === s ? 'bg-foreground text-background' : 'text-muted-foreground hover:text-foreground'
               }`}
             >
@@ -273,9 +275,10 @@ export function Mockup3DEditor({ item, onClose, onSave }: Props) {
         </div>
       </header>
 
-      <div className="relative flex flex-1 flex-row overflow-hidden">
+      {/* HP & tablet tegak: model 3D di atas, pengaturan di bawahnya; layar lebar: berdampingan */}
+      <div className="relative flex min-h-0 flex-1 flex-col overflow-hidden lg:flex-row">
         {/* Pratinjau 3D */}
-        <main className="relative flex-1 overflow-hidden bg-background">
+        <main className="relative h-[42%] shrink-0 overflow-hidden bg-background lg:h-auto lg:flex-1">
           <div ref={box} className="absolute inset-0" />
           {status === 'loading' && (
             <div className="pointer-events-none absolute inset-0 grid place-items-center">
@@ -291,14 +294,16 @@ export function Mockup3DEditor({ item, onClose, onSave }: Props) {
             </div>
           )}
           {status === 'ready' && (
-            <div className="pointer-events-none absolute bottom-4 left-1/2 -translate-x-1/2 rounded-full border border-border bg-card/90 px-3.5 py-1.5 text-[11px] text-muted-foreground shadow-sm">
-              Seret untuk memutar · klik kanan untuk menggeser · klik titik di daftar untuk melihat letaknya
+            <div className="pointer-events-none absolute bottom-3 left-1/2 w-max max-w-[calc(100%-1.5rem)] -translate-x-1/2 rounded-2xl border border-border bg-card/90 px-3.5 py-1.5 text-center text-[11px] leading-snug text-balance text-muted-foreground shadow-sm lg:bottom-4">
+              {isTouch
+                ? 'Geser untuk memutar · dua jari untuk menggeser · ketuk titik di daftar untuk melihat letaknya'
+                : 'Seret untuk memutar · klik kanan untuk menggeser · klik titik di daftar untuk melihat letaknya'}
             </div>
           )}
         </main>
 
         {/* Pengaturan */}
-        <aside className="z-30 flex w-[360px] shrink-0 flex-col overflow-y-auto border-l border-border bg-background">
+        <aside className="z-30 flex min-h-0 w-full flex-1 flex-col overflow-y-auto overscroll-contain border-t border-border bg-background lg:w-[360px] lg:flex-none lg:shrink-0 lg:border-t-0 lg:border-l">
           <section className="space-y-3 border-b border-border p-4">
             <div className="flex items-center gap-2">
               <span className="grid size-7 place-items-center rounded-lg bg-secondary text-foreground">

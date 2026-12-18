@@ -532,7 +532,7 @@ function Studio({ product, initial }: { product: Product; initial: Design }) {
 
         {/* Lembar bawah (HP & tablet) */}
         {sheet && (
-          <div className="absolute inset-x-0 bottom-0 z-30 max-h-[62%] overflow-y-auto rounded-t-[1.75rem] border-t border-border bg-background px-5 pt-3 pb-6 shadow-[0_-20px_40px_-20px_rgb(0_0_0/0.25)] animate-in slide-in-from-bottom-6 fade-in duration-300 lg:hidden">
+          <div className="absolute inset-x-0 bottom-0 z-30 mx-auto max-h-[62%] w-full max-w-2xl overflow-y-auto overscroll-contain rounded-t-[1.75rem] border-t border-border bg-background px-5 pt-3 pb-6 shadow-[0_-20px_40px_-20px_rgb(0_0_0/0.25)] animate-in slide-in-from-bottom-6 fade-in duration-300 sm:border-x lg:hidden">
             <div className="sticky top-0 -mx-5 -mt-3 mb-2 flex justify-between bg-background/95 px-5 pt-3 pb-1 backdrop-blur">
               <span className="mx-auto h-1 w-10 rounded-full bg-foreground/15" />
               <button onClick={() => setSheet(null)} aria-label="Tutup" className="absolute top-2 right-3 grid size-8 cursor-pointer place-items-center rounded-full hover:bg-foreground/5">

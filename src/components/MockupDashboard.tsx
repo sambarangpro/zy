@@ -2290,7 +2290,7 @@ export const MockupDashboard: React.FC<MockupDashboardProps> = ({
       {editing3D && <Mockup3DEditor key={editing3D.id} item={editing3D} onClose={() => setEditing3D(null)} onSave={handleSave3D} />}
 
       {/* Header Banner Dashboard */}
-      <div className="bg-foreground text-white rounded-3xl p-6 sm:p-8 border border-foreground shadow-xl flex flex-col md:flex-row md:items-center justify-between gap-4">
+      <div className="bg-foreground text-white rounded-3xl p-5 sm:p-8 border border-foreground shadow-xl flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
           <div className="flex items-center gap-2 text-xs font-semibold text-foreground uppercase tracking-wider mb-1">
             <Layers className="w-4 h-4" />
@@ -2309,7 +2309,7 @@ export const MockupDashboard: React.FC<MockupDashboardProps> = ({
           className="px-6 py-3.5 bg-foreground hover:bg-foreground/85 text-white font-semibold rounded-full text-xs sm:text-sm transition-all shadow-md shadow-black/5 flex items-center justify-center gap-2 shrink-0 cursor-pointer"
         >
           <Plus className="w-4 h-4" />
-          + Tambah Model Seragam Baru
+          Tambah Model Seragam Baru
         </button>
       </div>
 
@@ -4916,9 +4916,9 @@ export const MockupDashboard: React.FC<MockupDashboardProps> = ({
       )}
 
       {/* KATALOG MOCKUP SAYA */}
-      <div className="bg-white rounded-3xl p-6 sm:p-8 shadow-sm border border-border">
+      <div className="bg-white rounded-3xl p-4 sm:p-8 shadow-sm border border-border">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between mb-6 pb-3 border-b border-border gap-3">
-          <div className="flex items-center gap-2.5">
+          <div className="flex flex-wrap items-center gap-2.5">
             <h3 className="font-semibold text-foreground text-lg">
               Koleksi Model Mockup Seragam
             </h3>
@@ -4958,26 +4958,17 @@ export const MockupDashboard: React.FC<MockupDashboardProps> = ({
               <span>Pulihkan Database</span>
             </button>
 
-            {mockups.length > 0 && !isEditing && (
-              <button
-                onClick={handleOpenCreateNew}
-                className="px-4 py-2 bg-foreground hover:bg-foreground/85 text-white rounded-full text-xs font-semibold transition-all shadow-xs flex items-center gap-1.5 cursor-pointer ml-1"
-              >
-                <Plus className="w-4 h-4" />
-                Tambah Model Lain
-              </button>
-            )}
           </div>
         </div>
 
         {/* Security / Reassurance Notice Banner */}
-        <div className="mb-6 p-4 bg-gradient-to-r from-secondary via-secondary to-secondary rounded-2xl border border-border flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
-          <div className="flex items-center gap-3">
+        <div className="mb-6 p-4 bg-secondary rounded-2xl border border-border flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
+          <div className="flex items-start gap-3 sm:items-center">
             <div className="w-9 h-9 rounded-xl bg-secondary text-foreground flex items-center justify-center shrink-0 shadow-2xs">
               <ShieldCheck className="w-5 h-5" />
             </div>
             <div>
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
                 <span className="font-semibold text-foreground text-xs">
                   Penyimpanan Database Aman & Permanen
                 </span>
@@ -5032,7 +5023,7 @@ export const MockupDashboard: React.FC<MockupDashboardProps> = ({
         )}
         {mockups.length > 0 && (
           /* Grid Mockup Cards */
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4 sm:gap-6">
             {mockups.map((item) => {
               const isActive = activeMockupId === item.id
               const anglesCount = [item.frontImg, item.backImg, item.leftImg, item.rightImg].filter(
