@@ -1,18 +1,17 @@
 {
-  "name": "ZY Clothes - 3D Mockup Studio & Smart Pricing",
+  "id": "./",
+  "name": "ZY Clothes — Seragam & Konveksi Custom",
   "short_name": "ZY Clothes",
-  "description": "Aplikasi kustomisasi desain mockup seragam 3D & kalkulator pemesanan konveksi",
-  "start_url": "/",
+  "description": "Desain seragam di Studio 3D, hitung harga, lalu pesan langsung via WhatsApp.",
+  "lang": "id",
+  "start_url": "./",
+  "scope": "./",
   "display": "standalone",
-  "background_color": "#0a0a0c",
-  "theme_color": "#ff5e00",
-  "orientation": "portrait-primary",
+  "background_color": "#f6f5f1",
+  "theme_color": "#f6f5f1",
   "icons": [
-    {
-      "src": "/favicon.svg",
-      "sizes": "192x192 512x512",
-      "type": "image/svg+xml",
-      "purpose": "any maskable"
-    }
+    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
   ]
 }
