@@ -210,6 +210,10 @@
     position: absolute;
     inset: 0 auto auto 0;
     width: 100%;
+    max-width: none;
+    /* Tepi kertas sudah dari @page: tanpa tepi ganda, gambar desain lebih besar */
+    padding: 0 !important;
+    box-shadow: none;
     background: white;
     -webkit-print-color-adjust: exact;
     print-color-adjust: exact;

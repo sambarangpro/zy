@@ -22,7 +22,7 @@ import {
   Upload,
 } from 'lucide-react'
 import type { PrintZone, ViewSide } from '@/types'
-import { FABRIC_COLOR_DATABASE } from '@/data/fabricColors'
+import { SWATCHES, swatchOf } from '@/lib/colorGroups'
 import { SIDE_LABEL, type ColorSlot, type Product } from '@/lib/catalog'
 import {
   DEFAULT_PATCH,
@@ -69,10 +69,6 @@ function Label({ children }: { children: ReactNode }) {
 // ---------------------------------------------------------------
 // Warna kain
 // ---------------------------------------------------------------
-const SWATCHES = [
-  { name: 'Putih', code: 'PT-00', hex: '#ffffff' },
-  ...FABRIC_COLOR_DATABASE.map((s) => ({ name: s.name, code: s.code, hex: s.hex })),
-].filter((s, i, all) => all.findIndex((o) => o.hex.toLowerCase() === s.hex.toLowerCase()) === i)
 
 /** Satu garis jahitan badan (PDH 3D) di panel Warna. */
 export interface SeamControl extends DesignSeam {
@@ -115,7 +111,16 @@ export function ColorPanel({
   const slot = parts.some((s) => s.key === picked) ? picked : (slots[0]?.key ?? 'body')
   const setSlot = (key: string) => setPicked(key)
   const current = colors[slot] ?? '#ffffff'
-  const named = SWATCHES.find((s) => s.hex.toLowerCase() === current.toLowerCase())
+  const named = swatchOf(current)
+  // Warna yang sudah dipakai di bagian lain: satu ketuk untuk menyamakan
+  const used = parts.reduce<{ hex: string; parts: string[] }[]>((acc, s) => {
+    const hex = colors[s.key]?.toLowerCase()
+    if (!hex) return acc
+    const g = acc.find((x) => x.hex === hex)
+    if (g) g.parts.push(s.label)
+    else acc.push({ hex, parts: [s.label] })
+    return acc
+  }, [])
   return (
     <div>
       <PanelTitle hint="Warna diambil dari katalog kain pabrik, jadi hasil jahitan sesuai dengan yang Anda lihat.">Warna kain</PanelTitle>
@@ -138,6 +143,35 @@ export function ColorPanel({
             ))}
           </div>
         </>
+      )}
+      {parts.length > 1 && used.length > 0 && (
+        <div className="mb-5">
+          <Label>Warna yang sudah dipakai</Label>
+          <div className="space-y-1.5">
+            {used.map((g) => {
+              const sw = swatchOf(g.hex)
+              const active = g.hex === current.toLowerCase()
+              return (
+                <button
+                  key={g.hex}
+                  onClick={() => onSet(slot, g.hex)}
+                  aria-pressed={active}
+                  className={cn(
+                    'flex w-full cursor-pointer items-center gap-3 rounded-2xl border px-2.5 py-2 text-left transition-colors',
+                    active ? 'border-foreground' : 'border-border bg-card hover:border-foreground/35',
+                  )}
+                >
+                  <span className="size-8 shrink-0 rounded-full border border-foreground/15" style={{ background: g.hex }} />
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate text-sm">{sw ? sw.name : 'Warna khusus'}</span>
+                    <span className="block truncate text-[0.7rem] text-muted-foreground">{g.parts.join(', ')}</span>
+                  </span>
+                  <span className="shrink-0 text-[0.7rem] text-muted-foreground">{active ? 'Dipakai' : 'Pakai'}</span>
+                </button>
+              )
+            })}
+          </div>
+        </div>
       )}
       <Label>Katalog warna</Label>
       <div className="grid grid-cols-7 gap-2">

@@ -4,16 +4,32 @@ import type { Product } from '@/lib/catalog'
 import type { Design } from '@/lib/design'
 import { renderSides } from '@/features/studio/exportSheet'
 
-/** Gambar kecil tiap sisi desain (untuk ringkasan pesanan & SPK). */
-export function useDesignPreviews(product: Product | undefined, design: Design | undefined, height = 480) {
-  const [previews, setPreviews] = useState<{ side: ViewSide; src: string }[]>([])
+export interface DesignPreview {
+  side: ViewSide
+  src: string
+  /** Lebar ÷ tinggi gambar setelah dipangkas. */
+  aspect: number
+}
+
+/**
+ * Gambar tiap sisi desain untuk ringkasan pesanan, SPK & invoice: semua sisi (termasuk tampak samping),
+ * tepi kosong di sekeliling baju dipangkas agar baju tampil sebesar mungkin.
+ */
+export function useDesignPreviews(product: Product | undefined, design: Design | undefined, height = 1100) {
+  const [previews, setPreviews] = useState<DesignPreview[]>([])
   const key = design ? `${design.updatedAt}|${JSON.stringify(design.colors)}|${design.layers.length}` : ''
   useEffect(() => {
     if (!product || !design) return
     let alive = true
-    renderSides(product, design, height)
+    renderSides(product, design, height, true)
       .then((parts) => {
-        if (alive) setPreviews(parts.map((p) => ({ side: p.side, src: p.canvas.toDataURL('image/png') })))
+        if (!alive) return
+        setPreviews(
+          parts.map((p) => {
+            const c = trim(p.canvas)
+            return { side: p.side, src: c.toDataURL('image/png'), aspect: c.width / c.height }
+          }),
+        )
       })
       .catch(() => alive && setPreviews([]))
     return () => {
@@ -22,4 +38,38 @@ export function useDesignPreviews(product: Product | undefined, design: Design |
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [product, key, height])
   return previews
+}
+
+/** Pangkas tepi kosong (transparan atau sewarna latar di pojok), sisakan sedikit ruang. */
+function trim(src: HTMLCanvasElement) {
+  const { width: W, height: H } = src
+  let data: Uint8ClampedArray
+  try {
+    data = src.getContext('2d', { willReadFrequently: true })!.getImageData(0, 0, W, H).data
+  } catch {
+    return src
+  }
+  const bg = [data[0]!, data[1]!, data[2]!, data[3]!]
+  const empty = (i: number) =>
+    data[i + 3]! < 12 || (Math.abs(data[i]! - bg[0]!) + Math.abs(data[i + 1]! - bg[1]!) + Math.abs(data[i + 2]! - bg[2]!) < 24 && Math.abs(data[i + 3]! - bg[3]!) < 12)
+  let x0 = W, y0 = H, x1 = -1, y1 = -1
+  for (let y = 0; y < H; y++)
+    for (let x = 0; x < W; x++)
+      if (!empty((y * W + x) * 4)) {
+        if (x < x0) x0 = x
+        if (x > x1) x1 = x
+        if (y < y0) y0 = y
+        if (y > y1) y1 = y
+      }
+  if (x1 < 0) return src
+  const pad = Math.round(Math.max(x1 - x0, y1 - y0) * 0.02)
+  x0 = Math.max(0, x0 - pad)
+  y0 = Math.max(0, y0 - pad)
+  x1 = Math.min(W - 1, x1 + pad)
+  y1 = Math.min(H - 1, y1 + pad)
+  const out = document.createElement('canvas')
+  out.width = x1 - x0 + 1
+  out.height = y1 - y0 + 1
+  out.getContext('2d')!.drawImage(src, x0, y0, out.width, out.height, 0, 0, out.width, out.height)
+  return out
 }

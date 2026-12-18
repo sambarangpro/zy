@@ -1,14 +1,15 @@
 // Lembar cetak: SPK (untuk produksi) atau Invoice (untuk pelanggan).
+import type { DesignPreview } from './useDesignPreviews'
 import { createPortal } from 'react-dom'
 import { useEffect } from 'react'
 import { Printer, X } from 'lucide-react'
 import type { OrderDraft } from '@/app/store'
-import type { ViewSide } from '@/types'
 import { ZyLogo } from '@/components/brand/ZyLogo'
 import { Button, Chip } from '@/components/ui/button'
 import { productLabel, SIDE_LABEL, type Product } from '@/lib/catalog'
 import { finishNotes, techniqueLabel, type Design } from '@/lib/design'
 import { activeSeams, pitaText, reflectiveText } from '@/lib/model3d'
+import { colorGroups, colorName } from '@/lib/colorGroups'
 import { layerPrice, SIZES, type Quote, type Size } from '@/lib/pricing'
 import { rupiah } from '@/lib/format'
 import { SHOP } from '@/config/shop'
@@ -25,7 +26,7 @@ interface Props {
   sizes: Partial<Record<Size, number>>
   q: Quote
   fabricName: string
-  previews: { side: ViewSide; src: string }[]
+  previews: DesignPreview[]
 }
 
 const fmtDate = (d?: string | Date) =>
@@ -103,30 +104,31 @@ export function PrintSheet({ mode, onMode, onClose, number, product, design, ord
           </div>
 
           {/* Gambar desain */}
-          <div className="mt-5 flex flex-wrap justify-center gap-4 rounded-lg border border-neutral-200 bg-neutral-50 p-3">
+          {/* Semua sisi dalam satu baris selebar kertas: lebar tiap gambar sebanding bentuknya, jadi tingginya sama */}
+          <div className="mt-5 flex items-end justify-center gap-3 rounded-lg border border-neutral-200 bg-neutral-50 px-3 pt-3 pb-2 break-inside-avoid">
             {previews.map((p) => (
-              <figure key={p.side} className="text-center">
-                <img src={p.src} alt="" className="h-[58mm] w-auto object-contain" />
-                <figcaption className="text-[9px] tracking-widest text-neutral-500 uppercase">{SIDE_LABEL[p.side]}</figcaption>
+              <figure key={p.side} className="min-w-0 text-center" style={{ flex: `${p.aspect} 1 0`, maxWidth: `${p.aspect * 115}mm` }}>
+                <img src={p.src} alt="" className="block h-auto w-full" />
+                <figcaption className="mt-1 text-[9px] tracking-widest text-neutral-500 uppercase">{SIDE_LABEL[p.side]}</figcaption>
               </figure>
             ))}
           </div>
 
           <div className="mt-5 grid grid-cols-[1fr_1.3fr] gap-6">
             <Info title="Warna kain">
-              {product.colorSlots.map((s) => {
-                const hex = design.colors[s.key] ?? s.default
-                return (
-                  <p key={s.key} className="flex items-center gap-2">
-                    <span className="inline-block size-3 rounded-full border border-neutral-300" style={{ background: hex }} />
-                    {s.label} <span className="tabular-nums text-neutral-500">{hex.toUpperCase()}</span>
-                  </p>
-                )
-              })}
+              {colorGroups(product, design).map((g) => (
+                <div key={g.hex} className="mb-1.5 flex items-start gap-2">
+                  <span className="mt-[3px] inline-block size-3 shrink-0 rounded-full border border-neutral-300" style={{ background: g.hex }} />
+                  <div>
+                    <p className="font-medium tabular-nums">{colorName(g)}</p>
+                    <p className="text-neutral-600">{g.parts.join(', ')}</p>
+                  </div>
+                </div>
+              ))}
               {activeSeams(product.model3d, design).map((g) => (
                 <p key={g.side} className="flex items-center gap-2">
-                  <span className="inline-block size-3 rounded-full border border-neutral-300" style={{ background: g.color }} />
-                  Garis {g.label.toLowerCase()} {g.text} · atas <span className="tabular-nums text-neutral-500">{g.color.toUpperCase()}</span>
+                  <span className="inline-block h-px w-3 bg-neutral-500" />
+                  Garis {g.label.toLowerCase()} {g.text}
                 </p>
               ))}
               {reflectiveText(design.reflective, design.layers) && (

@@ -2,14 +2,16 @@
 import type { ViewSide } from '@/types'
 import { productLabel, SIDE_LABEL, type Product } from '@/lib/catalog'
 import type { Design } from '@/lib/design'
+import { colorGroups } from '@/lib/colorGroups'
 import { productRig, renderToCanvas, sidesShowing } from './render'
 
 /** Gambar setiap sisi yang dipakai (sisi tanpa desain tetap disertakan bila depan/belakang). */
-export async function renderSides(product: Product, design: Design, height: number) {
+/** Sisi yang digambar: depan & belakang + sisi berdesain; `allSides` = semua sisi (SPK/invoice). */
+export async function renderSides(product: Product, design: Design, height: number, allSides = false) {
   // Produk 3D: tangkapan layar model (three.js hanya dimuat bila perlu)
-  if (product.model3d) return (await import('./render3d')).render3DSides(product, design, height)
+  if (product.model3d) return (await import('./render3d')).render3DSides(product, design, height, allSides)
   const used = sidesShowing(design.layers, await productRig(product))
-  const sides = product.sides.filter((s) => s === 'front' || s === 'back' || used.has(s))
+  const sides = product.sides.filter((s) => allSides || s === 'front' || s === 'back' || used.has(s))
   const canvases = await Promise.all(sides.map((s) => renderToCanvas(product, s, design.colors, design.layers, height)))
   return sides.map((side, i) => ({ side, canvas: canvases[i]! }))
 }
@@ -54,8 +56,9 @@ export async function exportDesignSheet(product: Product, design: Design) {
   // Keterangan warna
   g.font = '400 24px Inter, sans-serif'
   let cx = pad
-  for (const slot of product.colorSlots) {
-    const hex = design.colors[slot.key] ?? slot.default
+  // Satu keterangan per warna: kode + bagian yang memakainya
+  for (const grp of colorGroups(product, design)) {
+    const hex = grp.hex
     g.fillStyle = hex
     g.beginPath()
     g.arc(cx + 14, height - 58, 14, 0, Math.PI * 2)
@@ -63,7 +66,7 @@ export async function exportDesignSheet(product: Product, design: Design) {
     g.strokeStyle = 'rgba(0,0,0,0.2)'
     g.stroke()
     g.fillStyle = '#3a3a3a'
-    const label = `${slot.label} ${hex.toUpperCase()}`
+    const label = `${grp.code ? `${grp.code} ` : ''}${hex.toUpperCase()} · ${grp.parts.join(', ')}`
     g.fillText(label, cx + 38, height - 50)
     cx += 38 + g.measureText(label).width + 44
   }

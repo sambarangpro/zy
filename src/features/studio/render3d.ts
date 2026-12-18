@@ -381,7 +381,7 @@ export function render3DFront(model: Model3DSpec, colors: Record<string, string>
 }
 
 /** Gambar sisi-sisi produk 3D (depan & belakang selalu; lengan bila ada desainnya). */
-export function render3DSides(product: Product, design: Design, height: number) {
+export function render3DSides(product: Product, design: Design, height: number, allSides = false) {
   const job = queue.then(async () => {
     const model = product.model3d
     if (!model) throw new Error('bukan produk 3D')
@@ -393,7 +393,7 @@ export function render3DSides(product: Product, design: Design, height: number) 
     kaos.updateDesign()
 
     const used = new Set(layers.map((l) => l.side))
-    const sides = product.sides.filter((s) => s === 'front' || s === 'back' || used.has(s))
+    const sides = product.sides.filter((s) => allSides || s === 'front' || s === 'back' || used.has(s))
     const scale = height / (Math.max(1, box.clientHeight) * kaos.renderer.getPixelRatio())
     const out: { side: ViewSide; canvas: HTMLCanvasElement }[] = []
     for (const side of sides) {

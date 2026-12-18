@@ -7,6 +7,7 @@ import { Button, Chip, Eyebrow } from '@/components/ui/button'
 import { CATEGORY_LABEL, productFor, productLabel, SIDE_LABEL, type Product } from '@/lib/catalog'
 import { finishNotes, techniqueLabel, type Design } from '@/lib/design'
 import { activeSeams, pitaText, reflectiveText } from '@/lib/model3d'
+import { colorGroups, colorName } from '@/lib/colorGroups'
 import { fabricsFor, layerPrice, quote, SIZES, SIZE_SURCHARGE, type Size, type Quote } from '@/lib/pricing'
 import { rupiah, uid } from '@/lib/format'
 import { cn } from '@/lib/utils'
@@ -105,16 +106,20 @@ function OrderForm({ product, design, order, setOrder }: { product: Product; des
             <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2">
               <div>
                 <p className="mb-2 text-xs text-muted-foreground">{productLabel(product)}</p>
-                <div className="flex flex-wrap gap-1.5">
-                  {product.colorSlots.map((s) => (
-                    <span key={s.key} className="inline-flex items-center gap-1.5 rounded-full border border-border bg-card py-1 pr-2.5 pl-1 text-xs">
-                      <span className="size-4 rounded-full border border-foreground/15" style={{ background: design.colors[s.key] }} />
-                      {s.label}
-                    </span>
+                <div className="mb-2 space-y-1.5">
+                  {colorGroups(product, design).map((g) => (
+                    <div key={g.hex} className="flex items-start gap-2 rounded-2xl border border-border bg-card px-2.5 py-1.5 text-xs">
+                      <span className="mt-0.5 size-4 shrink-0 rounded-full border border-foreground/15" style={{ background: g.hex }} />
+                      <span className="min-w-0">
+                        <span className="block font-medium">{colorName(g)}</span>
+                        <span className="block text-muted-foreground">{g.parts.join(', ')}</span>
+                      </span>
+                    </div>
                   ))}
+                </div>
+                <div className="flex flex-wrap gap-1.5">
                   {activeSeams(product.model3d, design).map((g) => (
-                    <span key={g.side} className="inline-flex items-center gap-1.5 rounded-full border border-border bg-card py-1 pr-2.5 pl-1 text-xs">
-                      <span className="size-4 rounded-full border border-foreground/15" style={{ background: g.color }} />
+                    <span key={g.side} className="inline-flex items-center gap-1.5 rounded-full border border-border bg-card px-2.5 py-1 text-xs">
                       Garis {g.label.toLowerCase()} {g.text}
                     </span>
                   ))}
@@ -397,8 +402,9 @@ function buildMessage({ product, design, order, sizes, q, fabricName, number }: 
   lines.push('')
   lines.push(`Model: ${productLabel(product)}`)
   lines.push(`Bahan: ${fabricName}`)
-  lines.push(`Warna: ${product.colorSlots.map((s) => `${s.label} ${(design.colors[s.key] ?? s.default).toUpperCase()}`).join(', ')}`)
-  for (const g of activeSeams(product.model3d, design)) lines.push(`Garis ${g.label.toLowerCase()}: ${g.text}, warna atas ${g.color.toUpperCase()}`)
+  lines.push('Warna:')
+  for (const g of colorGroups(product, design)) lines.push(`• ${colorName(g)}: ${g.parts.join(', ')}`)
+  for (const g of activeSeams(product.model3d, design)) lines.push(`Garis ${g.label.toLowerCase()}: ${g.text}`)
   const pita = reflectiveText(design.reflective, design.layers)
   if (pita) lines.push(pita)
   const layers = design.layers.filter((l) => !l.hidden)
