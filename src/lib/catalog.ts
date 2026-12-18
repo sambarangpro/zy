@@ -10,7 +10,7 @@ import type { Finish } from '@/lib/design'
 import type { GarmentKind } from '@/features/garment-art/art-data'
 import { FABRICS, PRINT_ZONES } from '@/data/garments'
 import { assetUrl } from '@/lib/assets'
-import { allZones3d, MODELS_3D, modelVariant, sideScale3d, SLEEVE_LABEL, sleevesOf, zones3d, type Model3DKey, type Model3DSpec, type SleeveId } from '@/lib/model3d'
+import { allZones3d, MODELS_3D, modelVariant, RAGLAN_GREY, sideScale3d, SLEEVE_LABEL, sleevesOf, zones3d, type Model3DKey, type Model3DSpec, type SleeveId } from '@/lib/model3d'
 
 export type ProductSource =
   | { type: 'art'; kind: GarmentKind }
@@ -128,8 +128,8 @@ const ART_SEEDS: ArtSeed[] = [
     description: 'Kaos raglan dua warna: lengan menyambung sampai kerah. Cocok untuk komunitas, olahraga, dan event.',
     details: ['Combed 24s / 30s', 'Lengan pendek, 3/4, panjang', 'Pratinjau 3D'],
     body: '#ffffff',
-    sleeves: '#1f2a44',
-    trim: '#ffffff',
+    sleeves: RAGLAN_GREY,
+    trim: RAGLAN_GREY,
     model3d: 'kaos-raglan',
   },
   {

@@ -104,20 +104,30 @@ export function ColorPanel({
   seams?: SeamControl[]
   onSeam?: (side: SeamSide, patch: Partial<DesignSeam>, live?: boolean) => void
 }) {
-  const [picked, setSlot] = useState(slots[0]?.key ?? 'body')
+  const [picked, setPicked] = useState(slots[0]?.key ?? 'body')
+  // Bagian di atas garis jahitan yang aktif ikut daftar Bagian, tepat setelah Badan
+  const seamParts = (seams ?? []).filter((g) => g.on).map((g) => ({ key: g.colorKey, label: `${g.label} atas` }))
+  const parts = slots.flatMap((s, i) => (i === 0 ? [s, ...seamParts] : [s]))
   // Bagian yang hilang (mis. garis jahitan dimatikan) → kembali ke bagian pertama
-  const valid = [...slots.map((s) => s.key), ...(seams ?? []).filter((g) => g.on).map((g) => g.colorKey)]
-  const slot = valid.includes(picked) ? picked : (slots[0]?.key ?? 'body')
+  const slot = parts.some((s) => s.key === picked) ? picked : (slots[0]?.key ?? 'body')
+  // Memilih bagian dari bawah panel (garis jahitan) → gulir ke daftar Bagian agar katalog warnanya terlihat
+  const partsRef = useRef<HTMLDivElement>(null)
+  const setSlot = (key: string, reveal = false) => {
+    setPicked(key)
+    if (reveal) requestAnimationFrame(() => partsRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }))
+  }
   const current = colors[slot] ?? '#ffffff'
   const named = SWATCHES.find((s) => s.hex.toLowerCase() === current.toLowerCase())
   return (
     <div>
       <PanelTitle hint="Warna diambil dari katalog kain pabrik, jadi hasil jahitan sesuai dengan yang Anda lihat.">Warna kain</PanelTitle>
-      {slots.length > 1 && (
+      {parts.length > 1 && (
         <>
-          <Label>Bagian</Label>
+          <div ref={partsRef} className="scroll-mt-4">
+            <Label>Bagian</Label>
+          </div>
           <div className="mb-5 flex flex-wrap gap-1.5">
-            {slots.map((s) => (
+            {parts.map((s) => (
               <button
                 key={s.key}
                 onClick={() => setSlot(s.key)}
@@ -183,7 +193,7 @@ export function ColorPanel({
         <div className="mt-7">
           <Label>Garis jahitan badan</Label>
           <p className="-mt-1 mb-3 text-xs leading-relaxed text-muted-foreground">
-            Sambungan kain mendatar di dada atau punggung. Bagian atasnya bisa diberi warna lain.
+            Sambungan kain mendatar di dada atau punggung. Bagian atasnya bisa diberi warna lain lewat daftar Bagian.
           </p>
           <div className="space-y-2">
             {seams.map((g) => (
@@ -199,7 +209,7 @@ export function ColorPanel({
                     aria-label={`Garis ${g.label.toLowerCase()}`}
                     onClick={() => {
                       onSeam(g.side, { on: !g.on })
-                      if (!g.on) setSlot(g.colorKey)
+                      if (!g.on) setSlot(g.colorKey, true)
                     }}
                     className={cn(
                       'relative h-6 w-11 shrink-0 cursor-pointer rounded-full transition-colors',
@@ -221,16 +231,7 @@ export function ColorPanel({
                       onChange={(v) => onSeam(g.side, { heightCm: v }, true)}
                       onCommit={onCommit}
                     />
-                    <button
-                      onClick={() => setSlot(g.colorKey)}
-                      className={cn(
-                        'inline-flex h-8 cursor-pointer items-center gap-2 rounded-full border pr-3 pl-1.5 text-xs transition-colors',
-                        slot === g.colorKey ? 'border-foreground bg-foreground text-background' : 'border-foreground/12 hover:border-foreground/35',
-                      )}
-                    >
-                      <span className="size-5 rounded-full border border-foreground/15" style={{ background: colors[g.colorKey] }} />
-                      Warna {g.label.toLowerCase()} atas
-                    </button>
+                    <p className="text-xs text-muted-foreground">Warna bagian atasnya dipilih di daftar Bagian: “{g.label} atas”.</p>
                   </div>
                 )}
               </div>

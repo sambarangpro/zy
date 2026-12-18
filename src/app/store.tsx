@@ -56,6 +56,14 @@ const Ctx = createContext<AppState | null>(null)
 
 const DESIGNS_KEY = 'designs_v2'
 
+/** Raglan sempat tayang dengan lengan navy bawaan; desain yang masih memakai warna bawaan lama itu ikut warna bawaan baru. */
+function oldRaglanDefaults(d: Design): Design {
+  const c = d.colors
+  if (d.productId !== 'kaos-raglan' || c.sleeves !== '#1f2a44' || (c.trim && c.trim !== '#ffffff')) return d
+  const { sleeves: _s, trim: _t, ...rest } = c
+  return { ...d, colors: rest }
+}
+
 export function AppProvider({ children }: { children: ReactNode }) {
   const [stored, setMockups] = useState<MockupTemplate[]>(() => getMockupList())
   // Mockup 3D bawaan selalu ikut (agar kaos 3D bisa diatur dari Dasbor Admin)
@@ -71,7 +79,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     Promise.all([syncMockupsWithDisk().catch(() => []), kvGet<Record<string, Design>>(DESIGNS_KEY)]).then(([synced, saved]) => {
       if (!alive) return
       if (synced.length) setMockups(synced)
-      if (saved) setDesigns(Object.fromEntries(Object.entries(saved).map(([id, d]) => [id, withKnownFonts(d)])))
+      if (saved) setDesigns(Object.fromEntries(Object.entries(saved).map(([id, d]) => [id, withKnownFonts(oldRaglanDefaults(d))])))
       setReady(true)
     })
     return () => {

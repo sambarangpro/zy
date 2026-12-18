@@ -242,7 +242,10 @@ export const KAOS_ONECK: Model3DSpec = {
   zoneMeta: KAOS_ZONES,
 }
 
-/** Kaos raglan: produk sendiri (badan putih, lengan sampai kerah navy; pelanggan bebas menggantinya). */
+/** Raglan mulai dari badan putih dengan lengan & kerah abu-abu muda, agar potongannya langsung terlihat. */
+export const RAGLAN_GREY = '#cfd1d4'
+
+/** Kaos raglan: produk sendiri (lengan menyambung sampai kerah; pelanggan bebas mengganti warnanya). */
 export const KAOS_RAGLAN: Model3DSpec = {
   label: 'kaos raglan',
   title: 'Kaos Raglan 3D',
@@ -253,8 +256,8 @@ export const KAOS_RAGLAN: Model3DSpec = {
   variants: { pendek: asInfo(raglanPendek), '34': asInfo(raglan34), panjang: asInfo(raglanPanjang) },
   slots: [
     { key: 'body', label: 'Badan', default: '#ffffff', fabric: true },
-    { key: 'sleeves', label: 'Lengan & bahu', default: '#1f2a44', fabric: false },
-    { key: 'trim', label: 'Kerah rib', default: '#ffffff', fabric: true },
+    { key: 'sleeves', label: 'Lengan & bahu', default: RAGLAN_GREY, fabric: false },
+    { key: 'trim', label: 'Kerah rib', default: RAGLAN_GREY, fabric: false },
   ],
   parts: { body: ['Badan'], sleeves: ['LenganKanan', 'LenganKiri'], trim: ['Kerah'] },
   effects: false,
