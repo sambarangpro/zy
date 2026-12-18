@@ -8,7 +8,7 @@ import { ZyLogo } from '@/components/brand/ZyLogo'
 import { Button, Chip } from '@/components/ui/button'
 import { productLabel, SIDE_LABEL, type Product } from '@/lib/catalog'
 import { finishNotes, techniqueLabel, type Design } from '@/lib/design'
-import { activeSeams } from '@/lib/model3d'
+import { activeSeams, reflectiveText } from '@/lib/model3d'
 import { layerPrice, SIZES, type Quote, type Size } from '@/lib/pricing'
 import { rupiah } from '@/lib/format'
 import { SHOP } from '@/config/shop'
@@ -129,6 +129,12 @@ export function PrintSheet({ mode, onMode, onClose, number, product, design, ord
                   Garis {g.label.toLowerCase()} {g.text} · atas <span className="tabular-nums text-neutral-500">{g.color.toUpperCase()}</span>
                 </p>
               ))}
+              {reflectiveText(design.reflective) && (
+                <p className="flex items-center gap-2">
+                  <span className="inline-block size-3 rounded-full border border-neutral-300 bg-[linear-gradient(135deg,#d9dadc,#9ea1a6)]" />
+                  {reflectiveText(design.reflective)}
+                </p>
+              )}
             </Info>
             <Info title="Detail sablon / bordir">
               {layers.length === 0 && <p>Polos.</p>}

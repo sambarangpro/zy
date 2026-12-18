@@ -11,7 +11,7 @@
 // modelVariant(model, lengan) memberi spesifikasi dengan info lengan itu.
 // ==========================================================
 import type { PrintZone, ViewSide } from '@/types'
-import { layerAspect, type Design, type DesignLayer, type Finish, type PatchStyle, type StitchColor, type ThreadSize } from '@/lib/design'
+import { layerAspect, type Design, type DesignLayer, type DesignReflective, type Finish, type PatchStyle, type ReflectiveEdgePosition, type ReflectivePlacement, type StitchColor, type ThreadSize } from '@/lib/design'
 import kaosPendek from '@/data/kaos/kaos_oneck.json'
 import kaos34 from '@/data/kaos/kaos_oneck_34.json'
 import kaosPanjang from '@/data/kaos/kaos_oneck_lp.json'
@@ -122,6 +122,9 @@ export interface Viewer3D {
   dispose(): void
   /** Hanya model yang punya garis jahitan badan (PDH). */
   setSeam?(side: SeamSide, opt: { on?: boolean; heightCm?: number; color?: string | null }): SeamState | null
+  /** Hanya PDH 5.2+: pita reflektif & pratinjau cahaya malam. */
+  setReflective?(opt: Partial<DesignReflective>): void
+  setNightView?(on: boolean): void
   /** Hanya model yang kanvasnya bisa digeser (PDH). */
   setDragMode?(mode: 'putar' | 'geser'): void
   /** Hanya model dengan efek teknik (PDH 4.8+): kosongkan kanvas desain + efeknya. */
@@ -175,6 +178,8 @@ export interface Model3DSpec {
   zoneMeta: Record<string, { name: string; price: number }>
   /** Penampilnya bisa menampilkan efek teknik (sablon DTF/plastisol, bordir, bordir 3D, emblem). */
   effects: boolean
+  /** Bisa diberi pita reflektif (PDH 5.2). */
+  reflective?: boolean
   /** Kaos: model yang dibuka penampil ('kaos' = O-neck, 'raglan'). */
   kaosModel?: 'kaos' | 'raglan'
   /** Info tiap pilihan lengan (`info` = lengan bawaan). Kosong = tanpa pilihan lengan. */
@@ -301,6 +306,7 @@ export const PDH_LENGAN_PANJANG: Model3DSpec = {
     buttons: ['Kancing'],
   },
   effects: true,
+  reflective: true,
   zoneMeta: {
     atas_saku_kiri: { name: 'Atas Saku Kiri', price: 10000 },
     atas_saku_kanan: { name: 'Atas Saku Kanan', price: 10000 },
@@ -454,4 +460,66 @@ export function polaWidth(model: Model3DSpec, side: ViewSide) {
 export function sideScale3d(model: Model3DSpec): Record<ViewSide, number> {
   const front = polaWidth(model, 'front')
   return { front: 1, back: polaWidth(model, 'back') / front, left: polaWidth(model, 'left') / front, right: polaWidth(model, 'right') / front }
+}
+
+// ---------------------------------------------------------------
+// Pita reflektif (PDH 5.2). Pilihannya sama dengan REFLECTIVE di pdh3d.js; disalin ke sini agar
+// panel, ringkasan pesanan & lembar produksi tidak perlu memuat modul 3D (three.js).
+// ---------------------------------------------------------------
+export const REFLECTIVE_OPTIONS = {
+  placements: [
+    { id: 'dada', name: 'Melingkar dada', hint: 'di bawah saku' },
+    { id: 'pinggang', name: 'Melingkar pinggang', hint: '' },
+    { id: 'lengan', name: 'Melingkar lengan', hint: '' },
+    { id: 'bahu', name: 'Melintang bahu', hint: '' },
+  ] as { id: ReflectivePlacement; name: string; hint: string }[],
+  widthCm: { min: 1, max: 5, step: 0.5 },
+  edgePositions: [
+    { id: 'tanpa', name: 'Tanpa' },
+    { id: 'atas', name: 'Atas saja' },
+    { id: 'bawah', name: 'Bawah saja' },
+    { id: 'keduanya', name: 'Atas & bawah' },
+  ] as { id: ReflectiveEdgePosition; name: string }[],
+  edgeColors: [
+    { id: 'oranye', name: 'Oranye stabilo', hex: '#ff5a14' },
+    { id: 'hijau', name: 'Hijau stabilo', hex: '#a6ff1c' },
+  ] as { id: DesignReflective['edge']['color']; name: string; hex: string }[],
+  edgeWidthCm: { min: 0, max: 3, step: 0.5 },
+}
+
+/** Bawaan pdh3d.js: mati, dada + lengan, 2 cm, tanpa tepi (oranye, 1 cm). */
+export const DEFAULT_REFLECTIVE: DesignReflective = {
+  on: false,
+  placements: { dada: true, pinggang: false, lengan: true, bahu: false },
+  widthCm: 2,
+  edge: { position: 'tanpa', color: 'oranye', widthCm: 1 },
+}
+
+/** Pengaturan pita lengkap (yang tersimpan bisa sebagian / kosong). */
+export function reflectiveOf(r?: Partial<DesignReflective>): DesignReflective {
+  return {
+    on: r?.on ?? DEFAULT_REFLECTIVE.on,
+    placements: { ...DEFAULT_REFLECTIVE.placements, ...r?.placements },
+    widthCm: r?.widthCm ?? DEFAULT_REFLECTIVE.widthCm,
+    edge: { ...DEFAULT_REFLECTIVE.edge, ...r?.edge },
+  }
+}
+
+/** Letak pita yang dipilih (hanya bila pita dipakai). */
+export function reflectivePlacements(r?: Partial<DesignReflective>) {
+  const p = reflectiveOf(r)
+  return p.on ? REFLECTIVE_OPTIONS.placements.filter((l) => p.placements[l.id]) : []
+}
+
+const cm = (v: number) => `${v.toLocaleString('id-ID', { maximumFractionDigits: 1 })} cm`
+
+/** Catatan pita untuk ringkasan, WhatsApp & lembar produksi (kosong bila tanpa pita). Sama dengan teksPita() di demo. */
+export function reflectiveText(r?: Partial<DesignReflective>): string {
+  const p = reflectiveOf(r)
+  if (!p.on) return ''
+  const letak = reflectivePlacements(p).map((l) => l.name.toLowerCase()).join(', ') || 'belum dipilih'
+  const color = REFLECTIVE_OPTIONS.edgeColors.find((c) => c.id === p.edge.color)
+  const pos = REFLECTIVE_OPTIONS.edgePositions.find((t) => t.id === p.edge.position)
+  const tepi = p.edge.position === 'tanpa' || !p.edge.widthCm ? 'tanpa tepi' : `tepi ${color?.name.toLowerCase()} ${cm(p.edge.widthCm)} di ${pos?.name.toLowerCase()}`
+  return `Pita reflektif ${cm(p.widthCm)}, ${tepi}; letak: ${letak}`
 }

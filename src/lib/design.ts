@@ -97,14 +97,26 @@ export interface DesignSeam {
   heightCm: number
 }
 
+/** Pita reflektif (PDH 5.2): bentuknya sama dengan pdh.getReflective(); satu pengaturan untuk semua letak. */
+export type ReflectivePlacement = 'dada' | 'pinggang' | 'lengan' | 'bahu'
+export type ReflectiveEdgePosition = 'tanpa' | 'atas' | 'bawah' | 'keduanya'
+export interface DesignReflective {
+  on: boolean
+  placements: Record<ReflectivePlacement, boolean>
+  widthCm: number
+  edge: { position: ReflectiveEdgePosition; color: 'oranye' | 'hijau'; widthCm: number }
+}
+
 export interface Design {
   productId: string
   colors: Record<string, string>
   layers: DesignLayer[]
   /** Hanya model 3D yang punya garis jahitan badan; warna bagian atas ada di colors.yoke_depan / yoke_belakang. */
   seams?: Partial<Record<'depan' | 'belakang', DesignSeam>>
-  /** Hanya kaos: pilihan lengan ('pendek' | '34' | 'panjang'); kosong = lengan pendek. */
+  /** Pilihan lengan ('pendek' | '34' | 'panjang'); kosong = lengan bawaan produk. */
   sleeve?: string
+  /** Hanya PDH: pita reflektif; kosong = tanpa pita. */
+  reflective?: DesignReflective
   updatedAt: number
 }
 

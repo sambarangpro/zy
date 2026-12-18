@@ -1,15 +1,15 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
-import { ArrowLeft, ArrowRight, Download, Layers, Palette, Plus, Redo2, Target, Undo2, X, Grid2x2Check } from 'lucide-react'
+import { ArrowLeft, ArrowRight, Download, Layers, Moon, Palette, Plus, Redo2, Target, Undo2, X, Grid2x2Check } from 'lucide-react'
 import type { PrintZone, ViewSide } from '@/types'
 import { useApp } from '@/app/store'
 import { navigate } from '@/app/router'
 import { Button } from '@/components/ui/button'
 import { CATEGORY_LABEL, productFor, SIDE_LABEL, type Product } from '@/lib/catalog'
-import { finishFamily, isEmbroidery, layerAspect, techniqueLabel, type Design, type DesignLayer, type DesignSeam, type Finish, type ImageLayer, type TextLayer } from '@/lib/design'
-import { garmentPrice, layerPrice, printCostPerPcs } from '@/lib/pricing'
+import { finishFamily, isEmbroidery, layerAspect, techniqueLabel, type Design, type DesignLayer, type DesignReflective, type DesignSeam, type Finish, type ImageLayer, type TextLayer } from '@/lib/design'
+import { garmentPrice, layerPrice, printCostPerPcs, reflectiveCostPerPcs } from '@/lib/pricing'
 import { readImageFile, removeWhiteBackground } from '@/lib/assets'
 import { luminance } from '@/features/garment-art/art-data'
-import { modelVariant, polaAspect, polaWidth, remapLayers, seamInfo, SEAM_LABEL, SEAM_SIDE_VIEW, SEAM_SIDES, SLEEVE_LABEL, sleevesOf, YOKE_KEY, type SeamSide, type SleeveId } from '@/lib/model3d'
+import { modelVariant, polaAspect, polaWidth, reflectiveOf, remapLayers, seamInfo, SEAM_LABEL, SEAM_SIDE_VIEW, SEAM_SIDES, SLEEVE_LABEL, sleevesOf, YOKE_KEY, type SeamSide, type SleeveId } from '@/lib/model3d'
 import { rupiah, uid, clamp } from '@/lib/format'
 import { cn } from '@/lib/utils'
 import { useHistory } from './useHistory'
@@ -297,6 +297,16 @@ function Studio({ product: baseProduct, initial }: { product: Product; initial: 
   }
   const seamsOn = seams.filter((g) => g.on)
 
+  // ---------- Pita reflektif (PDH) & pratinjau cahaya malam ----------
+  const reflective = model?.reflective ? reflectiveOf(d.reflective) : undefined
+  const setReflective = (p: Partial<DesignReflective>, live = false) => {
+    const apply = (prev: Design) => ({ ...prev, reflective: { ...reflectiveOf(prev.reflective), ...p } })
+    if (live) history.preview(apply)
+    else history.update(apply)
+  }
+  // Hanya pratinjau: tidak disimpan di desain / pesanan
+  const [night, setNight] = useState(false)
+
   // ---------- Pintasan keyboard ----------
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -338,7 +348,7 @@ function Studio({ product: baseProduct, initial }: { product: Product; initial: 
   }
 
   // ---------- Harga ----------
-  const garment = garmentPrice(product)
+  const garment = garmentPrice(product) + reflectiveCostPerPcs(product, d.reflective)
   const print = printCostPerPcs(d.layers, product)
   const perPcs = garment + print
 
@@ -370,6 +380,7 @@ function Studio({ product: baseProduct, initial }: { product: Product; initial: 
             follow={seamsOn.length ? { set: Object.fromEntries(seamsOn.map((g) => [g.colorKey, !!d.colors[g.colorKey]])), onFollow: followBody } : undefined}
             seams={seams}
             onSeam={setSeam}
+            reflective={reflective && { value: reflective, price: product.reflectivePrice ?? 0, onChange: setReflective }}
           />
         )
       case 'tambah':
@@ -468,6 +479,18 @@ function Studio({ product: baseProduct, initial }: { product: Product; initial: 
             >
               <Grid2x2Check />
             </Button>
+            {model?.reflective && (
+              <Button
+                variant={night ? 'primary' : 'ghost'}
+                size="icon-sm"
+                title="Cahaya malam (lihat pantulan pita reflektif)"
+                aria-label="Cahaya malam"
+                aria-pressed={night}
+                onClick={() => setNight((v) => !v)}
+              >
+                <Moon />
+              </Button>
+            )}
           </div>
         </div>
 
@@ -506,6 +529,8 @@ function Studio({ product: baseProduct, initial }: { product: Product; initial: 
               side={side}
               colors={d.colors}
               seams={d.seams}
+              reflective={d.reflective}
+              night={night}
               layers={d.layers}
               selectedId={selectedId}
               onSelect={(id) => {

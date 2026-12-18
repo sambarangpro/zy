@@ -22,6 +22,19 @@ import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 
 export const PARTS = ['Badan', 'LenganKanan', 'LenganKiri', 'Kerah', 'Manset', 'Saku', 'TutupSaku', 'LidahBahu', 'Kancing'];
 export const FABRIC_PARTS = PARTS.filter((p) => p !== 'Kancing');
+// Pita reflektif (scotchlite) yang dijahit melingkar / melintang, dengan tepi kain stabilo di atas dan/atau bawahnya (lihat setReflective).
+export const REFLECTIVE = {
+  placements: [
+    { id: 'dada', nama: 'Melingkar dada (di bawah saku)' },
+    { id: 'pinggang', nama: 'Melingkar pinggang' },
+    { id: 'lengan', nama: 'Melingkar lengan' },
+    { id: 'bahu', nama: 'Melintang bahu' },
+  ],
+  widthCm: { min: 1, max: 5, step: 0.5 },                       // lebar pita reflektif
+  edgePositions: [{ id: 'tanpa', nama: 'Tanpa' }, { id: 'atas', nama: 'Atas saja' }, { id: 'bawah', nama: 'Bawah saja' }, { id: 'keduanya', nama: 'Atas & bawah' }],
+  edgeColors: [{ id: 'oranye', nama: 'Oranye stabilo', hex: '#ff5a14' }, { id: 'hijau', nama: 'Hijau stabilo', hex: '#a6ff1c' }],
+  edgeWidthCm: { min: 0, max: 3, step: 0.5 },                   // lebar tepi stabilo (0 = tidak tampil)
+};
 const BERSISI_DALAM = ['Badan', 'LenganKanan', 'LenganKiri'];      // bagian yang punya material sisi dalam
 
 // Perpindahan sudut pandang: kamera diputar mengelilingi sumbu Y lewat jalur terpendek (azimut), sudut naik dan jarak di-lerp.
@@ -340,6 +353,9 @@ function buatBahanFx(src, wPx, hPx, o) {
 
 function patchShader(shader, u, defines) {
   Object.assign(shader.uniforms, u);
+  shader.vertexShader = shader.vertexShader
+    .replace('#include <common>', '#include <common>\n#ifdef PDH_DESIGN\n\tvarying vec3 vRefPos;\n#endif')
+    .replace('#include <begin_vertex>', '#include <begin_vertex>\n#ifdef PDH_DESIGN\n\tvRefPos = transformed;\n#endif');
   shader.fragmentShader = shader.fragmentShader
     .replace('#include <common>', `#include <common>
 uniform sampler2D uDesign; uniform float uDesignOn;
@@ -354,6 +370,28 @@ float kGrain = 0.0; vec2 kGrainN = vec2( 0.0 );
 	float fxK = 0.0, fxFlat = 0.0, fxRough = 0.6, fxSpec = 0.0, fxAniso = 0.0, fxThread = 0.0, fxAO = 0.0;
 	vec2 fxN = vec2( 0.0 ), fxDir = vec2( 1.0, 0.0 );
 	float fxHash( float n ) { return fract( sin( n * 12.9898 ) * 43758.5453 ); }
+	// pita reflektif: uRefBadan x = atas tumpukan dada, y = bawah tumpukan pinggang, z = tengah pita bahu (|x|), w = batas bawah pita bahu (cm, koordinat model)
+	// uRefLengan x = bawah tumpukan 1, y = tengah tumpukan 2 (cm dari ujung lengan, di pola). uRefLebar: pita, tepi, ada tepi bawah, ada tepi atas
+	uniform float uRefPart; uniform float uRefOn; uniform float uRefNight; uniform vec4 uRefBadan; uniform vec4 uRefLengan; uniform vec4 uRefLebar;
+	uniform vec3 uRefTepiCol; uniform float uRefHem[ 64 ]; uniform vec4 uRefHemU;
+	varying vec3 vRefPos;
+	float refTape = 0.0, refTepi = 0.0;
+	// t: cm dari tepi bawah tumpukan (tepi bawah + pita + tepi atas); hasil: pita, tepi stabilo, garis jahitan, garis bayangan tepi
+	vec4 refKelas( float t, float along ) {
+		float eB = uRefLebar.y * uRefLebar.z, eT = uRefLebar.y * uRefLebar.w, w = uRefLebar.x, H = eB + w + eT, fw = max( fwidth( t ), 1e-4 ) * 0.7;
+		float dalam = smoothstep( - fw, fw, t ) * ( 1.0 - smoothstep( H - fw, H + fw, t ) );
+		float pita = smoothstep( eB - fw, eB + fw, t ) * ( 1.0 - smoothstep( eB + w - fw, eB + w + fw, t ) );
+		float d1 = min( abs( t - ( eB + 0.15 ) ), abs( t - ( eB + w - 0.15 ) ) );
+		float d2 = min( eB > 0.01 ? abs( t - 0.15 ) : 9.0, eT > 0.01 ? abs( t - ( H - 0.15 ) ) : 9.0 );
+		float lj = max( fw, 0.022 ), garis = ( 1.0 - smoothstep( lj, lj * 1.8, min( d1, d2 ) ) ) * clamp( 0.05 / fw - 0.4, 0.0, 1.0 );
+		float fa = fract( along / 0.3 ), putus = smoothstep( 0.04, 0.14, fa ) * ( 1.0 - smoothstep( 0.72, 0.82, fa ) );
+		float bayang = 1.0 - smoothstep( 0.0, 0.07, min( t, H - t ) );
+		return vec4( pita, 1.0 - pita, garis * putus, bayang ) * dalam;
+	}
+	float refHem( float u, float i0, float u0, float u1 ) {
+		float f = clamp( ( u - u0 ) / max( u1 - u0, 1e-3 ), 0.0, 1.0 ) * 31.0; int a = int( floor( f ) ); int b = min( a + 1, 31 );
+		return mix( uRefHem[ int( i0 ) + a ], uRefHem[ int( i0 ) + b ], fract( f ) );
+	}
 #endif
 #ifdef PDH_YOKE
 	// garis jahitan mendatar di dada / punggung: x = aktif, y = v garis, z..w = batas u pola
@@ -472,12 +510,41 @@ float kGrain = 0.0; vec2 kGrainN = vec2( 0.0 );
 	}
 	diffuseColor.rgb = mix( diffuseColor.rgb, dz.rgb * ( 1.0 + 0.35 * kGrain * ( 1.0 - fxFlat * step( 0.001, fxK ) ) ), inkA );
 	diffuseColor.rgb *= 1.0 - 0.8 * fxAO;
+	if ( uRefOn > 0.5 && uRefPart > 0.5 ) {	// pita reflektif + tepi stabilo, dijahit di atas kain dan desain
+		float Scm = uFxMm * 0.1, eB = uRefLebar.y * uRefLebar.z, H = eB + uRefLebar.x + uRefLebar.y * uRefLebar.w;
+		vec2 uc = vNormalMapUv * Scm; vec3 pc = vRefPos * 100.0;
+		vec4 k = vec4( 0.0 );
+		if ( uRefPart < 1.5 ) {
+			k = max( refKelas( pc.y - ( uRefBadan.x - H ), uc.x ), refKelas( pc.y - uRefBadan.y, uc.x ) );
+			if ( uRefBadan.z > 0.0 ) {
+				float batas = pc.z > 0.0 ? uRefBadan.w : uRefLengan.z, ke = pc.y - batas, fe = max( fwidth( ke ), 1e-4 ) * 0.7;
+				vec4 kb = refKelas( abs( pc.x ) - ( uRefBadan.z - 0.5 * H ), pc.y ) * smoothstep( - fe, fe, ke );
+				float ujung = ( 1.0 - smoothstep( 0.022, 0.04, abs( ke - 0.3 ) ) ) * step( 0.001, kb.x + kb.y ) * ( 1.0 - smoothstep( 0.0, 1.0, uRefLengan.w ) );
+				kb.z = max( kb.z, ujung * step( 0.5, fract( pc.x / 0.3 ) ) * clamp( 0.05 / fe - 0.4, 0.0, 1.0 ) ); kb.w = max( kb.w, ( 1.0 - smoothstep( 0.0, 0.07, ke ) ) * ( 1.0 - uRefLengan.w ) * step( 0.001, kb.x + kb.y ) );
+				k = max( k, kb );
+			}
+		} else {
+			bool kiri = uRefPart < 2.5;
+			float d = refHem( uc.x, kiri ? 0.0 : 32.0, kiri ? uRefHemU.x : uRefHemU.z, kiri ? uRefHemU.y : uRefHemU.w ) - uc.y;
+			k = max( refKelas( d - uRefLengan.x, uc.x ), refKelas( d - ( uRefLengan.y - 0.5 * H ), uc.x ) );
+		}
+		refTape = k.x; refTepi = k.y;
+		float ref = refTape + refTepi;
+		vec2 bp = floor( vNormalMapUv * uFxMm * 4.0 );                                       // butiran kaca ±0,25 mm
+		vec3 cPita = vec3( 0.50, 0.505, 0.51 ) * ( 0.93 + 0.14 * fxHash( bp.x * 7.13 + bp.y * 131.7 ) );
+		diffuseColor.rgb = mix( diffuseColor.rgb, cPita, refTape );
+		diffuseColor.rgb = mix( diffuseColor.rgb, uRefTepiCol * ( 1.0 + 0.25 * kGrain ), refTepi );
+		diffuseColor.rgb *= ( 1.0 - 0.35 * k.z ) * ( 1.0 - 0.3 * k.w );
+		fxK *= 1.0 - ref; inkA *= 1.0 - ref; fxAO *= 1.0 - ref; fxN *= 1.0 - ref;      // desain di bawah pita tertutup: warna, relief dan benangnya
+	}
 #endif`)
     .replace('#include <color_fragment>', '')
     .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
 	roughnessFactor = mix( roughnessFactor, uInkRoughness, inkA );
 #ifdef PDH_DESIGN
 	roughnessFactor = mix( roughnessFactor, fxRough, fxK );
+	roughnessFactor = mix( roughnessFactor, 0.55, refTape );
+	roughnessFactor = mix( roughnessFactor, 0.9, refTepi );
 #endif`)
     .replace('#include <normal_fragment_maps>', `
 #if defined( USE_NORMALMAP_TANGENTSPACE )
@@ -486,6 +553,9 @@ float kGrain = 0.0; vec2 kGrainN = vec2( 0.0 );
 	#ifdef PDH_DETAIL
 		vec3 kn = texture2D( uDetailMap, vNormalMapUv * uDetailRepeat ).xyz * 2.0 - 1.0;
 		kn.xy *= uDetailScale * ( 1.0 - max( uInkFlatten * inkA, fxFlat * fxK ) );
+		#ifdef PDH_DESIGN
+			kn.xy *= 1.0 - 0.85 * refTape;      // pita reflektif: lapisan film, anyaman kain tidak terlihat
+		#endif
 		mapN = normalize( vec3( mapN.xy + kn.xy, mapN.z * kn.z ) );
 	#endif
 	#if defined( PDH_YOKE ) && defined( PDH_DETAIL )
@@ -510,11 +580,15 @@ float kGrain = 0.0; vec2 kGrainN = vec2( 0.0 );
 	#endif
 	material.sheenColor *= ( 1.0 - 0.8 * inkA );
 	#ifdef PDH_DESIGN
+		material.sheenColor = mix( material.sheenColor * ( 1.0 - refTape ), uRefTepiCol * 0.25, refTepi );
+	#endif
+	#ifdef PDH_DESIGN
 		material.sheenColor = mix( material.sheenColor, diffuseColor.rgb * 0.5 + 0.045, fxThread * fxK );      // benang: kilap lembut selebar permukaan (seperti satin), mengikuti warna benang
 	#endif
 #endif
 #ifdef PDH_DESIGN
 	material.specularColor = mix( material.specularColor, vec3( mix( 0.045, 0.028, fxThread ) ), fxSpec * fxK );
+	material.specularColor = mix( material.specularColor, vec3( 0.05 ), refTape );
 	material.specularF90 = mix( material.specularF90, 1.0 - 0.9 * fxThread, fxSpec * fxK );      // benang tidak memantul seperti cermin di sudut miring (itu yang membuatnya tampak plastik)
 #endif`)
     .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
@@ -528,6 +602,15 @@ float kGrain = 0.0; vec2 kGrainN = vec2( 0.0 );
 		}
 	}
 	reflectedLight.indirectSpecular *= 1.0 - 0.9 * fxThread * fxK;      // pantulan lingkungan pada benang diredam: benang menyebar cahaya, tidak memantulkan bayangan ruangan
+#endif
+#ifdef PDH_DESIGN
+	if ( refTape + refTepi > 0.001 ) {
+		// pita reflektif memantulkan cahaya kembali ke arah datangnya: terang bila dilihat dari arah lampu (lampu kamera / kendaraan)
+		float hadap = saturate( dot( normal, normalize( vViewPosition ) ) );
+		reflectedLight.directDiffuse += refTape * vec3( 0.93, 0.95, 0.98 ) * pow( hadap, 3.0 ) * mix( 0.1, 2.6, uRefNight );
+		// kain stabilo (fluoresen) tampak lebih menyala dari kain biasa di siang hari
+		reflectedLight.directDiffuse += refTepi * uRefTepiCol * mix( 0.32, 0.02, uRefNight );
+	}
 #endif`)
     .replace('#include <aomap_fragment>', `#include <aomap_fragment>
 	{	// cahaya pantul dari kain di bawahnya: permukaan yang menghadap ke bawah (sisi bawah lidah bahu, tutup saku, ujung kerah) tidak gelap total
@@ -566,6 +649,7 @@ export async function createPDH3D(container, options = {}) {
     mannequinParts: {},                  // { badan: true, kepala: true, tiang: true }
     labelLogo: 'auto',                   // logo di label leher: 'auto' = file dari pdh.json (label.logo), false = label polos, atau URL gambar 5:6
     sleeve: null,                        // lengan awal: 'panjang' | 'pendek' (daftar di pdh.json -> lengan.pilihan); null = panjang
+    reflective: null,                    // pita reflektif awal, bentuknya sama dengan setReflective(...)
     ...options,
   };
   const coarse = matchMedia('(pointer: coarse)').matches;
@@ -671,6 +755,8 @@ export async function createPDH3D(container, options = {}) {
     uYokeF: { value: new THREE.Vector4(0, 0, 0, 0) }, uYokeB: { value: new THREE.Vector4(0, 0, 0, 0) },
     uYokeColF: { value: new THREE.Color(1, 1, 1) }, uYokeColB: { value: new THREE.Color(1, 1, 1) }, uYokeVMax: { value: (GJ.tinggi_pola_maks_cm || 0) / S },
     uSeamMap: { value: seamN }, uSeamRep: { value: new THREE.Vector2(GT ? S / GT.lebar_cm : 1, GT ? S / GT.tinggi_cm : 1) },
+    uRefOn: { value: 0 }, uRefNight: { value: 0 }, uRefBadan: { value: new THREE.Vector4(-1e4, -1e4, -1, 0) }, uRefLengan: { value: new THREE.Vector4(-1e4, -1e4, 0, 0) },
+    uRefLebar: { value: new THREE.Vector4(2, 1, 0, 0) }, uRefTepiCol: { value: new THREE.Color(1, 0.35, 0.08) }, uRefHem: { value: new Float32Array(64) }, uRefHemU: { value: new THREE.Vector4(0, 1, 0, 1) },
   };
 
   // --- material per bagian ---
@@ -690,7 +776,8 @@ export async function createPDH3D(container, options = {}) {
     const defines = outer ? { PDH_DESIGN: '', PDH_DETAIL: '', PDH_UVK: '1.0' } : { PDH_UVK: (1 / rep).toFixed(8) };   // normal map sisi dalam diulang: kembalikan UV ke skala atlas
     const yoke = part === 'Badan' && !!seamN;                // hanya badan yang punya garis jahitan mendatar + warna bagian atas
     if (yoke) Object.assign(defines, { PDH_YOKE: '', PDH_YOKE_K: outer ? '1.0' : '0.88', PDH_YOKE_S: outer ? '1.0' : '0.8' });
-    m.onBeforeCompile = (sh) => patchShader(sh, shared, defines);
+    const kodePita = outer ? { Badan: 1, LenganKiri: 2, LenganKanan: 3 }[part] || 0 : 0;      // bagian yang bisa diberi pita reflektif
+    m.onBeforeCompile = (sh) => { patchShader(sh, shared, defines); sh.uniforms.uRefPart = { value: kodePita }; };
     m.customProgramCacheKey = () => `pdh-${outer ? 'luar' : 'dalam'}${yoke ? '-garis' : ''}`;
     return m;
   }
@@ -987,6 +1074,11 @@ export async function createPDH3D(container, options = {}) {
           const pr = PRIORITAS[sumber[mi].userData.part] || 1; if (best >= 0 && pr <= best) continue;
           best = pr; pem[p] = mi; tri[p] = ti; bw[p * 3] = l0; bw[p * 3 + 1] = l1; bw[p * 3 + 2] = l2;
         }
+        if (hm > 0 && pem[p] >= 0 && shared.uRefOn.value) {      // bordir yang tertutup pita reflektif tidak ditimbulkan
+          const m = sumber[pem[p]], Pa = m.geometry.attributes.position, I = segitigaUV(m).I, t = tri[p] * 3, P = [0, 0, 0];
+          for (let c = 0; c < 3; c++) for (let e = 0; e < 3; e++) P[e] += bw[p * 3 + c] * Pa.getComponent(I[t + c], e);
+          if (diPita(m.userData.part, P, u * S, v * S)) hh[p] = 0;
+        }
       }
       // satu mesh lapisan per mesh sumber
       sumber.forEach((m, mi) => {
@@ -1110,6 +1202,71 @@ export async function createPDH3D(container, options = {}) {
     pmrem.dispose(); renderer.dispose(); renderer.domElement.remove();
   }
 
+  // --- pita reflektif ---
+  // Letak pita dihitung dari bentuk model: dada di bawah saku, pinggang di atas kelim, bahu di garis lidah bahu,
+  // lengan diukur dari garis ujung lengan di pola (pdh.json -> ujung_lengan), jadi pita selalu melingkar tegak lurus lengan.
+  const pita = { on: false, placements: { dada: true, pinggang: false, lengan: true, bahu: false }, widthCm: 2, edge: { position: 'tanpa', color: 'oranye', widthCm: 1 } };
+  let ukurPita = null;
+  function ukurModel() {
+    const bb = (nama, f) => { const b = { min: [1e9, 1e9, 1e9], max: [-1e9, -1e9, -1e9] }; for (const m of meshes) { if (!m.userData.outer || m.userData.part !== nama) continue; const P = m.geometry.attributes.position; for (let i = 0; i < P.count; i++) { if (f && !f(P, i)) continue; for (let e = 0; e < 3; e++) { const v = P.getComponent(i, e); if (v < b.min[e]) b.min[e] = v; if (v > b.max[e]) b.max[e] = v; } } } return b; };
+    const badan = bb('Badan'), saku = bb('Saku'), tutup = bb('TutupSaku'), lidah = bb('LidahBahu', (P, i) => P.getX(i) > 0);
+    ukurPita = { kelim: badan.min[1] * 100, sakuBawah: saku.min[1] * 100, tutupAtas: tutup.max[1] * 100, bahuX: ((lidah.min[0] + lidah.max[0]) / 2) * 100 };
+  }
+  function terapkanPita() {
+    if (!ukurPita) ukurModel();
+    const g = ukurPita, L = pita.placements, e = pita.edge, u = shared;
+    const lebar = Math.max(REFLECTIVE.widthCm.min, Math.min(REFLECTIVE.widthCm.max, +pita.widthCm || 2));
+    const tepi = Math.max(0, Math.min(REFLECTIVE.edgeWidthCm.max, +e.widthCm || 0));
+    u.uRefOn.value = pita.on ? 1 : 0;
+    u.uRefLebar.value.set(lebar, tepi, e.position === 'bawah' || e.position === 'keduanya' ? 1 : 0, e.position === 'atas' || e.position === 'keduanya' ? 1 : 0);
+    u.uRefTepiCol.value.set((REFLECTIVE.edgeColors.find((c) => c.id === e.color) || REFLECTIVE.edgeColors[0]).hex);
+    u.uRefBadan.value.set(L.dada ? g.sakuBawah - 2 : -1e4, L.pinggang ? g.kelim + 8 : -1e4, L.bahu ? g.bahuX : -1, g.tutupAtas - 0.6);
+    const panjang = !!info.pola.manset_kiri, tinggiL = info.pola.lengan_kiri.rect_cm[3];
+    u.uRefLengan.value.set(L.lengan ? (panjang ? 15 : 4) : -1e4, L.lengan && panjang ? tinggiL - 21.5 : -1e4, L.dada ? g.sakuBawah - 2 - 0.5 : g.tutupAtas + 1, L.dada ? 1 : 0);      // z, w: ujung bawah pita bahu di punggung, 1 = menyambung ke pita dada
+    const H = u.uRefHem.value, UL = u.uRefHemU.value, garis = info.ujung_lengan || {};
+    ['lengan_kiri', 'lengan_kanan'].forEach((id, k) => {
+      const q = garis[id] || [[info.pola[id].rect_cm[0], info.pola[id].rect_cm[1] + info.pola[id].rect_cm[3]], [info.pola[id].rect_cm[0] + info.pola[id].rect_cm[2], info.pola[id].rect_cm[1] + info.pola[id].rect_cm[3]]];
+      const u0 = q[0][0], u1 = q[q.length - 1][0]; if (k) UL.z = u0, UL.w = u1; else UL.x = u0, UL.y = u1;
+      for (let i = 0, j = 0; i < 32; i++) { const x = u0 + ((u1 - u0) * i) / 31; while (j < q.length - 2 && q[j + 1][0] < x) j++; const a = q[j], b = q[j + 1], t = Math.max(0, Math.min(1, (x - a[0]) / (b[0] - a[0] || 1))); H[k * 32 + i] = a[1] + (b[1] - a[1]) * t; }
+    });
+    if (fx.relief.length && !fx.relief.some((r) => r.draft)) {      // bordir timbul dibangun ulang supaya yang tertutup pita ikut rata
+      clearTimeout(relief.timer); for (const m of relief.grup) m.visible = false;
+      relief.timer = setTimeout(() => { bangunRelief(); requestRender(); }, 150);
+    }
+    requestRender();
+  }
+  // Titik (koordinat model, m; uv atlas dalam cm) berada di bawah tumpukan pita? Sama dengan perhitungan di shader.
+  function diPita(part, P, ux, uy) {
+    const u = shared, Lb = u.uRefLebar.value, H = Lb.y * Lb.z + Lb.x + Lb.y * Lb.w, B = u.uRefBadan.value, Lg = u.uRefLengan.value, dalam = (t) => t >= 0 && t <= H;
+    if (part === 'Badan') {
+      const x = P[0] * 100, y = P[1] * 100;
+      if (dalam(y - (B.x - H)) || dalam(y - B.y)) return true;
+      return B.z > 0 && y >= (P[2] > 0 ? B.w : Lg.z) && dalam(Math.abs(x) - (B.z - H / 2));
+    }
+    if (part !== 'LenganKiri' && part !== 'LenganKanan') return false;
+    const kiri = part === 'LenganKiri', UL = u.uRefHemU.value, u0 = kiri ? UL.x : UL.z, u1 = kiri ? UL.y : UL.w, i0 = kiri ? 0 : 32, Hm = u.uRefHem.value;
+    const f = Math.max(0, Math.min(1, (ux - u0) / (u1 - u0 || 1e-3))) * 31, a = Math.floor(f), b = Math.min(a + 1, 31), d = Hm[i0 + a] + (Hm[i0 + b] - Hm[i0 + a]) * (f - a) - uy;
+    return dalam(d - Lg.x) || dalam(d - (Lg.y - H / 2));
+  }
+  // Atur pita reflektif. Semua kunci boleh sebagian: { on, placements: { dada, pinggang, lengan, bahu }, widthCm (1..5),
+  //   edge: { position: 'tanpa' | 'atas' | 'bawah' | 'keduanya', color: 'oranye' | 'hijau', widthCm (0..3) } }
+  function setReflective(opt = {}) {
+    if (opt.on !== undefined) pita.on = !!opt.on;
+    if (opt.placements) Object.assign(pita.placements, opt.placements);
+    if (opt.widthCm !== undefined) pita.widthCm = +opt.widthCm;
+    if (opt.edge) Object.assign(pita.edge, opt.edge);
+    terapkanPita();
+  }
+  const getReflective = () => JSON.parse(JSON.stringify(pita));
+  // Cahaya malam: lampu diredupkan, pita reflektif memantulkan cahaya dari arah kamera (seperti lampu kendaraan).
+  let malam = false; const terangAsli = { key: key.intensity, rim: rim.intensity, env: scene.environmentIntensity };
+  function setNightView(on) {
+    malam = !!on; shared.uRefNight.value = malam ? 1 : 0;
+    key.intensity = terangAsli.key * (malam ? 0.06 : 1); rim.intensity = terangAsli.rim * (malam ? 0.05 : 1); scene.environmentIntensity = terangAsli.env * (malam ? 0.12 : 1);
+    requestRender();
+  }
+  if (o.reflective) setReflective(o.reflective); else terapkanPita();
+
   // --- pilihan lengan ---
   let antre = Promise.resolve();
   function setSleeve(id) {
@@ -1120,6 +1277,7 @@ export async function createPDH3D(container, options = {}) {
       pasang(g.scene);
       for (const p of FABRIC_PARTS) { mats[p].luar.normalMap = st; mats[p].luar.needsUpdate = true; }
       stitchN.dispose(); stitchN = st; maskImg = mi; info = inf; lengan = id;
+      ukurPita = null; terapkanPita();
       requestRender();
       return true;
     });
@@ -1145,6 +1303,8 @@ export async function createPDH3D(container, options = {}) {
     SLEEVES: LENGAN.map(({ id, nama }) => ({ id, nama })),  // pilihan lengan: [{ id: 'panjang', nama: 'Panjang' }, { id: 'pendek', nama: 'Pendek' }]
     getSleeve: () => lengan,
     setSleeve,                                             // async: ganti lengan; resolve true bila berganti. Sesudahnya pakai pdh.info (pola, area cetak) yang baru lalu gambar ulang desain
+    REFLECTIVE, setReflective, getReflective,              // pita reflektif (lihat REFLECTIVE untuk pilihan dan batas lebar)
+    setNightView, isNightView: () => malam,                // cahaya malam: memperlihatkan pantulan pita reflektif
   };
   {                                                        // logo label bawaan (dari pdh.json / opsi)
     const src = o.labelLogo === 'auto' ? info.label?.logo : o.labelLogo;

@@ -111,6 +111,8 @@ export function Mockup3DEditor({ item, onClose, onSave }: Props) {
   // Kaos: tambahan harga per lengan; lengan yang sedang dipratinjau (titik lengan bawah hanya ada di 3/4 & panjang)
   const sleeves = sleevesOf(model)
   const [sleevePrices, setSleevePrices] = useState<Partial<Record<string, number>>>(item.sleevePrices ?? {})
+  // PDH: tambahan harga pita reflektif per letak per pcs
+  const [reflectivePrice, setReflectivePrice] = useState(item.reflectivePrice ?? 0)
   const [preview, setPreview] = useState<SleeveId | undefined>(sleeves[0])
   const [shownSleeve, setShownSleeve] = useState<SleeveId | undefined>(sleeves[0])
   const view = modelVariant(model, preview)
@@ -239,6 +241,7 @@ export function Mockup3DEditor({ item, onClose, onSave }: Props) {
         printZones: zones.map((z) => ({ ...z, name: z.name.trim() || z.id, price: Number(z.price) || 0 })),
         finishPrices: model.effects ? Object.fromEntries(FINISHES.map((f) => [f, Number(finishPrices[f]) || 0])) : item.finishPrices,
         sleevePrices: sleeves.length ? Object.fromEntries(sleeves.map((s) => [s, Number(sleevePrices[s]) || 0])) : item.sleevePrices,
+        reflectivePrice: model.reflective ? Number(reflectivePrice) || 0 : item.reflectivePrice,
         createdAt: item.createdAt || Date.now(),
       },
       openStudio,
@@ -507,6 +510,30 @@ export function Mockup3DEditor({ item, onClose, onSave }: Props) {
                     </span>
                   </div>
                 ))}
+              </div>
+            </section>
+          )}
+
+          {model.reflective && (
+            <section className="space-y-2 border-b border-border p-4">
+              <div>
+                <p className="text-[12px] font-semibold">Harga pita reflektif</p>
+                <p className="text-[10px] text-muted-foreground">Ditambahkan ke harga per pcs untuk setiap letak pita yang dipilih pelanggan (dada, pinggang, lengan, bahu).</p>
+              </div>
+              <div className="flex items-center justify-between gap-2 rounded-xl border border-border bg-card px-2.5 py-2">
+                <span className="min-w-0 truncate text-[12px] font-semibold">Per letak</span>
+                <span className="flex items-center gap-1 rounded-lg border border-border bg-background px-1.5 py-1 text-[11px] tabular-nums">
+                  <span className="text-muted-foreground">+Rp</span>
+                  <input
+                    type="number"
+                    min={0}
+                    step={1000}
+                    value={reflectivePrice}
+                    onChange={(e) => setReflectivePrice(Number(e.target.value))}
+                    className="w-16 bg-transparent text-right font-bold outline-none"
+                    aria-label="Tambahan harga pita reflektif per letak"
+                  />
+                </span>
               </div>
             </section>
           )}

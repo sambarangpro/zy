@@ -41,7 +41,9 @@ export async function createViewer(container: HTMLElement, model: Model3DSpec, o
  * Warna slot produk → bagian model, lalu garis jahitan badan (PDH):
  * sakelar & tinggi dari `seams`, warna bagian atas dari colors.yoke_* (kosong = ikut badan).
  */
-export function applyColors(v: Viewer3D, model: Model3DSpec, colors: Record<string, string>, seams?: Design['seams']) {
+export function applyColors(v: Viewer3D, model: Model3DSpec, colors: Record<string, string>, seams?: Design['seams'], reflective?: Design['reflective']) {
+  // Pita reflektif (PDH): penampil yang sama dipakai bergantian, jadi tanpa pita = matikan
+  if (model.reflective) v.setReflective?.(reflective ?? { on: false })
   const fallback = colors.body ?? colors.base ?? '#ffffff'
   for (const [slot, parts] of Object.entries(model.parts)) {
     const hex = colors[slot] ?? model.slots.find((s) => s.key === slot)?.default ?? fallback
@@ -381,7 +383,7 @@ export function render3DSides(product: Product, design: Design, height: number) 
     const model = product.model3d
     if (!model) throw new Error('bukan produk 3D')
     const { kaos, box } = await hiddenViewer(model)
-    applyColors(kaos, model, design.colors, design.seams)
+    applyColors(kaos, model, design.colors, design.seams, design.reflective)
     const layers = design.layers.filter((l) => !l.hidden)
     const assets = await loadLayerAssets(layers)
     drawDesign3D(kaos.designCtx, kaos.designCanvas.width, model, layers, assets, { mask: kaos.maskImage, viewer: kaos })

@@ -41,8 +41,10 @@ export interface Product {
   printZones: PrintZone[]
   /** Tambahan harga per titik menurut teknik (hanya model 3D berefek, diisi di Dasbor Admin). */
   finishPrices?: Partial<Record<Finish, number>>
-  /** Kaos: tambahan harga per pcs menurut lengan (diisi di Dasbor Admin). */
+  /** Tambahan harga per pcs menurut lengan (diisi di Dasbor Admin). */
   sleevePrices?: Partial<Record<SleeveId, number>>
+  /** PDH: tambahan harga pita reflektif per letak per pcs (diisi di Dasbor Admin). */
+  reflectivePrice?: number
   /** Kaos: lengan yang dipakai produk ini (diisi productFor). */
   sleeve?: SleeveId
   /** Foto gantung (rak) untuk produk foto. */
@@ -246,6 +248,7 @@ function artProduct(seed: ArtSeed, record?: MockupTemplate): Product {
     printZones: seed.model3d ? zonesOf3D(seed.model3d, record) : ART_ZONES,
     finishPrices: model?.effects ? record?.finishPrices : undefined,
     sleevePrices: sleevesOf(model).length ? record?.sleevePrices : undefined,
+    reflectivePrice: model?.reflective ? record?.reflectivePrice : undefined,
     // Foto gantungan dari admin menggantikan ilustrasi di rak
     rackFront: assetUrl(record?.hangerFrontImg),
     rackSide: assetUrl(record?.hangerSideImg),

@@ -4,7 +4,8 @@
 import type { FabricOption, PrintZone } from '@/types'
 import { FABRICS } from '@/data/garments'
 import type { Product } from '@/lib/catalog'
-import type { DesignLayer } from '@/lib/design'
+import type { DesignLayer, DesignReflective } from '@/lib/design'
+import { reflectivePlacements } from '@/lib/model3d'
 
 export const SIZES = ['S', 'M', 'L', 'XL', 'XXL', '3XL', 'Custom'] as const
 export type Size = (typeof SIZES)[number]
@@ -83,6 +84,12 @@ function placementPrice(layer: DesignLayer, product: Product): LayerPrice {
   return { price: tier.price, label: tier.label }
 }
 
+/** Pita reflektif per pcs: harga admin per letak × jumlah letak yang dipilih. */
+export function reflectiveCostPerPcs(product: Product, reflective?: DesignReflective) {
+  if (!product.model3d?.reflective) return 0
+  return reflectivePlacements(reflective).length * (product.reflectivePrice ?? 0)
+}
+
 export function printCostPerPcs(layers: DesignLayer[], product: Product) {
   return layers.filter((l) => !l.hidden).reduce((sum, l) => sum + layerPrice(l, product).price, 0)
 }
@@ -113,9 +120,11 @@ export function quote(
   layers: DesignLayer[],
   sizes: Partial<Record<Size, number>>,
   fabricId?: string,
+  reflective?: DesignReflective,
 ): Quote {
   const qty = SIZES.reduce((n, s) => n + (sizes[s] ?? 0), 0)
-  const garment = garmentPrice(product, fabricId)
+  // Pita reflektif dijahit ke baju, jadi masuk harga baju per pcs
+  const garment = garmentPrice(product, fabricId) + reflectiveCostPerPcs(product, reflective)
   const print = printCostPerPcs(layers, product)
   const unit = garment + print
   const surcharge = SIZES.reduce((n, s) => n + (sizes[s] ?? 0) * SIZE_SURCHARGE[s], 0)

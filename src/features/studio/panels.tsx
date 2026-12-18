@@ -34,6 +34,7 @@ import {
   TEXT_FONTS,
   THREAD_LABEL,
   type DesignLayer,
+  type DesignReflective,
   type DesignSeam,
   type Finish,
   type ImageLayer,
@@ -43,7 +44,7 @@ import {
   type Technique,
   type ThreadSize,
 } from '@/lib/design'
-import { polaWidth, type SeamSide } from '@/lib/model3d'
+import { polaWidth, REFLECTIVE_OPTIONS, type SeamSide } from '@/lib/model3d'
 import { layerPrice, zoneAt } from '@/lib/pricing'
 import { rupiah } from '@/lib/format'
 import { cn, isTouch } from '@/lib/utils'
@@ -92,6 +93,7 @@ export function ColorPanel({
   follow,
   seams,
   onSeam,
+  reflective,
 }: {
   slots: ColorSlot[]
   colors: Record<string, string>
@@ -103,6 +105,8 @@ export function ColorPanel({
   /** Garis jahitan badan (hanya model 3D yang punya). */
   seams?: SeamControl[]
   onSeam?: (side: SeamSide, patch: Partial<DesignSeam>, live?: boolean) => void
+  /** Pita reflektif (hanya PDH): pengaturan lengkap + pengubahnya (`live` = geseran, belum masuk riwayat). */
+  reflective?: { value: DesignReflective; price: number; onChange: (patch: Partial<DesignReflective>, live?: boolean) => void }
 }) {
   const [picked, setPicked] = useState(slots[0]?.key ?? 'body')
   // Bagian di atas garis jahitan yang aktif ikut daftar Bagian, tepat setelah Badan
@@ -239,6 +243,123 @@ export function ColorPanel({
           </div>
         </div>
       )}
+
+      {reflective && <ReflectiveControls {...reflective} onCommit={onCommit} />}
+    </div>
+  )
+}
+
+const cmLabel = (v: number) => `${v.toLocaleString('id-ID', { maximumFractionDigits: 1 })} cm`
+
+/** Pita reflektif PDH: letak, lebar pita, tepi stabilo. Satu pengaturan berlaku untuk semua letak. */
+function ReflectiveControls({
+  value: r,
+  price,
+  onChange,
+  onCommit,
+}: {
+  value: DesignReflective
+  price: number
+  onChange: (patch: Partial<DesignReflective>, live?: boolean) => void
+  onCommit: () => void
+}) {
+  const O = REFLECTIVE_OPTIONS
+  const chip = (on: boolean) =>
+    cn(
+      'inline-flex h-8 cursor-pointer items-center rounded-full border px-3 text-xs transition-colors',
+      on ? 'border-foreground bg-foreground text-background' : 'border-foreground/12 hover:border-foreground/35',
+    )
+  const edgeOn = r.edge.position !== 'tanpa'
+  return (
+    <div className="mt-7">
+      <Label>Pita reflektif</Label>
+      <div className="rounded-2xl border border-border bg-card px-3 py-2.5">
+        <div className="flex items-center justify-between gap-3">
+          <div className="min-w-0">
+            <p className="text-sm font-medium">Pakai pita reflektif</p>
+            <p className="text-xs text-muted-foreground">
+              {r.on ? 'Dijahit di atas kain, menutup desain di bawahnya' : 'Pita perak yang memantulkan cahaya di malam hari'}
+              {price > 0 && ` · +${rupiah(price)} per letak`}
+            </p>
+          </div>
+          <button
+            role="switch"
+            aria-checked={r.on}
+            aria-label="Pakai pita reflektif"
+            onClick={() => onChange({ on: !r.on })}
+            className={cn('relative h-6 w-11 shrink-0 cursor-pointer rounded-full transition-colors', r.on ? 'bg-foreground' : 'bg-foreground/15')}
+          >
+            <span className={cn('absolute top-0.5 left-0.5 size-5 rounded-full bg-background shadow transition-transform', r.on && 'translate-x-5')} />
+          </button>
+        </div>
+        {r.on && (
+          <div className="mt-3 space-y-4">
+            <div>
+              <p className="mb-1.5 text-xs text-muted-foreground">Letak (boleh lebih dari satu)</p>
+              <div className="flex flex-wrap gap-1.5">
+                {O.placements.map((l) => (
+                  <button
+                    key={l.id}
+                    role="checkbox"
+                    aria-checked={r.placements[l.id]}
+                    onClick={() => onChange({ placements: { ...r.placements, [l.id]: !r.placements[l.id] } })}
+                    className={chip(r.placements[l.id])}
+                  >
+                    {l.name}
+                  </button>
+                ))}
+              </div>
+            </div>
+            <Slider
+              label="Lebar pita"
+              value={r.widthCm}
+              min={O.widthCm.min}
+              max={O.widthCm.max}
+              step={O.widthCm.step}
+              format={cmLabel}
+              onChange={(v) => onChange({ widthCm: v }, true)}
+              onCommit={onCommit}
+            />
+            <div>
+              <p className="mb-1.5 text-xs text-muted-foreground">Tepi stabilo</p>
+              <div className="flex flex-wrap gap-1.5">
+                {O.edgePositions.map((t) => (
+                  <button key={t.id} onClick={() => onChange({ edge: { ...r.edge, position: t.id } })} className={chip(r.edge.position === t.id)}>
+                    {t.name}
+                  </button>
+                ))}
+              </div>
+            </div>
+            {edgeOn && (
+              <>
+                <div className="flex flex-wrap gap-1.5">
+                  {O.edgeColors.map((c) => (
+                    <button
+                      key={c.id}
+                      onClick={() => onChange({ edge: { ...r.edge, color: c.id } })}
+                      className={cn(chip(r.edge.color === c.id), 'gap-2 pl-1.5')}
+                    >
+                      <span className="size-5 rounded-full border border-foreground/15" style={{ background: c.hex }} />
+                      {c.name}
+                    </button>
+                  ))}
+                </div>
+                <Slider
+                  label="Lebar tepi"
+                  value={r.edge.widthCm}
+                  min={O.edgeWidthCm.min}
+                  max={O.edgeWidthCm.max}
+                  step={O.edgeWidthCm.step}
+                  format={(v) => (v ? cmLabel(v) : 'Tidak tampil')}
+                  onChange={(v) => onChange({ edge: { ...r.edge, widthCm: v } }, true)}
+                  onCommit={onCommit}
+                />
+              </>
+            )}
+            <p className="text-xs leading-relaxed text-muted-foreground">Tekan ikon bulan di atas kanvas untuk melihat pantulan pita di malam hari.</p>
+          </div>
+        )}
+      </div>
     </div>
   )
 }

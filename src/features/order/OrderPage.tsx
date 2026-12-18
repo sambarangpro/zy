@@ -6,7 +6,7 @@ import { waLink } from '@/app/Shell'
 import { Button, Chip, Eyebrow } from '@/components/ui/button'
 import { CATEGORY_LABEL, productFor, productLabel, SIDE_LABEL, type Product } from '@/lib/catalog'
 import { finishNotes, techniqueLabel, type Design } from '@/lib/design'
-import { activeSeams } from '@/lib/model3d'
+import { activeSeams, reflectiveText } from '@/lib/model3d'
 import { fabricsFor, layerPrice, quote, SIZES, SIZE_SURCHARGE, type Size, type Quote } from '@/lib/pricing'
 import { rupiah, uid } from '@/lib/format'
 import { cn } from '@/lib/utils'
@@ -51,7 +51,7 @@ function OrderForm({ product, design, order, setOrder }: { product: Product; des
   const fabricId = fabrics.some((f) => f.id === order.fabricId) ? order.fabricId! : fabrics[0]!.id
   const fabric = fabrics.find((f) => f.id === fabricId)!
   const sizes = sizesOf(order)
-  const q = quote(product, design.layers, sizes, fabricId)
+  const q = quote(product, design.layers, sizes, fabricId, design.reflective)
   const previews = useDesignPreviews(product, design)
   const [print, setPrint] = useState<'spk' | 'invoice' | null>(null)
   const [sending, setSending] = useState(false)
@@ -118,6 +118,12 @@ function OrderForm({ product, design, order, setOrder }: { product: Product; des
                       Garis {g.label.toLowerCase()} {g.text}
                     </span>
                   ))}
+                  {reflectiveText(design.reflective) && (
+                    <span className="inline-flex items-center gap-1.5 rounded-full border border-border bg-card py-1 pr-2.5 pl-1 text-xs">
+                      <span className="size-4 rounded-full border border-foreground/15 bg-[linear-gradient(135deg,#d9dadc,#9ea1a6)]" />
+                      {reflectiveText(design.reflective)}
+                    </span>
+                  )}
                 </div>
               </div>
               <ul className="space-y-1 text-sm">
@@ -393,6 +399,8 @@ function buildMessage({ product, design, order, sizes, q, fabricName, number }: 
   lines.push(`Bahan: ${fabricName}`)
   lines.push(`Warna: ${product.colorSlots.map((s) => `${s.label} ${(design.colors[s.key] ?? s.default).toUpperCase()}`).join(', ')}`)
   for (const g of activeSeams(product.model3d, design)) lines.push(`Garis ${g.label.toLowerCase()}: ${g.text}, warna atas ${g.color.toUpperCase()}`)
+  const pita = reflectiveText(design.reflective)
+  if (pita) lines.push(pita)
   const layers = design.layers.filter((l) => !l.hidden)
   if (layers.length) {
     lines.push('')

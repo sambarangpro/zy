@@ -20,6 +20,10 @@ interface Stage3DProps {
   colors: Record<string, string>
   /** Garis jahitan badan (PDH). */
   seams?: Design['seams']
+  /** Pita reflektif (PDH). */
+  reflective?: Design['reflective']
+  /** Pratinjau cahaya malam (PDH, tidak disimpan). */
+  night?: boolean
   layers: DesignLayer[]
   selectedId: string | null
   onSelect: (id: string | null) => void
@@ -40,7 +44,7 @@ interface Drag {
   oy: number
 }
 
-export function Stage3D({ product, model, side, colors, seams, layers, selectedId, onSelect, onPreview, onCommit, showZones, onDropFiles, draft = false, className }: Stage3DProps) {
+export function Stage3D({ product, model, side, colors, seams, reflective, night = false, layers, selectedId, onSelect, onPreview, onCommit, showZones, onDropFiles, draft = false, className }: Stage3DProps) {
   const wrap = useRef<HTMLDivElement>(null)
   const box = useRef<HTMLDivElement>(null)
   const kaosRef = useRef<Viewer3D | null>(null)
@@ -109,12 +113,18 @@ export function Stage3D({ product, model, side, colors, seams, layers, selectedI
   }, [status, model.sleeve])
 
   // Warna kain & garis jahitan
-  const colorKey = JSON.stringify([colors, seams])
+  const colorKey = JSON.stringify([colors, seams, reflective])
   useEffect(() => {
     const k = kaosRef.current
-    if (k && status === 'ready') applyColors(k, model, colors, seams)
+    if (k && status === 'ready') applyColors(k, model, colors, seams, reflective)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [status, model, colorKey])
+
+  // Cahaya malam (pratinjau pantulan pita reflektif)
+  useEffect(() => {
+    const k = kaosRef.current
+    if (k && status === 'ready') k.setNightView?.(night)
+  }, [status, night])
 
   // Arah pandang mengikuti tombol sisi
   useEffect(() => {
@@ -205,7 +215,12 @@ export function Stage3D({ product, model, side, colors, seams, layers, selectedI
   return (
     <div
       ref={wrap}
-      className={cn('relative min-h-0 touch-none overflow-hidden select-none', dragging ? 'cursor-grabbing' : 'cursor-grab', className)}
+      className={cn(
+        'relative min-h-0 touch-none overflow-hidden transition-colors duration-500 select-none',
+        night && 'bg-[#0b0d12]',
+        dragging ? 'cursor-grabbing' : 'cursor-grab',
+        className,
+      )}
       onPointerDownCapture={onPointerDownCapture}
       onPointerMove={onPointerMove}
       onPointerUp={onPointerUp}
