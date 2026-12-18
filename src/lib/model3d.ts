@@ -188,6 +188,8 @@ export interface Model3DSpec {
   defaultSleeve?: SleeveId
   /** Lengan yang dipakai `info` (diisi modelVariant). */
   sleeve?: SleeveId
+  /** Putaran 360° untuk rak etalase (public/putar360/…, 48 gambar dari model 3D, warna bawaan produk). */
+  spin360?: string
 }
 
 export const SIDE_POLA: Record<ViewSide, Pola> = { front: 'depan', back: 'belakang', left: 'lengan_kiri', right: 'lengan_kanan' }
@@ -240,6 +242,7 @@ export const KAOS_ONECK: Model3DSpec = {
   viewer: 'kaos',
   kaosModel: 'kaos',
   baseUrl: '/models/kaos-oneck/',
+  spin360: '/putar360/kaos/',
   info: asInfo(kaosPendek),
   variants: { pendek: asInfo(kaosPendek), '34': asInfo(kaos34), panjang: asInfo(kaosPanjang) },
   slots: [
@@ -282,6 +285,7 @@ export const PDH_LENGAN_PANJANG: Model3DSpec = {
   title: 'PDH 3D',
   viewer: 'pdh',
   baseUrl: '/models/pdh/',
+  spin360: '/putar360/pdh/',
   info: asInfo(pdhRaw),
   variants: { panjang: asInfo(pdhRaw), pendek: asInfo(pdhPendek) },
   defaultSleeve: 'panjang',
