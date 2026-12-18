@@ -1,11 +1,11 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
-import { ArrowLeft, ArrowRight, Download, Layers, Moon, Palette, Plus, Redo2, Target, Undo2, X, Grid2x2Check } from 'lucide-react'
+import { ArrowLeft, ArrowRight, Download, Moon, Palette, RectangleHorizontal, Redo2, SeparatorHorizontal, Shapes, Undo2, X, Grid2x2Check } from 'lucide-react'
 import type { PrintZone, ViewSide } from '@/types'
 import { useApp } from '@/app/store'
 import { navigate } from '@/app/router'
 import { Button } from '@/components/ui/button'
 import { CATEGORY_LABEL, productFor, SIDE_LABEL, type Product } from '@/lib/catalog'
-import { finishFamily, isEmbroidery, layerAspect, techniqueLabel, type Design, type DesignLayer, type DesignReflective, type DesignSeam, type ReflectiveLayer, type Finish, type ImageLayer, type TextLayer } from '@/lib/design'
+import { finishFamily, isEmbroidery, isPita, layerAspect, techniqueLabel, type Design, type DesignLayer, type DesignReflective, type DesignSeam, type ReflectiveLayer, type Finish, type ImageLayer, type TextLayer } from '@/lib/design'
 import { garmentPrice, layerPrice, printCostPerPcs, reflectiveCostPerPcs } from '@/lib/pricing'
 import { readImageFile, removeWhiteBackground } from '@/lib/assets'
 import { luminance } from '@/features/garment-art/art-data'
@@ -14,19 +14,20 @@ import { rupiah, uid, clamp } from '@/lib/format'
 import { cn } from '@/lib/utils'
 import { useHistory } from './useHistory'
 import { Stage } from './Stage'
-import { AddPanel, ColorPanel, LayerProps, LayersPanel, ZonePanel, type SeamControl } from './panels'
+import { AddPanel, ColorPanel, LayerProps, LayersPanel, PitaPanel, SeamPanel, type SeamControl } from './panels'
 import { exportDesignSheet } from './exportSheet'
 
 // Kanvas 3D (three.js) hanya dimuat untuk produk yang punya model 3D.
 const Stage3D = lazy(() => import('./Stage3D').then((m) => ({ default: m.Stage3D })))
 
-type Tool = 'warna' | 'tambah' | 'posisi' | 'lapisan'
+/** Menu per topik: Garis & Pita hanya muncul pada model yang punya (PDH). */
+type Tool = 'warna' | 'garis' | 'pita' | 'desain'
 
-const TOOLS: { key: Tool; label: string; icon: typeof Palette }[] = [
+const ALL_TOOLS: { key: Tool; label: string; icon: typeof Palette }[] = [
   { key: 'warna', label: 'Warna', icon: Palette },
-  { key: 'tambah', label: 'Tambah', icon: Plus },
-  { key: 'posisi', label: 'Posisi', icon: Target },
-  { key: 'lapisan', label: 'Lapisan', icon: Layers },
+  { key: 'garis', label: 'Garis', icon: SeparatorHorizontal },
+  { key: 'pita', label: 'Pita', icon: RectangleHorizontal },
+  { key: 'desain', label: 'Desain', icon: Shapes },
 ]
 
 const FLAG_SVG = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(
@@ -54,7 +55,9 @@ function Studio({ product: baseProduct, initial }: { product: Product; initial: 
   const sleeves = sleevesOf(baseProduct.model3d)
   const [side, setSide] = useState<ViewSide>(product.sides[0] ?? 'front')
   const [selectedId, setSelectedId] = useState<string | null>(null)
-  const [tool, setTool] = useState<Tool>(initial.layers.length ? 'lapisan' : 'tambah')
+  const [tool, setTool] = useState<Tool>('desain')
+  // Menu Garis → Warna: bagian di atas garis langsung terpilih
+  const [colorPick, setColorPick] = useState<string | undefined>()
   const [sheet, setSheet] = useState<Tool | 'ubah' | null>(null) // lembar bawah (HP)
   const [showZones, setShowZones] = useState(false)
   const [busy, setBusy] = useState<string | null>(null)
@@ -212,13 +215,14 @@ function Studio({ product: baseProduct, initial }: { product: Product; initial: 
     })
   }
 
-  /** PDH 5.3: potongan pita reflektif di letak terpilih (mendatar; 12 cm di lengan, 15 cm di badan). */
+  /** PDH 5.3: potongan pita reflektif di sisi yang tampil (mendatar; 12 cm di lengan, 15 cm di badan). */
   const pitaCount = d.layers.filter((l) => l.type === 'pita').length
   const onPita = () => {
     const model = product.model3d
     if (!model || pitaCount >= REFLECTIVE_OPTIONS.maxPieces) return
-    const zone = chosenZone ?? sideZones[0]
-    const to = zone?.side ?? side
+    // Sisi yang sedang tampil di kanvas, di titik cetak pertamanya
+    const zone = sideZones[0]
+    const to = side
     const lengthCm = to === 'left' || to === 'right' ? 12 : 15
     const layer: ReflectiveLayer = {
       ...baseLayer('Pita reflektif'),
@@ -324,6 +328,8 @@ function Studio({ product: baseProduct, initial }: { product: Product; initial: 
     if (p.on) setSide(SEAM_SIDE_VIEW[s]) // tampilkan sisi garisnya
   }
   const seamsOn = seams.filter((g) => g.on)
+  /** Warna bagian di atas garis yang aktif (kosong = ikut badan). */
+  const yokeColors = Object.fromEntries(seamsOn.map((g) => [g.colorKey, d.colors[g.colorKey] ?? bodyColor]))
 
   // ---------- Pita reflektif (PDH) & pratinjau cahaya malam ----------
   const reflective = model?.reflective ? reflectiveOf(d.reflective) : undefined
@@ -406,44 +412,76 @@ function Studio({ product: baseProduct, initial }: { product: Product; initial: 
       case 'warna':
         return (
           <ColorPanel
+            key={colorPick}
+            initialSlot={colorPick}
             slots={product.colorSlots}
-            colors={{ ...d.colors, ...Object.fromEntries(seamsOn.map((g) => [g.colorKey, d.colors[g.colorKey] ?? bodyColor])) }}
+            colors={{ ...d.colors, ...yokeColors }}
+            extraParts={seamsOn.map((g) => ({ key: g.colorKey, label: `${g.label} atas` }))}
             onPreview={(k, hex) => setColor(k, hex, true)}
             onCommit={history.commit}
             onSet={(k, hex) => setColor(k, hex)}
             follow={seamsOn.length ? { set: Object.fromEntries(seamsOn.map((g) => [g.colorKey, !!d.colors[g.colorKey]])), onFollow: followBody } : undefined}
+          />
+        )
+      case 'garis':
+        return (
+          <SeamPanel
             seams={seams}
+            colors={{ ...d.colors, ...yokeColors }}
             onSeam={setSeam}
-            reflective={reflective && { value: reflective, price: product.reflectivePrice ?? 0, onChange: setReflective }}
-          />
-        )
-      case 'tambah':
-        return (
-          <AddPanel
-            onUpload={onUpload}
-            onText={onText}
-            onName={onName}
-            onFlag={onFlag}
-            place={effects ? { zones: product.printZones, value: placeAt, onChange: setPlaceAt } : undefined}
-            pita={model?.reflective ? { count: pitaCount, max: REFLECTIVE_OPTIONS.maxPieces, onAdd: onPita } : undefined}
-          />
-        )
-      case 'posisi':
-        return <ZonePanel zones={sideZones} selected={selected} side={side} onPlace={onPlace} />
-      case 'lapisan':
-        return (
-          <LayersPanel
-            layers={d.layers}
-            selectedId={selectedId}
-            product={product}
-            onSelect={(l) => {
-              selectLayer(l)
-              setSheet(null)
+            onCommit={history.commit}
+            onPickColor={(key) => {
+              setColorPick(key)
+              setTool('warna')
+              setSheet((s) => (s ? 'warna' : s))
             }}
-            onPatch={(id, p) => patch(id, p)}
-            onMove={move}
-            onRemove={remove}
           />
+        )
+      case 'pita':
+        return reflective ? (
+          <PitaPanel
+            value={reflective}
+            price={{ ring: product.reflectivePrice ?? 0, piece: product.reflectivePiecePrice ?? 0 }}
+            onChange={setReflective}
+            onCommit={history.commit}
+            pieces={{
+              layers: d.layers.filter(isPita),
+              selectedId,
+              max: REFLECTIVE_OPTIONS.maxPieces,
+              onAdd: onPita,
+              onSelect: (l) => {
+                selectLayer(l)
+                setSheet(null)
+              },
+              onRemove: remove,
+            }}
+          />
+        ) : null
+      case 'desain':
+        return (
+          <div className="space-y-8">
+            <AddPanel
+              onUpload={onUpload}
+              onText={onText}
+              onName={onName}
+              onFlag={onFlag}
+              place={effects ? { zones: product.printZones, value: placeAt, onChange: setPlaceAt } : undefined}
+            />
+            {d.layers.some((l) => !isPita(l)) && (
+              <LayersPanel
+                layers={d.layers.filter((l) => !isPita(l))}
+                selectedId={selectedId}
+                product={product}
+                onSelect={(l) => {
+                  selectLayer(l)
+                  setSheet(null)
+                }}
+                onPatch={(id, p) => patch(id, p)}
+                onMove={move}
+                onRemove={remove}
+              />
+            )}
+          </div>
         )
       case 'ubah':
         return selected ? (
@@ -457,10 +495,13 @@ function Studio({ product: baseProduct, initial }: { product: Product; initial: 
             onDuplicate={() => duplicate(selected.id)}
             onRemoveWhite={removeWhite}
             onFinish={effects ? (f) => setFinish(selected, f) : undefined}
+            onPlace={onPlace}
           />
         ) : null
     }
   }
+
+  const TOOLS = ALL_TOOLS.filter((t) => (t.key === 'garis' ? seams.length > 0 : t.key === 'pita' ? !!reflective : true))
 
   const layerCount = (s: ViewSide) => d.layers.filter((l) => l.side === s).length
 
@@ -472,7 +513,10 @@ function Studio({ product: baseProduct, initial }: { product: Product; initial: 
           {TOOLS.map((t) => (
             <button
               key={t.key}
-              onClick={() => setTool(t.key)}
+              onClick={() => {
+                setColorPick(undefined)
+                setTool(t.key)
+              }}
               aria-pressed={tool === t.key}
               className={cn(
                 'flex w-16 cursor-pointer flex-col items-center gap-1 rounded-2xl py-2.5 text-[0.68rem] transition-colors',
@@ -574,7 +618,7 @@ function Studio({ product: baseProduct, initial }: { product: Product; initial: 
               }}
               onPreview={(id, p) => patch(id, p, true)}
               onCommit={history.commit}
-              showZones={showZones || tool === 'posisi' || sheet === 'posisi'}
+              showZones={showZones}
               onDropFiles={onUpload}
               draft={history.previewing}
               className="flex-1"
@@ -593,7 +637,7 @@ function Studio({ product: baseProduct, initial }: { product: Product; initial: 
             }}
             onPreview={(id, p) => patch(id, p, true)}
             onCommit={history.commit}
-            showZones={showZones || tool === 'posisi' || sheet === 'posisi'}
+            showZones={showZones}
             onDropFiles={onUpload}
             className="flex-1"
           />
@@ -688,11 +732,14 @@ function Studio({ product: baseProduct, initial }: { product: Product; initial: 
             Pesan <ArrowRight />
           </Button>
         </div>
-        <nav className="grid grid-cols-4 border-t border-border pb-[env(safe-area-inset-bottom)]" aria-label="Alat">
+        <nav className={cn('grid border-t border-border pb-[env(safe-area-inset-bottom)]', TOOLS.length === 4 ? 'grid-cols-4' : TOOLS.length === 3 ? 'grid-cols-3' : 'grid-cols-2')} aria-label="Alat">
           {TOOLS.map((t) => (
             <button
               key={t.key}
-              onClick={() => setSheet(sheet === t.key ? null : t.key)}
+              onClick={() => {
+                setColorPick(undefined)
+                setSheet(sheet === t.key ? null : t.key)
+              }}
               aria-pressed={sheet === t.key}
               className={cn('flex cursor-pointer flex-col items-center gap-1 py-2.5 text-[0.7rem] transition-colors', sheet === t.key ? 'text-foreground' : 'text-foreground/50')}
             >
