@@ -10,7 +10,7 @@
 // ==========================================================
 import type { ColorablePart, GarmentRig, ViewSide } from '@/types'
 import type { Product } from '@/lib/catalog'
-import { layerAspect, type DesignLayer, type TextLayer } from '@/lib/design'
+import { layerAspect, TEXT_BOX, type DesignLayer, type TextLayer } from '@/lib/design'
 import { drawWrapped, rigFor, wrapArea, wrapCells } from '@/lib/garmentRig'
 import { garmentSvg, silhouetteSvg, svgDataUrl } from '@/features/garment-art/art-svg'
 import { VB_H, VB_W } from '@/features/garment-art/art-data'
@@ -210,9 +210,21 @@ function drawText(ctx: CanvasRenderingContext2D, layer: TextLayer, width: number
   ctx.font = textFont(layer, 100)
   const measure = (l: string) => ctx.measureText(l).width + Math.max(0, l.length - 1) * layer.letterSpacing * 100
   const widest = Math.max(...lines.map(measure), 1)
-  const k = width / widest
+  const B = layer.box ? TEXT_BOX : null
+  const k = width / (widest + (B ? 2 * B.padX * 100 : 0))
   const size = 100 * k
   const lineH = size * 1.18
+  if (B) {
+    // Kotak luar papan nama: garis persegi panjang bersudut sedikit membulat, warna sama dengan teks
+    const lw = B.stroke * size
+    const bw = width - lw
+    const bh = lines.length * lineH + 2 * B.padY * size - lw
+    ctx.strokeStyle = layer.color
+    ctx.lineWidth = lw
+    ctx.beginPath()
+    ctx.roundRect(-bw / 2, -bh / 2, bw, bh, B.radius * size)
+    ctx.stroke()
+  }
   ctx.font = textFont(layer, size)
   ctx.fillStyle = layer.color
   ctx.textBaseline = 'middle'

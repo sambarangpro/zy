@@ -45,6 +45,7 @@ import {
   type TextLayer,
   type Technique,
   type ThreadSize,
+  textBoxScale,
 } from '@/lib/design'
 import { polaAspect, polaWidth, REFLECTIVE_OPTIONS, type SeamSide } from '@/lib/model3d'
 import { layerPrice, zoneAt } from '@/lib/pricing'
@@ -535,6 +536,7 @@ export function LayersPanel({
   onSelect,
   onPatch,
   onMove,
+  onDuplicate,
   onRemove,
 }: {
   layers: DesignLayer[]
@@ -544,6 +546,7 @@ export function LayersPanel({
   onPatch: (id: string, patch: Partial<DesignLayer>) => void
   onMove: (id: string, dir: 1 | -1) => void
   onRemove: (id: string) => void
+  onDuplicate: (id: string) => void
 }) {
   return (
     <div>
@@ -582,6 +585,9 @@ export function LayersPanel({
               <span className="flex shrink-0 items-center" onClick={(e) => e.stopPropagation()}>
                 <IconBtn label={l.hidden ? 'Tampilkan' : 'Sembunyikan'} onClick={() => onPatch(l.id, { hidden: !l.hidden })}>
                   {l.hidden ? <EyeOff /> : <Eye />}
+                </IconBtn>
+                <IconBtn label="Gandakan (ukuran sama)" onClick={() => onDuplicate(l.id)}>
+                  <Copy />
                 </IconBtn>
                 <IconBtn label="Naikkan" onClick={() => onMove(l.id, 1)}>
                   <ArrowUp />
@@ -718,10 +724,14 @@ export function LayerProps({
           <p className="text-[0.68rem] font-medium tracking-[0.18em] text-muted-foreground uppercase">{layer.type === 'image' ? 'Logo' : 'Teks'} terpilih</p>
           <p className="mt-1 truncate font-display text-2xl leading-none">{layer.type === 'text' ? layer.text.split('\n')[0] || 'Teks' : layer.name}</p>
         </div>
-        <div className="flex shrink-0">
-          <IconBtn label="Gandakan (Ctrl+D)" onClick={onDuplicate}>
-            <Copy />
-          </IconBtn>
+        <div className="flex shrink-0 items-center gap-1">
+          <button
+            onClick={onDuplicate}
+            title="Gandakan (Ctrl+D): salinan dengan ukuran, teknik dan warna yang sama"
+            className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-full border border-border px-3 text-xs font-medium transition-colors hover:border-foreground/40 [&_svg]:size-3.5"
+          >
+            <Copy /> Gandakan
+          </button>
           <IconBtn label="Hapus (Delete)" onClick={onRemove}>
             <Trash2 />
           </IconBtn>
@@ -840,10 +850,14 @@ function PitaProps({
             {tegak ? 'Tegak' : 'Mendatar'} · {cmLabel(layer.lengthCm)}
           </p>
         </div>
-        <div className="flex shrink-0">
-          <IconBtn label="Gandakan (Ctrl+D)" onClick={onDuplicate}>
-            <Copy />
-          </IconBtn>
+        <div className="flex shrink-0 items-center gap-1">
+          <button
+            onClick={onDuplicate}
+            title="Gandakan (Ctrl+D): salinan dengan ukuran, teknik dan warna yang sama"
+            className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-full border border-border px-3 text-xs font-medium transition-colors hover:border-foreground/40 [&_svg]:size-3.5"
+          >
+            <Copy /> Gandakan
+          </button>
           <IconBtn label="Hapus (Delete)" onClick={onRemove}>
             <Trash2 />
           </IconBtn>
@@ -1157,6 +1171,30 @@ function TextFields({
         </label>
       </div>
       <Slider label="Jarak huruf" value={Math.round(layer.letterSpacing * 100)} min={-5} max={40} onChange={(v) => onPreview({ letterSpacing: v / 100 })} onCommit={onCommit} />
+      <div className="flex items-center justify-between gap-3 rounded-2xl border border-border bg-card px-3 py-2.5">
+        <span className="flex min-w-0 items-center gap-3">
+          <span className="grid h-6 w-10 shrink-0 place-items-center rounded-[5px] border-2 border-current text-[0.5rem] font-bold" style={{ color: layer.color === '#ffffff' ? undefined : layer.color }}>
+            ABC
+          </span>
+          <span className="min-w-0">
+            <span className="block text-sm font-medium">Kotak papan nama</span>
+            <span className="block text-xs text-muted-foreground">Garis persegi panjang di sekeliling teks, warnanya ikut teks</span>
+          </span>
+        </span>
+        <button
+          role="switch"
+          aria-checked={!!layer.box}
+          aria-label="Kotak papan nama"
+          // Ukuran huruf tetap: lebar layer ikut melebar/menyempit sebesar kotaknya
+          onClick={() => {
+            const k = textBoxScale(layer)
+            onPatch({ box: !layer.box, w: layer.box ? layer.w / k : layer.w * k })
+          }}
+          className={cn('relative h-6 w-11 shrink-0 cursor-pointer rounded-full transition-colors', layer.box ? 'bg-foreground' : 'bg-foreground/15')}
+        >
+          <span className={cn('absolute top-0.5 left-0.5 size-5 rounded-full bg-background shadow transition-transform', layer.box && 'translate-x-5')} />
+        </button>
+      </div>
     </div>
   )
 }

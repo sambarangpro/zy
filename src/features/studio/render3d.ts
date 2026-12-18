@@ -191,7 +191,7 @@ const flipped = new WeakMap<HTMLImageElement, HTMLCanvasElement>()
 const textSources = new Map<string, HTMLCanvasElement>()
 
 function textSource(l: TextLayer) {
-  const key = JSON.stringify([l.text, l.font, l.weight, l.color, l.letterSpacing, l.flipX])
+  const key = JSON.stringify([l.text, l.font, l.weight, l.color, l.letterSpacing, l.flipX, !!l.box])
   let c = textSources.get(key)
   if (!c) {
     const W = 1600

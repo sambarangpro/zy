@@ -135,7 +135,7 @@ function OrderForm({ product, design, order, setOrder }: { product: Product; des
                     return (
                       <li key={l.id} className="flex justify-between gap-3">
                         <span className="min-w-0 truncate">
-                          {techniqueLabel(l)} {l.type === 'text' ? `“${l.text.split('\n')[0]}”` : l.type === 'pita' ? pitaText(l) : l.name}
+                          {techniqueLabel(l)} {l.type === 'text' ? `“${l.text.split('\n')[0]}”${l.box ? ' berkotak' : ''}` : l.type === 'pita' ? pitaText(l) : l.name}
                           <span className="text-muted-foreground"> · {p.label.replace(/\s*\(.*\)/, '')}</span>
                         </span>
                         <span className="shrink-0 tabular-nums">{rupiah(p.price)}</span>
@@ -407,7 +407,7 @@ function buildMessage({ product, design, order, sizes, q, fabricName, number }: 
     lines.push('*Desain:*')
     for (const l of layers) {
       const p = layerPrice(l, product)
-      lines.push(`• ${techniqueLabel(l)} ${l.type === 'text' ? `"${l.text.replace(/\n/g, ' ')}"` : l.type === 'pita' ? pitaText(l) : l.name} — ${SIDE_LABEL[l.side]}, ${p.label} (${rupiah(p.price)})`)
+      lines.push(`• ${techniqueLabel(l)} ${l.type === 'text' ? `"${l.text.replace(/\n/g, ' ')}"${l.box ? ' berkotak' : ''}` : l.type === 'pita' ? pitaText(l) : l.name} — ${SIDE_LABEL[l.side]}, ${p.label} (${rupiah(p.price)})`)
       for (const n of finishNotes(l)) lines.push(`   - ${n}`)
     }
   }

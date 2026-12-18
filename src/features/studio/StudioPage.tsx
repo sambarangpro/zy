@@ -479,6 +479,7 @@ function Studio({ product: baseProduct, initial }: { product: Product; initial: 
                 onPatch={(id, p) => patch(id, p)}
                 onMove={move}
                 onRemove={remove}
+                onDuplicate={duplicate}
               />
             )}
           </div>

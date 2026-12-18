@@ -146,7 +146,7 @@ export function PrintSheet({ mode, onMode, onClose, number, product, design, ord
                       <tr key={l.id} className="border-b border-neutral-100 align-top">
                         <td className="py-0.5 pr-2 text-neutral-400">{i + 1}</td>
                         <td className="py-0.5 pr-2">
-                          <b>{techniqueLabel(l)}</b> {l.type === 'text' ? `“${l.text.replace(/\n/g, ' ')}” (${l.font})` : l.type === 'pita' ? pitaText(l) : l.name}
+                          <b>{techniqueLabel(l)}</b> {l.type === 'text' ? `“${l.text.replace(/\n/g, ' ')}” (${l.font}${l.box ? ', berkotak' : ''})` : l.type === 'pita' ? pitaText(l) : l.name}
                           <span className="block text-neutral-500">
                             {SIDE_LABEL[l.side]} · {p.label}
                           </span>

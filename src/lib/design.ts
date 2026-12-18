@@ -87,7 +87,12 @@ export interface TextLayer extends LayerBase {
   weight: 400 | 700
   color: string
   letterSpacing: number
+  /** Kotak luar persegi panjang (papan nama), warnanya sama dengan teks. */
+  box?: boolean
 }
+
+/** Kotak luar teks, dalam satuan ukuran huruf (1 = tinggi huruf 100 px → 100). */
+export const TEXT_BOX = { padX: 0.6, padY: 0.38, stroke: 0.11, radius: 0.18 }
 
 /** Potongan pita reflektif (PDH 5.3): lapisan yang dipilih, diseret & dihapus seperti gambar, tetapi dirender
  *  penampil lewat setReflective({ pieces }). Lebar & tepinya ikut pengaturan pita (Design.reflective).
@@ -156,15 +161,21 @@ export function withKnownFonts(design: Design): Design {
 
 /** Rasio tinggi/lebar teks, diukur dengan canvas (dipakai untuk kotak seleksi). */
 const measureCanvas = typeof document !== 'undefined' ? document.createElement('canvas').getContext('2d') : null
-export function textAspect(layer: Pick<TextLayer, 'text' | 'font' | 'weight' | 'letterSpacing'>) {
-  if (!measureCanvas) return 0.3
+function textWidth100(layer: Pick<TextLayer, 'text' | 'font' | 'weight' | 'letterSpacing'>) {
+  if (!measureCanvas) return 300
   measureCanvas.font = `${layer.weight} 100px "${layer.font}"`
-  const lines = layer.text.split('\n')
-  const width = Math.max(
-    ...lines.map((l) => measureCanvas.measureText(l).width + Math.max(0, l.length - 1) * layer.letterSpacing * 100),
-    1,
-  )
-  return (lines.length * 118) / width
+  return Math.max(...layer.text.split('\n').map((l) => measureCanvas.measureText(l).width + Math.max(0, l.length - 1) * layer.letterSpacing * 100), 1)
+}
+export function textAspect(layer: Pick<TextLayer, 'text' | 'font' | 'weight' | 'letterSpacing' | 'box'>) {
+  if (!measureCanvas) return 0.3
+  const lines = layer.text.split('\n').length
+  const b = layer.box ? TEXT_BOX : null
+  return (lines * 118 + (b ? 2 * b.padY * 100 : 0)) / (textWidth100(layer) + (b ? 2 * b.padX * 100 : 0))
+}
+/** Lebar teks berkotak ÷ lebar teks tanpa kotak (ukuran huruf tetap saat kotak dinyalakan). */
+export function textBoxScale(layer: Pick<TextLayer, 'text' | 'font' | 'weight' | 'letterSpacing'>) {
+  const w = textWidth100(layer)
+  return (w + 2 * TEXT_BOX.padX * 100) / w
 }
 
 export function layerAspect(layer: DesignLayer) {
