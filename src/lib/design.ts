@@ -89,7 +89,21 @@ export interface TextLayer extends LayerBase {
   letterSpacing: number
 }
 
-export type DesignLayer = ImageLayer | TextLayer
+/** Potongan pita reflektif (PDH 5.3): lapisan yang dipilih, diseret & dihapus seperti gambar, tetapi dirender
+ *  penampil lewat setReflective({ pieces }). Lebar & tepinya ikut pengaturan pita (Design.reflective).
+ *  w = panjang / lebar pola (boleh > 1: pita terpotong di jahitan); rotation 90 bila tegak. */
+export type ReflectiveOrient = 'mendatar' | 'tegak'
+export interface ReflectiveLayer extends LayerBase {
+  type: 'pita'
+  orient: ReflectiveOrient
+  /** Panjang pita (cm), paling kecil 1 cm, tanpa batas atas. */
+  lengthCm: number
+  /** Lebar tumpukan pita + tepi stabilo (cm), untuk kotak pilihan; diperbarui saat pengaturan pita berubah. */
+  stackCm: number
+}
+
+export type DesignLayer = ImageLayer | TextLayer | ReflectiveLayer
+export const isPita = (l: DesignLayer): l is ReflectiveLayer => l.type === 'pita'
 
 /** Garis jahitan mendatar di badan (PDH 3D): sakelar + tinggi (cm turun dari bahu). */
 export interface DesignSeam {
@@ -154,17 +168,19 @@ export function textAspect(layer: Pick<TextLayer, 'text' | 'font' | 'weight' | '
 }
 
 export function layerAspect(layer: DesignLayer) {
+  if (layer.type === 'pita') return layer.stackCm / Math.max(layer.lengthCm, 0.1)
   return layer.type === 'image' ? layer.aspect : textAspect(layer)
 }
 
 /** Nama teknik satu lapisan (rinci bila ada). */
 export function techniqueLabel(layer: DesignLayer) {
+  if (layer.type === 'pita') return 'Pita reflektif'
   return layer.finish ? FINISH_LABEL[layer.finish] : layer.technique === 'bordir' ? 'Bordir' : 'Sablon'
 }
 
 /** Warna bordir yang dipakai: teks selalu satu warna = warna teksnya. */
 export function stitchColorsOf(layer: DesignLayer): StitchColor[] | undefined {
-  if (!isEmbroidery(layer.finish)) return undefined
+  if (layer.type === 'pita' || !isEmbroidery(layer.finish)) return undefined
   if (layer.type === 'text') return [{ stitch: 'tarik', angle: 0, ...layer.stitchColors?.[0], hex: layer.color }]
   return layer.stitchColors
 }

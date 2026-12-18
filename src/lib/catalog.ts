@@ -43,8 +43,10 @@ export interface Product {
   finishPrices?: Partial<Record<Finish, number>>
   /** Tambahan harga per pcs menurut lengan (diisi di Dasbor Admin). */
   sleevePrices?: Partial<Record<SleeveId, number>>
-  /** PDH: tambahan harga pita reflektif per letak per pcs (diisi di Dasbor Admin). */
+  /** PDH: tambahan harga pita reflektif melingkar per letak per pcs (diisi di Dasbor Admin). */
   reflectivePrice?: number
+  /** PDH: harga satu potongan pita reflektif per pcs, berapa pun panjangnya (diisi di Dasbor Admin). */
+  reflectivePiecePrice?: number
   /** Kaos: lengan yang dipakai produk ini (diisi productFor). */
   sleeve?: SleeveId
   /** Foto gantung (rak) untuk produk foto. */
@@ -249,6 +251,7 @@ function artProduct(seed: ArtSeed, record?: MockupTemplate): Product {
     finishPrices: model?.effects ? record?.finishPrices : undefined,
     sleevePrices: sleevesOf(model).length ? record?.sleevePrices : undefined,
     reflectivePrice: model?.reflective ? record?.reflectivePrice : undefined,
+    reflectivePiecePrice: model?.reflective ? record?.reflectivePiecePrice : undefined,
     // Foto gantungan dari admin menggantikan ilustrasi di rak
     rackFront: assetUrl(record?.hangerFrontImg),
     rackSide: assetUrl(record?.hangerSideImg),

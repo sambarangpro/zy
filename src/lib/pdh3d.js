@@ -34,6 +34,9 @@ export const REFLECTIVE = {
   edgePositions: [{ id: 'tanpa', nama: 'Tanpa' }, { id: 'atas', nama: 'Atas saja' }, { id: 'bawah', nama: 'Bawah saja' }, { id: 'keduanya', nama: 'Atas & bawah' }],
   edgeColors: [{ id: 'oranye', nama: 'Oranye stabilo', hex: '#ff5a14' }, { id: 'hijau', nama: 'Hijau stabilo', hex: '#a6ff1c' }],
   edgeWidthCm: { min: 0, max: 3, step: 0.5 },                   // lebar tepi stabilo (0 = tidak tampil)
+  orientations: [{ id: 'mendatar', nama: 'Mendatar' }, { id: 'tegak', nama: 'Tegak' }],     // arah pita potongan (pieces)
+  lengthCm: { min: 1, max: null, step: 0.5 },                   // panjang pita potongan: tanpa batas atas (pita terpotong sendiri di batas polanya)
+  maxPieces: 16,
 };
 const BERSISI_DALAM = ['Badan', 'LenganKanan', 'LenganKiri'];      // bagian yang punya material sisi dalam
 
@@ -388,6 +391,19 @@ float kGrain = 0.0; vec2 kGrainN = vec2( 0.0 );
 		float bayang = 1.0 - smoothstep( 0.0, 0.07, min( t, H - t ) );
 		return vec4( pita, 1.0 - pita, garis * putus, bayang ) * dalam;
 	}
+	// pita potongan: uRefPot = tengah x, y (cm atlas), setengah panjang, 1 = tegak; uRefPotR = batas pola (x0, y0, x1, y1)
+	uniform vec4 uRefPot[ 16 ]; uniform vec4 uRefPotR[ 16 ]; uniform float uRefN;
+	vec4 refPotong( vec2 uc, vec4 P, vec4 R ) {
+		float H = uRefLebar.y * uRefLebar.z + uRefLebar.x + uRefLebar.y * uRefLebar.w;
+		float along = mix( uc.x - P.x, uc.y - P.y, P.w ), t = mix( ( P.y + 0.5 * H ) - uc.y, uc.x - ( P.x - 0.5 * H ), P.w );
+		float a = P.z - abs( along ), fa = max( fwidth( along ), 1e-4 ) * 0.7;
+		float diPola = step( R.x, uc.x ) * step( uc.x, R.z ) * step( R.y, uc.y ) * step( uc.y, R.w );
+		vec4 k = refKelas( t, along ) * smoothstep( - fa, fa, a ) * diPola;
+		float ada = step( 0.001, k.x + k.y );
+		float ujung = ( 1.0 - smoothstep( 0.022, 0.04, abs( a - 0.3 ) ) ) * step( 0.5, fract( t / 0.3 ) ) * clamp( 0.05 / fa - 0.4, 0.0, 1.0 );      // jahitan melintang di ujung
+		k.z = max( k.z, ujung * ada ); k.w = max( k.w, ( 1.0 - smoothstep( 0.0, 0.07, a ) ) * ada );
+		return k;
+	}
 	float refHem( float u, float i0, float u0, float u1 ) {
 		float f = clamp( ( u - u0 ) / max( u1 - u0, 1e-3 ), 0.0, 1.0 ) * 31.0; int a = int( floor( f ) ); int b = min( a + 1, 31 );
 		return mix( uRefHem[ int( i0 ) + a ], uRefHem[ int( i0 ) + b ], fract( f ) );
@@ -510,11 +526,12 @@ float kGrain = 0.0; vec2 kGrainN = vec2( 0.0 );
 	}
 	diffuseColor.rgb = mix( diffuseColor.rgb, dz.rgb * ( 1.0 + 0.35 * kGrain * ( 1.0 - fxFlat * step( 0.001, fxK ) ) ), inkA );
 	diffuseColor.rgb *= 1.0 - 0.8 * fxAO;
-	if ( uRefOn > 0.5 && uRefPart > 0.5 ) {	// pita reflektif + tepi stabilo, dijahit di atas kain dan desain
+	if ( ( uRefOn > 0.5 || uRefN > 0.5 ) && uRefPart > 0.5 ) {	// pita reflektif + tepi stabilo, dijahit di atas kain dan desain
 		float Scm = uFxMm * 0.1, eB = uRefLebar.y * uRefLebar.z, H = eB + uRefLebar.x + uRefLebar.y * uRefLebar.w;
 		vec2 uc = vNormalMapUv * Scm; vec3 pc = vRefPos * 100.0;
 		vec4 k = vec4( 0.0 );
-		if ( uRefPart < 1.5 ) {
+		if ( uRefOn < 0.5 || uRefPart > 3.5 ) {
+		} else if ( uRefPart < 1.5 ) {
 			k = max( refKelas( pc.y - ( uRefBadan.x - H ), uc.x ), refKelas( pc.y - uRefBadan.y, uc.x ) );
 			if ( uRefBadan.z > 0.0 ) {
 				float batas = pc.z > 0.0 ? uRefBadan.w : uRefLengan.z, ke = pc.y - batas, fe = max( fwidth( ke ), 1e-4 ) * 0.7;
@@ -527,6 +544,10 @@ float kGrain = 0.0; vec2 kGrainN = vec2( 0.0 );
 			bool kiri = uRefPart < 2.5;
 			float d = refHem( uc.x, kiri ? 0.0 : 32.0, kiri ? uRefHemU.x : uRefHemU.z, kiri ? uRefHemU.y : uRefHemU.w ) - uc.y;
 			k = max( refKelas( d - uRefLengan.x, uc.x ), refKelas( d - ( uRefLengan.y - 0.5 * H ), uc.x ) );
+		}
+		for ( int i = 0; i < 16; i ++ ) {	// pita potongan
+			if ( float( i ) >= uRefN ) break;
+			k = max( k, refPotong( uc, uRefPot[ i ], uRefPotR[ i ] ) );
 		}
 		refTape = k.x; refTepi = k.y;
 		float ref = refTape + refTepi;
@@ -649,7 +670,7 @@ export async function createPDH3D(container, options = {}) {
     mannequinParts: {},                  // { badan: true, kepala: true, tiang: true }
     labelLogo: 'auto',                   // logo di label leher: 'auto' = file dari pdh.json (label.logo), false = label polos, atau URL gambar 5:6
     sleeve: null,                        // lengan awal: 'panjang' | 'pendek' (daftar di pdh.json -> lengan.pilihan); null = panjang
-    reflective: null,                    // pita reflektif awal, bentuknya sama dengan setReflective(...)
+    reflective: null,                    // pita reflektif awal (melingkar dan/atau potongan), bentuknya sama dengan setReflective(...)
     ...options,
   };
   const coarse = matchMedia('(pointer: coarse)').matches;
@@ -756,6 +777,7 @@ export async function createPDH3D(container, options = {}) {
     uYokeColF: { value: new THREE.Color(1, 1, 1) }, uYokeColB: { value: new THREE.Color(1, 1, 1) }, uYokeVMax: { value: (GJ.tinggi_pola_maks_cm || 0) / S },
     uSeamMap: { value: seamN }, uSeamRep: { value: new THREE.Vector2(GT ? S / GT.lebar_cm : 1, GT ? S / GT.tinggi_cm : 1) },
     uRefOn: { value: 0 }, uRefNight: { value: 0 }, uRefBadan: { value: new THREE.Vector4(-1e4, -1e4, -1, 0) }, uRefLengan: { value: new THREE.Vector4(-1e4, -1e4, 0, 0) },
+    uRefPot: { value: Array.from({ length: 16 }, () => new THREE.Vector4()) }, uRefPotR: { value: Array.from({ length: 16 }, () => new THREE.Vector4()) }, uRefN: { value: 0 },
     uRefLebar: { value: new THREE.Vector4(2, 1, 0, 0) }, uRefTepiCol: { value: new THREE.Color(1, 0.35, 0.08) }, uRefHem: { value: new Float32Array(64) }, uRefHemU: { value: new THREE.Vector4(0, 1, 0, 1) },
   };
 
@@ -776,7 +798,7 @@ export async function createPDH3D(container, options = {}) {
     const defines = outer ? { PDH_DESIGN: '', PDH_DETAIL: '', PDH_UVK: '1.0' } : { PDH_UVK: (1 / rep).toFixed(8) };   // normal map sisi dalam diulang: kembalikan UV ke skala atlas
     const yoke = part === 'Badan' && !!seamN;                // hanya badan yang punya garis jahitan mendatar + warna bagian atas
     if (yoke) Object.assign(defines, { PDH_YOKE: '', PDH_YOKE_K: outer ? '1.0' : '0.88', PDH_YOKE_S: outer ? '1.0' : '0.8' });
-    const kodePita = outer ? { Badan: 1, LenganKiri: 2, LenganKanan: 3 }[part] || 0 : 0;      // bagian yang bisa diberi pita reflektif
+    const kodePita = outer ? { Badan: 1, LenganKiri: 2, LenganKanan: 3, Saku: 0, TutupSaku: 0 }[part] ?? 4 : 0;      // pita melingkar: badan & lengan; pita potongan: kain luar kecuali saku (pita lewat di bawah saku, seperti dijahit sebelum saku dipasang)
     m.onBeforeCompile = (sh) => { patchShader(sh, shared, defines); sh.uniforms.uRefPart = { value: kodePita }; };
     m.customProgramCacheKey = () => `pdh-${outer ? 'luar' : 'dalam'}${yoke ? '-garis' : ''}`;
     return m;
@@ -1074,7 +1096,7 @@ export async function createPDH3D(container, options = {}) {
           const pr = PRIORITAS[sumber[mi].userData.part] || 1; if (best >= 0 && pr <= best) continue;
           best = pr; pem[p] = mi; tri[p] = ti; bw[p * 3] = l0; bw[p * 3 + 1] = l1; bw[p * 3 + 2] = l2;
         }
-        if (hm > 0 && pem[p] >= 0 && shared.uRefOn.value) {      // bordir yang tertutup pita reflektif tidak ditimbulkan
+        if (hm > 0 && pem[p] >= 0 && (shared.uRefOn.value || shared.uRefN.value)) {      // bordir yang tertutup pita reflektif tidak ditimbulkan
           const m = sumber[pem[p]], Pa = m.geometry.attributes.position, I = segitigaUV(m).I, t = tri[p] * 3, P = [0, 0, 0];
           for (let c = 0; c < 3; c++) for (let e = 0; e < 3; e++) P[e] += bw[p * 3 + c] * Pa.getComponent(I[t + c], e);
           if (diPita(m.userData.part, P, u * S, v * S)) hh[p] = 0;
@@ -1205,8 +1227,8 @@ export async function createPDH3D(container, options = {}) {
   // --- pita reflektif ---
   // Letak pita dihitung dari bentuk model: dada di bawah saku, pinggang di atas kelim, bahu di garis lidah bahu,
   // lengan diukur dari garis ujung lengan di pola (pdh.json -> ujung_lengan), jadi pita selalu melingkar tegak lurus lengan.
-  const pita = { on: false, placements: { dada: true, pinggang: false, lengan: true, bahu: false }, widthCm: 2, edge: { position: 'tanpa', color: 'oranye', widthCm: 1 } };
-  let ukurPita = null;
+  const pita = { on: false, placements: { dada: true, pinggang: false, lengan: true, bahu: false }, widthCm: 2, edge: { position: 'tanpa', color: 'oranye', widthCm: 1 }, pieces: [] };
+  let ukurPita = null, sigPita = '';
   function ukurModel() {
     const bb = (nama, f) => { const b = { min: [1e9, 1e9, 1e9], max: [-1e9, -1e9, -1e9] }; for (const m of meshes) { if (!m.userData.outer || m.userData.part !== nama) continue; const P = m.geometry.attributes.position; for (let i = 0; i < P.count; i++) { if (f && !f(P, i)) continue; for (let e = 0; e < 3; e++) { const v = P.getComponent(i, e); if (v < b.min[e]) b.min[e] = v; if (v > b.max[e]) b.max[e] = v; } } } return b; };
     const badan = bb('Badan'), saku = bb('Saku'), tutup = bb('TutupSaku'), lidah = bb('LidahBahu', (P, i) => P.getX(i) > 0);
@@ -1223,12 +1245,20 @@ export async function createPDH3D(container, options = {}) {
     u.uRefBadan.value.set(L.dada ? g.sakuBawah - 2 : -1e4, L.pinggang ? g.kelim + 8 : -1e4, L.bahu ? g.bahuX : -1, g.tutupAtas - 0.6);
     const panjang = !!info.pola.manset_kiri, tinggiL = info.pola.lengan_kiri.rect_cm[3];
     u.uRefLengan.value.set(L.lengan ? (panjang ? 15 : 4) : -1e4, L.lengan && panjang ? tinggiL - 21.5 : -1e4, L.dada ? g.sakuBawah - 2 - 0.5 : g.tutupAtas + 1, L.dada ? 1 : 0);      // z, w: ujung bawah pita bahu di punggung, 1 = menyambung ke pita dada
+    let n = 0;                                               // pita potongan: dipotong batas pola tempatnya (kotak pola di atlas)
+    for (const q of pita.pieces) {
+      const pol = info.pola[q.pola] || Object.values(info.pola).find((v) => { const [rx, ry, rw, rh] = v.rect_cm; return q.x >= rx && q.x <= rx + rw && q.y >= ry && q.y <= ry + rh; });
+      if (!pol || n >= 16) continue; const [rx, ry, rw, rh] = pol.rect_cm;
+      u.uRefPot.value[n].set(q.x, q.y, q.lengthCm / 2, q.orient === 'tegak' ? 1 : 0); u.uRefPotR.value[n].set(rx, ry, rx + rw, ry + rh); n++;
+    }
+    u.uRefN.value = n;
     const H = u.uRefHem.value, UL = u.uRefHemU.value, garis = info.ujung_lengan || {};
     ['lengan_kiri', 'lengan_kanan'].forEach((id, k) => {
       const q = garis[id] || [[info.pola[id].rect_cm[0], info.pola[id].rect_cm[1] + info.pola[id].rect_cm[3]], [info.pola[id].rect_cm[0] + info.pola[id].rect_cm[2], info.pola[id].rect_cm[1] + info.pola[id].rect_cm[3]]];
       const u0 = q[0][0], u1 = q[q.length - 1][0]; if (k) UL.z = u0, UL.w = u1; else UL.x = u0, UL.y = u1;
       for (let i = 0, j = 0; i < 32; i++) { const x = u0 + ((u1 - u0) * i) / 31; while (j < q.length - 2 && q[j + 1][0] < x) j++; const a = q[j], b = q[j + 1], t = Math.max(0, Math.min(1, (x - a[0]) / (b[0] - a[0] || 1))); H[k * 32 + i] = a[1] + (b[1] - a[1]) * t; }
     });
+    const sig = JSON.stringify(pita) + lengan; if (sig === sigPita) { requestRender(); return; } sigPita = sig;
     if (fx.relief.length && !fx.relief.some((r) => r.draft)) {      // bordir timbul dibangun ulang supaya yang tertutup pita ikut rata
       clearTimeout(relief.timer); for (const m of relief.grup) m.visible = false;
       relief.timer = setTimeout(() => { bangunRelief(); requestRender(); }, 150);
@@ -1238,6 +1268,13 @@ export async function createPDH3D(container, options = {}) {
   // Titik (koordinat model, m; uv atlas dalam cm) berada di bawah tumpukan pita? Sama dengan perhitungan di shader.
   function diPita(part, P, ux, uy) {
     const u = shared, Lb = u.uRefLebar.value, H = Lb.y * Lb.z + Lb.x + Lb.y * Lb.w, B = u.uRefBadan.value, Lg = u.uRefLengan.value, dalam = (t) => t >= 0 && t <= H;
+    if (part === 'Kancing' || part === 'Saku' || part === 'TutupSaku') return false;
+    for (let i = 0; i < u.uRefN.value; i++) {
+      const P = u.uRefPot.value[i], R = u.uRefPotR.value[i]; if (ux < R.x || ux > R.z || uy < R.y || uy > R.w) continue;
+      const tg = P.w > 0.5, along = tg ? uy - P.y : ux - P.x, t = tg ? ux - (P.x - H / 2) : P.y + H / 2 - uy;
+      if (Math.abs(along) <= P.z && dalam(t)) return true;
+    }
+    if (!u.uRefOn.value) return false;
     if (part === 'Badan') {
       const x = P[0] * 100, y = P[1] * 100;
       if (dalam(y - (B.x - H)) || dalam(y - B.y)) return true;
@@ -1248,13 +1285,18 @@ export async function createPDH3D(container, options = {}) {
     const f = Math.max(0, Math.min(1, (ux - u0) / (u1 - u0 || 1e-3))) * 31, a = Math.floor(f), b = Math.min(a + 1, 31), d = Hm[i0 + a] + (Hm[i0 + b] - Hm[i0 + a]) * (f - a) - uy;
     return dalam(d - Lg.x) || dalam(d - (Lg.y - H / 2));
   }
-  // Atur pita reflektif. Semua kunci boleh sebagian: { on, placements: { dada, pinggang, lengan, bahu }, widthCm (1..5),
-  //   edge: { position: 'tanpa' | 'atas' | 'bawah' | 'keduanya', color: 'oranye' | 'hijau', widthCm (0..3) } }
+  // Atur pita reflektif. Semua kunci boleh sebagian: { on (pita melingkar), placements: { dada, pinggang, lengan, bahu }, widthCm (1..5),
+  //   edge: { position: 'tanpa' | 'atas' | 'bawah' | 'keduanya', color: 'oranye' | 'hijau', widthCm (0..3) },
+  //   pieces: [{ x, y (tengah, cm atlas seperti layer desain), lengthCm (min. 1, tanpa batas atas), orient: 'mendatar' | 'tegak', pola }] } — pita potongan, tampil walau on = false
   function setReflective(opt = {}) {
     if (opt.on !== undefined) pita.on = !!opt.on;
     if (opt.placements) Object.assign(pita.placements, opt.placements);
     if (opt.widthCm !== undefined) pita.widthCm = +opt.widthCm;
     if (opt.edge) Object.assign(pita.edge, opt.edge);
+    if (opt.pieces) {
+      const L = REFLECTIVE.lengthCm;
+      pita.pieces = opt.pieces.slice(0, REFLECTIVE.maxPieces).map((q) => ({ x: +q.x, y: +q.y, lengthCm: Math.max(L.min, +q.lengthCm || 15), orient: q.orient === 'tegak' ? 'tegak' : 'mendatar', pola: q.pola || null }));
+    }
     terapkanPita();
   }
   const getReflective = () => JSON.parse(JSON.stringify(pita));

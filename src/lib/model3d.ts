@@ -11,7 +11,7 @@
 // modelVariant(model, lengan) memberi spesifikasi dengan info lengan itu.
 // ==========================================================
 import type { PrintZone, ViewSide } from '@/types'
-import { layerAspect, type Design, type DesignLayer, type DesignReflective, type Finish, type PatchStyle, type ReflectiveEdgePosition, type ReflectivePlacement, type StitchColor, type ThreadSize } from '@/lib/design'
+import { layerAspect, type Design, type DesignLayer, type DesignReflective, type ReflectiveLayer, type ReflectiveOrient, type Finish, type PatchStyle, type ReflectiveEdgePosition, type ReflectivePlacement, type StitchColor, type ThreadSize } from '@/lib/design'
 import kaosPendek from '@/data/kaos/kaos_oneck.json'
 import kaos34 from '@/data/kaos/kaos_oneck_34.json'
 import kaosPanjang from '@/data/kaos/kaos_oneck_lp.json'
@@ -123,7 +123,7 @@ export interface Viewer3D {
   /** Hanya model yang punya garis jahitan badan (PDH). */
   setSeam?(side: SeamSide, opt: { on?: boolean; heightCm?: number; color?: string | null }): SeamState | null
   /** Hanya PDH 5.2+: pita reflektif & pratinjau cahaya malam. */
-  setReflective?(opt: Partial<DesignReflective>): void
+  setReflective?(opt: Partial<DesignReflective> & { pieces?: ReflectivePiece[] }): void
   setNightView?(on: boolean): void
   /** Hanya model yang kanvasnya bisa digeser (PDH). */
   setDragMode?(mode: 'putar' | 'geser'): void
@@ -369,6 +369,7 @@ export function remapLayers<T extends DesignLayer>(from: Model3DSpec, to: Model3
     const [bx, by, bw, bh] = b.rect_cm
     const [a0, a1] = anchor(a)
     const [b0, b1] = anchor(b)
+    if (l.type === 'pita') return remapPita(l, ax + l.x * aw + (b0 - a0), ay + l.y * ah + (b1 - a1), b.rect_cm) as T
     const wCm = l.w * aw
     const hCm = wCm * layerAspect(l)
     const cx = ax + l.x * aw + (b0 - a0)
@@ -424,6 +425,8 @@ export function polaAspect(model: Model3DSpec, side: ViewSide) {
 /** Titik tengah & ukuran lapisan dalam cm di atlas. */
 export function layerCm(model: Model3DSpec, layer: DesignLayer) {
   const [rx, ry, rw, rh] = model.info.pola[SIDE_POLA[layer.side]].rect_cm
+  // Pita: panjang asli dalam cm (boleh lebih panjang dari polanya), tinggi = lebar tumpukan pita
+  if (layer.type === 'pita') return { cx: rx + layer.x * rw, cy: ry + layer.y * rh, w: layer.lengthCm, h: layer.stackCm }
   const w = layer.w * rw
   return { cx: rx + layer.x * rw, cy: ry + layer.y * rh, w, h: w * layerAspect(layer) }
 }
@@ -485,6 +488,13 @@ export const REFLECTIVE_OPTIONS = {
     { id: 'hijau', name: 'Hijau stabilo', hex: '#a6ff1c' },
   ] as { id: DesignReflective['edge']['color']; name: string; hex: string }[],
   edgeWidthCm: { min: 0, max: 3, step: 0.5 },
+  /** Pita potongan (5.3): arah, panjang (tanpa batas atas), paling banyak 16. */
+  orientations: [
+    { id: 'mendatar', name: 'Mendatar' },
+    { id: 'tegak', name: 'Tegak' },
+  ] as { id: ReflectiveOrient; name: string }[],
+  lengthCm: { min: 1, step: 0.5 },
+  maxPieces: 16,
 }
 
 /** Bawaan pdh3d.js: mati, dada + lengan, 2 cm, tanpa tepi (oranye, 1 cm). */
@@ -513,13 +523,55 @@ export function reflectivePlacements(r?: Partial<DesignReflective>) {
 
 const cm = (v: number) => `${v.toLocaleString('id-ID', { maximumFractionDigits: 1 })} cm`
 
-/** Catatan pita untuk ringkasan, WhatsApp & lembar produksi (kosong bila tanpa pita). Sama dengan teksPita() di demo. */
-export function reflectiveText(r?: Partial<DesignReflective>): string {
+/** Catatan pita untuk ringkasan, WhatsApp & lembar produksi (kosong bila tanpa pita). Sama dengan teksPita() di demo 5.3. */
+export function reflectiveText(r?: Partial<DesignReflective>, layers: DesignLayer[] = []): string {
   const p = reflectiveOf(r)
-  if (!p.on) return ''
-  const letak = reflectivePlacements(p).map((l) => l.name.toLowerCase()).join(', ') || 'belum dipilih'
+  const pieces = layers.filter((l): l is ReflectiveLayer => l.type === 'pita' && !l.hidden)
+  if (!p.on && !pieces.length) return ''
   const color = REFLECTIVE_OPTIONS.edgeColors.find((c) => c.id === p.edge.color)
   const pos = REFLECTIVE_OPTIONS.edgePositions.find((t) => t.id === p.edge.position)
   const tepi = p.edge.position === 'tanpa' || !p.edge.widthCm ? 'tanpa tepi' : `tepi ${color?.name.toLowerCase()} ${cm(p.edge.widthCm)} di ${pos?.name.toLowerCase()}`
-  return `Pita reflektif ${cm(p.widthCm)}, ${tepi}; letak: ${letak}`
+  const parts: string[] = []
+  if (p.on) parts.push(reflectivePlacements(p).map((l) => l.name.toLowerCase()).join(', ') || 'letak tetap belum dipilih')
+  if (pieces.length) parts.push(`${pieces.length} potongan (${pieces.map(pitaText).join('; ')})`)
+  return `Pita reflektif ${cm(p.widthCm)}, ${tepi}; ${parts.join('; ')}`
 }
+
+/** Lebar tumpukan pita + tepi stabilo (cm), untuk kotak pilihan pita potongan. */
+export function reflectiveStackCm(r?: Partial<DesignReflective>) {
+  const p = reflectiveOf(r)
+  const n = p.edge.position === 'tanpa' ? 0 : p.edge.position === 'keduanya' ? 2 : 1
+  return p.widthCm + n * p.edge.widthCm
+}
+
+/** Potongan pita untuk pdh.setReflective({ pieces }): titik tengah dalam cm atlas. */
+export interface ReflectivePiece {
+  x: number
+  y: number
+  lengthCm: number
+  orient: ReflectiveOrient
+  pola: Pola
+}
+export function reflectivePieces(model: Model3DSpec, layers: DesignLayer[]): ReflectivePiece[] {
+  return layers
+    .filter((l): l is ReflectiveLayer => l.type === 'pita' && !l.hidden)
+    .slice(0, REFLECTIVE_OPTIONS.maxPieces)
+    .map((l) => {
+      const b = layerCm(model, l)
+      return { x: b.cx, y: b.cy, lengthCm: l.lengthCm, orient: l.orient, pola: SIDE_POLA[l.side] }
+    })
+}
+
+/** Ganti lengan: pita tetap sepanjang aslinya; hanya digeser ke dalam pola bila memang muat (seperti gantiLengan di demo). */
+function remapPita(l: ReflectiveLayer, cx: number, cy: number, [bx, by, bw, bh]: number[]): ReflectiveLayer {
+  const tegak = l.orient === 'tegak'
+  const hw = (tegak ? l.stackCm : l.lengthCm) / 2
+  const hh = (tegak ? l.lengthCm : l.stackCm) / 2
+  if (2 * hh + 0.5 <= bh) cy = Math.min(cy, by! + bh! - hh - 0.5)
+  if (2 * hw <= bw!) cx = Math.max(bx! + hw, Math.min(bx! + bw! - hw, cx))
+  return { ...l, x: (cx - bx!) / bw!, y: (cy - by!) / bh!, w: l.lengthCm / bw! }
+}
+
+const POLA_NAME: Record<string, string> = { depan: 'badan depan', belakang: 'punggung', lengan_kiri: 'lengan kiri', lengan_kanan: 'lengan kanan' }
+/** Satu potongan untuk catatan pesanan, mis. "36 cm tegak di badan depan". */
+export const pitaText = (l: ReflectiveLayer) => `${cm(l.lengthCm)} ${l.orient} di ${POLA_NAME[SIDE_POLA[l.side]] ?? SIDE_POLA[l.side]}`

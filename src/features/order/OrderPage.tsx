@@ -6,7 +6,7 @@ import { waLink } from '@/app/Shell'
 import { Button, Chip, Eyebrow } from '@/components/ui/button'
 import { CATEGORY_LABEL, productFor, productLabel, SIDE_LABEL, type Product } from '@/lib/catalog'
 import { finishNotes, techniqueLabel, type Design } from '@/lib/design'
-import { activeSeams, reflectiveText } from '@/lib/model3d'
+import { activeSeams, pitaText, reflectiveText } from '@/lib/model3d'
 import { fabricsFor, layerPrice, quote, SIZES, SIZE_SURCHARGE, type Size, type Quote } from '@/lib/pricing'
 import { rupiah, uid } from '@/lib/format'
 import { cn } from '@/lib/utils'
@@ -118,10 +118,10 @@ function OrderForm({ product, design, order, setOrder }: { product: Product; des
                       Garis {g.label.toLowerCase()} {g.text}
                     </span>
                   ))}
-                  {reflectiveText(design.reflective) && (
+                  {reflectiveText(design.reflective, design.layers) && (
                     <span className="inline-flex items-center gap-1.5 rounded-full border border-border bg-card py-1 pr-2.5 pl-1 text-xs">
                       <span className="size-4 rounded-full border border-foreground/15 bg-[linear-gradient(135deg,#d9dadc,#9ea1a6)]" />
-                      {reflectiveText(design.reflective)}
+                      {reflectiveText(design.reflective, design.layers)}
                     </span>
                   )}
                 </div>
@@ -135,7 +135,7 @@ function OrderForm({ product, design, order, setOrder }: { product: Product; des
                     return (
                       <li key={l.id} className="flex justify-between gap-3">
                         <span className="min-w-0 truncate">
-                          {techniqueLabel(l)} {l.type === 'text' ? `“${l.text.split('\n')[0]}”` : l.name}
+                          {techniqueLabel(l)} {l.type === 'text' ? `“${l.text.split('\n')[0]}”` : l.type === 'pita' ? pitaText(l) : l.name}
                           <span className="text-muted-foreground"> · {p.label.replace(/\s*\(.*\)/, '')}</span>
                         </span>
                         <span className="shrink-0 tabular-nums">{rupiah(p.price)}</span>
@@ -399,7 +399,7 @@ function buildMessage({ product, design, order, sizes, q, fabricName, number }: 
   lines.push(`Bahan: ${fabricName}`)
   lines.push(`Warna: ${product.colorSlots.map((s) => `${s.label} ${(design.colors[s.key] ?? s.default).toUpperCase()}`).join(', ')}`)
   for (const g of activeSeams(product.model3d, design)) lines.push(`Garis ${g.label.toLowerCase()}: ${g.text}, warna atas ${g.color.toUpperCase()}`)
-  const pita = reflectiveText(design.reflective)
+  const pita = reflectiveText(design.reflective, design.layers)
   if (pita) lines.push(pita)
   const layers = design.layers.filter((l) => !l.hidden)
   if (layers.length) {
@@ -407,7 +407,7 @@ function buildMessage({ product, design, order, sizes, q, fabricName, number }: 
     lines.push('*Desain:*')
     for (const l of layers) {
       const p = layerPrice(l, product)
-      lines.push(`• ${techniqueLabel(l)} ${l.type === 'text' ? `"${l.text.replace(/\n/g, ' ')}"` : l.name} — ${SIDE_LABEL[l.side]}, ${p.label} (${rupiah(p.price)})`)
+      lines.push(`• ${techniqueLabel(l)} ${l.type === 'text' ? `"${l.text.replace(/\n/g, ' ')}"` : l.type === 'pita' ? pitaText(l) : l.name} — ${SIDE_LABEL[l.side]}, ${p.label} (${rupiah(p.price)})`)
       for (const n of finishNotes(l)) lines.push(`   - ${n}`)
     }
   }

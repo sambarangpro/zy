@@ -158,8 +158,10 @@ export interface MockupTemplate {
   finishPrices?: Partial<Record<Finish, number>>
   /** Model 3D: tambahan harga per pcs menurut lengan ('pendek' | '34' | 'panjang'), diisi di Dasbor Admin. */
   sleevePrices?: Partial<Record<string, number>>
-  /** PDH: tambahan harga pita reflektif per letak per pcs, diisi di Dasbor Admin. Kosong = Rp 0. */
+  /** PDH: tambahan harga pita reflektif melingkar per letak per pcs, diisi di Dasbor Admin. Kosong = Rp 0. */
   reflectivePrice?: number
+  /** PDH: harga satu potongan pita reflektif per pcs (berapa pun panjangnya), diisi di Dasbor Admin. Kosong = Rp 0. */
+  reflectivePiecePrice?: number
   createdAt: number
 }
 

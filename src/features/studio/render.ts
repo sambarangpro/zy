@@ -260,9 +260,10 @@ export function paintLayer(ctx: CanvasRenderingContext2D, layer: DesignLayer, wi
       const height = width * layer.aspect
       ctx.drawImage(img, -width / 2, -height / 2, width, height)
     }
-  } else {
+  } else if (layer.type === 'text') {
     drawText(ctx, layer, width)
   }
+  // Pita reflektif potongan hanya ada di PDH 3D: dirender penampil (setReflective), bukan digambar di sini
   ctx.restore()
 }
 

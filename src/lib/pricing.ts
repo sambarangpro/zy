@@ -63,6 +63,8 @@ export interface LayerPrice {
 const FIXED_ZONE_MAX_WIDTH = 30
 
 export function layerPrice(layer: DesignLayer, product: Product): LayerPrice {
+  // Pita reflektif potongan: harga admin per potongan, berapa pun panjangnya
+  if (layer.type === 'pita') return { price: product.reflectivePiecePrice ?? 0, label: 'Per potongan pita' }
   const base = placementPrice(layer, product)
   // Tambahan teknik (PDH 3D): tetap per titik, diatur owner di Dasbor Admin
   const extra = layer.finish ? (product.finishPrices?.[layer.finish] ?? 0) : 0
@@ -84,7 +86,7 @@ function placementPrice(layer: DesignLayer, product: Product): LayerPrice {
   return { price: tier.price, label: tier.label }
 }
 
-/** Pita reflektif per pcs: harga admin per letak × jumlah letak yang dipilih. */
+/** Pita reflektif melingkar per pcs: harga admin per letak × jumlah letak yang dipilih (potongan dihitung di layerPrice). */
 export function reflectiveCostPerPcs(product: Product, reflective?: DesignReflective) {
   if (!product.model3d?.reflective) return 0
   return reflectivePlacements(reflective).length * (product.reflectivePrice ?? 0)

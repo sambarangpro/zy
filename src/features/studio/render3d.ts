@@ -7,7 +7,7 @@ import type { PrintZone, ViewSide } from '@/types'
 import type { Product } from '@/lib/catalog'
 import { layerAspect, stitchColorsOf, type Design, type DesignLayer, type StitchColor, type TextLayer } from '@/lib/design'
 import { assetUrl } from '@/lib/assets'
-import { layerCm, seamInfo, SEAM_SIDES, SIDE_POLA, SIDE_VIEW, YOKE_KEY, type Model3DSpec, type View3D, type Viewer3D } from '@/lib/model3d'
+import { layerCm, reflectivePieces, seamInfo, SEAM_SIDES, SIDE_POLA, SIDE_VIEW, YOKE_KEY, type Model3DSpec, type View3D, type Viewer3D } from '@/lib/model3d'
 import { loadLayerAssets, paintLayer, type LayerAssets } from './render'
 
 export interface ViewerOptions {
@@ -208,6 +208,7 @@ function textSource(l: TextLayer) {
 }
 
 function layerSource(l: DesignLayer, assets: LayerAssets): CanvasImageSource | null {
+  if (l.type === 'pita') return null
   if (l.type === 'text') return textSource(l)
   const img = assets.images.get(l.src)
   if (!img || !l.flipX) return img ?? null
@@ -242,7 +243,7 @@ export function drawDesign3D(
     // PDH: penampil menggambar tiap lapisan beserta efek sablon/bordirnya
     viewer.clearDesign()
     for (const l of layers) {
-      if (l.hidden) continue
+      if (l.hidden || l.type === 'pita') continue
       const src = layerSource(l, assets)
       if (!src) continue
       const b = layerCm(model, l)
@@ -262,10 +263,12 @@ export function drawDesign3D(
       })
       ctx.globalAlpha = 1
     }
+    // Pita reflektif potongan: dirender penampil (terpotong di batas pola, lewat di bawah saku, menutup desain)
+    if (model.reflective) viewer.setReflective?.({ pieces: reflectivePieces(model, layers) })
   } else {
     ctx.clearRect(0, 0, size, size)
     for (const l of layers) {
-      if (l.hidden) continue
+      if (l.hidden || l.type === 'pita') continue
       const [rx, ry, rw, rh] = model.info.pola[SIDE_POLA[l.side]].rect_cm
       const b = layerCm(model, l)
       ctx.save()

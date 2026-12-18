@@ -8,7 +8,7 @@ import { ZyLogo } from '@/components/brand/ZyLogo'
 import { Button, Chip } from '@/components/ui/button'
 import { productLabel, SIDE_LABEL, type Product } from '@/lib/catalog'
 import { finishNotes, techniqueLabel, type Design } from '@/lib/design'
-import { activeSeams, reflectiveText } from '@/lib/model3d'
+import { activeSeams, pitaText, reflectiveText } from '@/lib/model3d'
 import { layerPrice, SIZES, type Quote, type Size } from '@/lib/pricing'
 import { rupiah } from '@/lib/format'
 import { SHOP } from '@/config/shop'
@@ -129,10 +129,10 @@ export function PrintSheet({ mode, onMode, onClose, number, product, design, ord
                   Garis {g.label.toLowerCase()} {g.text} · atas <span className="tabular-nums text-neutral-500">{g.color.toUpperCase()}</span>
                 </p>
               ))}
-              {reflectiveText(design.reflective) && (
+              {reflectiveText(design.reflective, design.layers) && (
                 <p className="flex items-center gap-2">
                   <span className="inline-block size-3 rounded-full border border-neutral-300 bg-[linear-gradient(135deg,#d9dadc,#9ea1a6)]" />
-                  {reflectiveText(design.reflective)}
+                  {reflectiveText(design.reflective, design.layers)}
                 </p>
               )}
             </Info>
@@ -146,7 +146,7 @@ export function PrintSheet({ mode, onMode, onClose, number, product, design, ord
                       <tr key={l.id} className="border-b border-neutral-100 align-top">
                         <td className="py-0.5 pr-2 text-neutral-400">{i + 1}</td>
                         <td className="py-0.5 pr-2">
-                          <b>{techniqueLabel(l)}</b> {l.type === 'text' ? `“${l.text.replace(/\n/g, ' ')}” (${l.font})` : l.name}
+                          <b>{techniqueLabel(l)}</b> {l.type === 'text' ? `“${l.text.replace(/\n/g, ' ')}” (${l.font})` : l.type === 'pita' ? pitaText(l) : l.name}
                           <span className="block text-neutral-500">
                             {SIDE_LABEL[l.side]} · {p.label}
                           </span>

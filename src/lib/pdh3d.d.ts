@@ -1,6 +1,7 @@
-// Deklarasi tipe untuk pdh3d.js 5.2 (penampil PDH 3D lengan panjang / pendek, pita reflektif, three.js).
+// Deklarasi tipe untuk pdh3d.js 5.3 (penampil PDH 3D lengan panjang / pendek, pita reflektif melingkar & potongan, three.js).
 // Modulnya disalin apa adanya dari paket_3d_pdh; perbaikan dikerjakan di paketnya.
 import type { DesignReflective } from './design'
+import type { ReflectivePiece } from './model3d'
 import type { DrawLayerOptions, Model3DInfo, PickHit3D, SeamSide, SeamState, SleeveId, View3D } from './model3d'
 
 export type PDHPart = 'Badan' | 'LenganKanan' | 'LenganKiri' | 'Kerah' | 'Manset' | 'Saku' | 'TutupSaku' | 'LidahBahu' | 'Kancing'
@@ -56,6 +57,10 @@ export const REFLECTIVE: {
   edgePositions: { id: string; nama: string }[]
   edgeColors: { id: string; nama: string; hex: string }[]
   edgeWidthCm: { min: number; max: number; step: number }
+  /** 5.3: arah & panjang pita potongan (max null = tanpa batas atas), paling banyak maxPieces. */
+  orientations: { id: string; nama: string }[]
+  lengthCm: { min: number; max: number | null; step: number }
+  maxPieces: number
 }
 
 export interface PDH3D {
@@ -64,7 +69,7 @@ export interface PDH3D {
   SLEEVES: { id: SleeveId; nama: string }[]
   /** Pita reflektif (5.2): opsi boleh sebagian; tetap berlaku sesudah setSleeve. */
   REFLECTIVE: typeof REFLECTIVE
-  setReflective(opt: Partial<DesignReflective>): void
+  setReflective(opt: Partial<DesignReflective> & { pieces?: ReflectivePiece[] }): void
   getReflective(): DesignReflective
   /** Cahaya malam: lampu diredupkan, pita memantulkan cahaya dari arah kamera (hanya pratinjau). */
   setNightView(on: boolean): void

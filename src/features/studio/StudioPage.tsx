@@ -5,11 +5,11 @@ import { useApp } from '@/app/store'
 import { navigate } from '@/app/router'
 import { Button } from '@/components/ui/button'
 import { CATEGORY_LABEL, productFor, SIDE_LABEL, type Product } from '@/lib/catalog'
-import { finishFamily, isEmbroidery, layerAspect, techniqueLabel, type Design, type DesignLayer, type DesignReflective, type DesignSeam, type Finish, type ImageLayer, type TextLayer } from '@/lib/design'
+import { finishFamily, isEmbroidery, layerAspect, techniqueLabel, type Design, type DesignLayer, type DesignReflective, type DesignSeam, type ReflectiveLayer, type Finish, type ImageLayer, type TextLayer } from '@/lib/design'
 import { garmentPrice, layerPrice, printCostPerPcs, reflectiveCostPerPcs } from '@/lib/pricing'
 import { readImageFile, removeWhiteBackground } from '@/lib/assets'
 import { luminance } from '@/features/garment-art/art-data'
-import { modelVariant, polaAspect, polaWidth, reflectiveOf, remapLayers, seamInfo, SEAM_LABEL, SEAM_SIDE_VIEW, SEAM_SIDES, SLEEVE_LABEL, sleevesOf, YOKE_KEY, type SeamSide, type SleeveId } from '@/lib/model3d'
+import { modelVariant, polaAspect, polaWidth, REFLECTIVE_OPTIONS, reflectiveOf, reflectiveStackCm, remapLayers, seamInfo, SEAM_LABEL, SEAM_SIDE_VIEW, SEAM_SIDES, SLEEVE_LABEL, sleevesOf, YOKE_KEY, type SeamSide, type SleeveId } from '@/lib/model3d'
 import { rupiah, uid, clamp } from '@/lib/format'
 import { cn } from '@/lib/utils'
 import { useHistory } from './useHistory'
@@ -212,9 +212,37 @@ function Studio({ product: baseProduct, initial }: { product: Product; initial: 
     })
   }
 
+  /** PDH 5.3: potongan pita reflektif di letak terpilih (mendatar; 12 cm di lengan, 15 cm di badan). */
+  const pitaCount = d.layers.filter((l) => l.type === 'pita').length
+  const onPita = () => {
+    const model = product.model3d
+    if (!model || pitaCount >= REFLECTIVE_OPTIONS.maxPieces) return
+    const zone = chosenZone ?? sideZones[0]
+    const to = zone?.side ?? side
+    const lengthCm = to === 'left' || to === 'right' ? 12 : 15
+    const layer: ReflectiveLayer = {
+      ...baseLayer('Pita reflektif'),
+      side: to,
+      type: 'pita',
+      orient: 'mendatar',
+      lengthCm,
+      stackCm: reflectiveStackCm(d.reflective),
+      w: lengthCm / polaWidth(model, to),
+      x: zone ? zone.x / 100 : 0.5,
+      y: zone ? zone.y / 100 : 0.5,
+    }
+    if (to !== side) setSide(to)
+    setLayers((ls) => [...ls, layer])
+    setSelectedId(layer.id)
+    setSheet(null)
+  }
+
   const onPlace = (zone: PrintZone) => {
     if (!selected) return
     if (zone.side !== side) setSide(zone.side)
+    // Pita tetap sepanjang aslinya (cm)
+    if (selected.type === 'pita' && product.model3d)
+      return patch(selected.id, { side: zone.side, x: zone.x / 100, y: zone.y / 100, w: selected.lengthCm / polaWidth(product.model3d, zone.side) })
     patch(selected.id, { side: zone.side, x: zone.x / 100, y: zone.y / 100, w: fitInZone(zone, layerAspect(selected), selected.w) })
   }
 
@@ -300,7 +328,13 @@ function Studio({ product: baseProduct, initial }: { product: Product; initial: 
   // ---------- Pita reflektif (PDH) & pratinjau cahaya malam ----------
   const reflective = model?.reflective ? reflectiveOf(d.reflective) : undefined
   const setReflective = (p: Partial<DesignReflective>, live = false) => {
-    const apply = (prev: Design) => ({ ...prev, reflective: { ...reflectiveOf(prev.reflective), ...p } })
+    const apply = (prev: Design) => {
+      const reflective = { ...reflectiveOf(prev.reflective), ...p }
+      // Kotak pilihan pita potongan mengikuti lebar tumpukan pita + tepi
+      const stackCm = reflectiveStackCm(reflective)
+      const layers = prev.layers.map((l) => (l.type === 'pita' && l.stackCm !== stackCm ? { ...l, stackCm } : l))
+      return { ...prev, reflective, layers }
+    }
     if (live) history.preview(apply)
     else history.update(apply)
   }
@@ -391,6 +425,7 @@ function Studio({ product: baseProduct, initial }: { product: Product; initial: 
             onName={onName}
             onFlag={onFlag}
             place={effects ? { zones: product.printZones, value: placeAt, onChange: setPlaceAt } : undefined}
+            pita={model?.reflective ? { count: pitaCount, max: REFLECTIVE_OPTIONS.maxPieces, onAdd: onPita } : undefined}
           />
         )
       case 'posisi':
