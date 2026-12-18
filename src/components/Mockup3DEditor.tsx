@@ -63,7 +63,8 @@ export function Mockup3DThumb({ item, className }: { item: MockupTemplate; class
   return <img src={src} alt={item.name} className={className} />
 }
 
-/** Baca foto gantungan, perkecil ke maks. 1600 px, simpan sebagai PNG (sama dengan mockup foto). */
+/** Baca foto gantungan, perkecil ke maks. 1200 px, simpan sebagai WebP transparan (puluhan KB, bukan MB)
+ *  supaya file data situs tetap ringan di HP. Browser yang tak bisa menulis WebP tetap dapat PNG. */
 function readHangerPhoto(file: File): Promise<string> {
   return new Promise((resolve, reject) => {
     const reader = new FileReader()
@@ -73,7 +74,7 @@ function readHangerPhoto(file: File): Promise<string> {
       const img = new Image()
       img.onerror = () => reject(new Error('File bukan gambar'))
       img.onload = () => {
-        const MAX = 1600
+        const MAX = 1200
         const k = Math.min(1, MAX / Math.max(img.naturalWidth, img.naturalHeight))
         const c = document.createElement('canvas')
         c.width = Math.round(img.naturalWidth * k)
@@ -81,7 +82,8 @@ function readHangerPhoto(file: File): Promise<string> {
         const ctx = c.getContext('2d')
         if (!ctx) return resolve(raw)
         ctx.drawImage(img, 0, 0, c.width, c.height)
-        resolve(c.toDataURL('image/png'))
+        const webp = c.toDataURL('image/webp', 0.9)
+        resolve(webp.startsWith('data:image/webp') ? webp : c.toDataURL('image/png'))
       }
       img.src = raw
     }
