@@ -1,11 +1,79 @@
-import { useMemo } from 'react'
-import { ExternalLink, Images, Lock, LockOpen, Ruler, Tag } from 'lucide-react'
+import { useMemo, useState } from 'react'
+import { Check, ExternalLink, Images, Lock, LockOpen, Palette, Ruler, Tag } from 'lucide-react'
 import { useApp } from '@/app/store'
 import { navigate } from '@/app/router'
 import { Button, Eyebrow } from '@/components/ui/button'
 import { MockupDashboard } from '@/components/MockupDashboard'
 import { setActiveMockupId } from '@/services/mockupStorage'
 import { productIdOf } from '@/lib/catalog'
+import { ZyMark } from '@/components/brand/ZyLogo'
+import { THEMES, currentTheme, saveTheme, type SiteTheme } from '@/lib/theme'
+import { cn } from '@/lib/utils'
+
+/** Pilihan tema situs: hitam putih atau oranye. Disimpan ke file yang ikut terbit. */
+function ThemePicker() {
+  const [theme, setTheme] = useState<SiteTheme>(currentTheme)
+  const [note, setNote] = useState<string | null>(null)
+  const [busy, setBusy] = useState(false)
+
+  const choose = async (next: SiteTheme) => {
+    if (busy || next === theme) return
+    setTheme(next)
+    setBusy(true)
+    const where = await saveTheme(next)
+    setBusy(false)
+    setNote(
+      where === 'file'
+        ? 'Tersimpan. Commit & push supaya semua pengunjung melihat tema ini.'
+        : 'Hanya tersimpan di browser ini. Ubah lewat pratinjau di komputer toko, lalu commit & push, supaya semua pengunjung melihatnya.',
+    )
+  }
+
+  return (
+    <section className="paper mt-3 p-5">
+      <div className="flex items-center gap-2">
+        <Palette className="size-4 text-muted-foreground" />
+        <h2 className="text-sm font-semibold">Tema situs</h2>
+      </div>
+      <p className="mt-1 text-xs text-muted-foreground">Warna logo, nama brand, tombol utama, dan aksen di seluruh situs.</p>
+      <div className="mt-4 grid gap-3 sm:grid-cols-2">
+        {THEMES.map((t) => {
+          const on = t.id === theme
+          return (
+            <button
+              key={t.id}
+              type="button"
+              aria-pressed={on}
+              disabled={busy}
+              onClick={() => choose(t.id)}
+              className={cn(
+                'flex cursor-pointer items-center gap-4 rounded-2xl border bg-card p-4 text-left transition-colors disabled:cursor-wait',
+                on ? 'border-foreground ring-1 ring-foreground' : 'border-border hover:border-foreground/40',
+              )}
+            >
+              <span className="flex size-12 shrink-0 items-center justify-center rounded-xl border border-border bg-background">
+                <ZyMark className="size-6" style={{ color: t.swatches[0] }} />
+              </span>
+              <span className="min-w-0 flex-1">
+                <span className="flex items-center gap-2 text-sm font-semibold">
+                  {t.label}
+                  {on && <Check className="size-4" />}
+                </span>
+                <span className="mt-0.5 block text-xs leading-snug text-muted-foreground">{t.hint}</span>
+                <span className="mt-2 flex gap-1.5">
+                  {t.swatches.map((c) => (
+                    <span key={c} className="size-4 rounded-full border border-border" style={{ background: c }} />
+                  ))}
+                </span>
+              </span>
+            </button>
+          )
+        })}
+      </div>
+      {note && <p className="mt-3 text-xs text-muted-foreground">{note}</p>}
+    </section>
+  )
+}
 
 export function AdminPage() {
   const { admin, setAdmin, mockups, setMockups, catalog } = useApp()
@@ -72,6 +140,8 @@ export function AdminPage() {
           </div>
         ))}
       </div>
+
+      <ThemePicker />
 
       <div className="zy-legacy mt-10">
         <MockupDashboard

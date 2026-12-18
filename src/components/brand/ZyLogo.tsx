@@ -2,7 +2,7 @@ import { cn } from '@/lib/utils'
 
 /**
  * Logo ZY Clothes — tanda "Z" geometris + tulisan ZYCLOTHES.
- * Mengikuti warna teks (currentColor), jadi monokrom otomatis.
+ * Memakai warna brand (hitam pada tema hitam putih, oranye pada tema oranye).
  */
 
 type Pt = readonly [number, number]
@@ -36,9 +36,9 @@ function roundedPath(points: Pt[], radius: number) {
 
 const ZY_MARK_PATHS = SHAPES.map((shape) => roundedPath(shape, 7))
 
-export function ZyMark({ className }: { className?: string }) {
+export function ZyMark({ className, style }: { className?: string; style?: React.CSSProperties }) {
   return (
-    <svg viewBox="0 0 100 100" aria-hidden="true" className={cn('size-6', className)} fill="currentColor" stroke="currentColor" strokeWidth="5" strokeLinejoin="round">
+    <svg viewBox="0 0 100 100" aria-hidden="true" className={cn('size-6', className)} style={style} fill="currentColor" stroke="currentColor" strokeWidth="5" strokeLinejoin="round">
       {ZY_MARK_PATHS.map((d) => (
         <path key={d} d={d} />
       ))}
@@ -48,7 +48,7 @@ export function ZyMark({ className }: { className?: string }) {
 
 export function ZyLogo({ className, markClassName, wordClassName, compact = false }: { className?: string; markClassName?: string; wordClassName?: string; compact?: boolean }) {
   return (
-    <span className={cn('inline-flex items-center gap-2.5 text-foreground', className)} aria-label="ZY Clothes">
+    <span className={cn('inline-flex items-center gap-2.5 text-brand', className)} aria-label="ZY Clothes">
       <ZyMark className={cn('size-6', markClassName)} />
       {!compact && (
         <span className={cn('font-logo text-[1.05rem] leading-none font-light tracking-[0.16em] uppercase', wordClassName)}>Zyclothes</span>

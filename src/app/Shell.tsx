@@ -77,7 +77,7 @@ export function Shell({ route, children, onOpenSizeGuide, bare, home }: ShellPro
                 {l.label}
                 <span
                   className={cn(
-                    'absolute inset-x-4 -bottom-0.5 h-px origin-left bg-foreground transition-transform duration-500 ease-boutique',
+                    'absolute inset-x-4 -bottom-0.5 h-px origin-left bg-brand transition-transform duration-500 ease-boutique',
                     l.active ? 'scale-x-100' : 'scale-x-0',
                   )}
                 />
@@ -110,7 +110,7 @@ export function Shell({ route, children, onOpenSizeGuide, bare, home }: ShellPro
                 className={cn('flex items-center justify-between border-b border-border/70 py-3.5 font-display text-[1.7rem] leading-none', l.active ? 'text-foreground' : 'text-foreground/60')}
               >
                 {l.label}
-                {l.active && <span className="size-1.5 rounded-full bg-foreground" />}
+                {l.active && <span className="size-1.5 rounded-full bg-brand" />}
               </a>
             ))}
             <div className="mt-4 flex gap-2">
