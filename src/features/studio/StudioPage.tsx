@@ -510,7 +510,7 @@ function Studio({ product: baseProduct, initial }: { product: Product; initial: 
     <div className="flex h-dvh min-h-[480px] flex-col overflow-hidden md:h-[calc(100dvh-4rem)] md:min-h-[520px] lg:flex-row">
       {/* ===== Kiri (laptop): rel alat + panel ===== */}
       <aside className="hidden shrink-0 border-r border-border lg:flex">
-        <nav className="flex w-[76px] flex-col items-center gap-1 border-r border-border py-4" aria-label="Alat">
+        <nav className="flex w-16 flex-col items-center gap-1 border-r border-border py-4 xl:w-[76px]" aria-label="Alat">
           {TOOLS.map((t) => (
             <button
               key={t.key}
@@ -520,7 +520,7 @@ function Studio({ product: baseProduct, initial }: { product: Product; initial: 
               }}
               aria-pressed={tool === t.key}
               className={cn(
-                'flex w-16 cursor-pointer flex-col items-center gap-1 rounded-2xl py-2.5 text-[0.68rem] transition-colors',
+                'flex w-14 cursor-pointer flex-col items-center gap-1 rounded-2xl py-2.5 text-[0.68rem] transition-colors xl:w-16',
                 tool === t.key ? 'bg-foreground text-background' : 'text-foreground/55 hover:bg-foreground/[0.05] hover:text-foreground',
               )}
             >
@@ -529,14 +529,14 @@ function Studio({ product: baseProduct, initial }: { product: Product; initial: 
             </button>
           ))}
         </nav>
-        <div className="no-scrollbar w-[300px] overflow-y-auto p-5 xl:w-[320px]">{panel(tool)}</div>
+        <div className="no-scrollbar w-64 overflow-y-auto p-4 xl:w-[300px] xl:p-5 2xl:w-[320px]">{panel(tool)}</div>
       </aside>
 
       {/* ===== Tengah: panggung ===== */}
       <section className="relative flex min-h-0 min-w-0 flex-1 flex-col bg-[radial-gradient(ellipse_60%_55%_at_50%_45%,oklch(1_0_0),transparent_75%)]">
         <div className="flex items-center gap-1 px-2 pt-1.5 sm:gap-2 sm:px-5 sm:pt-3">
           <Button variant="ghost" size="sm" onClick={() => navigate({ name: 'rack', category: product.category })} className="-ml-1">
-            <ArrowLeft /> <span className="hidden sm:inline">Ganti model</span>
+            <ArrowLeft /> <span className="hidden sm:inline lg:hidden xl:inline">Ganti model</span>
           </Button>
           <div className="min-w-0 flex-1 text-center">
             <p className="hidden truncate text-[0.65rem] tracking-[0.2em] text-muted-foreground uppercase sm:block">{CATEGORY_LABEL[product.category]}</p>
@@ -697,8 +697,8 @@ function Studio({ product: baseProduct, initial }: { product: Product; initial: 
       </section>
 
       {/* ===== Kanan (laptop): lapisan terpilih + harga ===== */}
-      <aside className="hidden w-[320px] shrink-0 flex-col border-l border-border lg:flex">
-        <div className="no-scrollbar flex-1 overflow-y-auto p-5">
+      <aside className="hidden w-64 shrink-0 flex-col border-l border-border lg:flex xl:w-[300px] 2xl:w-[320px]">
+        <div className="no-scrollbar flex-1 overflow-y-auto p-4 xl:p-5">
           {selected ? (
             panel('ubah')
           ) : (
@@ -765,7 +765,7 @@ function Studio({ product: baseProduct, initial }: { product: Product; initial: 
 function PriceSummary({ product, layers, garment, perPcs, onOrder, onExport }: { product: Product; layers: DesignLayer[]; garment: number; perPcs: number; onOrder: () => void; onExport: () => void }) {
   const visible = layers.filter((l) => !l.hidden)
   return (
-    <div className="border-t border-border bg-card/60 p-5">
+    <div className="border-t border-border bg-card/60 p-4 xl:p-5">
       <p className="text-[0.68rem] font-medium tracking-[0.18em] text-muted-foreground uppercase">Rincian per pcs</p>
       <div className="mt-3 space-y-1.5 text-sm">
         <div className="flex justify-between gap-3">

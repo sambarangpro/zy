@@ -762,9 +762,11 @@ export function LayerProps({
           <button
             onClick={onDuplicate}
             title="Gandakan (Ctrl+D): salinan dengan ukuran, teknik dan warna yang sama"
-            className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-full border border-border px-3 text-xs font-medium transition-colors hover:border-foreground/40 [&_svg]:size-3.5"
+            aria-label="Gandakan"
+            className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-full border border-border px-3 text-xs font-medium transition-colors hover:border-foreground/40 lg:max-xl:px-2.5 [&_svg]:size-3.5"
           >
-            <Copy /> Gandakan
+            {/* Panel kanan tablet mendatar sempit: ikon saja, nama lapisan tetap terbaca */}
+            <Copy /> <span className="lg:max-xl:hidden">Gandakan</span>
           </button>
           <IconBtn label="Hapus (Delete)" onClick={onRemove}>
             <Trash2 />
@@ -888,9 +890,11 @@ function PitaProps({
           <button
             onClick={onDuplicate}
             title="Gandakan (Ctrl+D): salinan dengan ukuran, teknik dan warna yang sama"
-            className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-full border border-border px-3 text-xs font-medium transition-colors hover:border-foreground/40 [&_svg]:size-3.5"
+            aria-label="Gandakan"
+            className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-full border border-border px-3 text-xs font-medium transition-colors hover:border-foreground/40 lg:max-xl:px-2.5 [&_svg]:size-3.5"
           >
-            <Copy /> Gandakan
+            {/* Panel kanan tablet mendatar sempit: ikon saja, nama lapisan tetap terbaca */}
+            <Copy /> <span className="lg:max-xl:hidden">Gandakan</span>
           </button>
           <IconBtn label="Hapus (Delete)" onClick={onRemove}>
             <Trash2 />
