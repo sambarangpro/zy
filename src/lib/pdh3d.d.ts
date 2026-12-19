@@ -40,6 +40,10 @@ export interface PDH3DOptions {
   weaveStrength?: number
   aoStrength?: number
   fabricGrain?: number
+  /** 9.0 / 5.4: 'auto' = pilihan yang punya model gantung tampil tergantung; false = tidak pernah. */
+  hanger?: 'auto' | false
+  /** Tombol uji bawaan 'Putar di kait | Geser di rel' (situs membuat tombolnya sendiri). */
+  hangerButtons?: boolean
   mannequin?: boolean
   mannequinParts?: { badan?: boolean; kepala?: boolean; tiang?: boolean }
   /** Logo di label leher belakang (5.0): 'auto' = dari pdh.json, false = polos, atau URL gambar 5:6. */
@@ -115,6 +119,11 @@ export interface PDH3D {
   screenshot(opts?: { scale?: number; type?: string }): string
   requestRender(): void
   dispose(): void
+  setHanging(on: boolean): Promise<boolean>
+  isHanging(): boolean
+  hasHanging(): boolean
+  setSwingMode(mode: 'putar' | 'geser'): void
+  getSwingMode(): 'putar' | 'geser'
   setBackSeam(on: boolean): Promise<void>
   getBackSeam(): boolean
   setDesignVisible(on: boolean): void

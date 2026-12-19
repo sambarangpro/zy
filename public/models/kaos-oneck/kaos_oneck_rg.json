@@ -289,9 +289,9 @@
  },
  "warna_awal": {
   "Badan": "#f4f3f0",
-  "Kerah": "#f4f3f0",
-  "LenganKanan": "#1f2a44",
-  "LenganKiri": "#1f2a44"
+  "Kerah": "#c9c7c2",
+  "LenganKanan": "#c9c7c2",
+  "LenganKiri": "#c9c7c2"
  },
  "potongan": {
   "id": "raglan",

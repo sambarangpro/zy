@@ -8,6 +8,11 @@
 //   await kaos.setSleeve('panjang');       // ganti lengan (pilihan: kaos.SLEEVES); sesudahnya gambar ulang desain
 //   await kaos.setModel('raglan');         // ganti model kaos <-> raglan (pilihan: kaos.MODELS), lengan tetap bila ada
 //
+// Tampilan gantung (versi 9): pilihan yang punya model gantung (kaos lengan pendek, raglan lengan panjang; kunci "gantung" di JSON)
+// langsung tampil tergantung di gantungan kayu ZY CLOTHES dan berayun saat diseret (putar di kait / geser di rel). Pilihan lain
+// tampil seperti biasa. Butuh gantungan.js dan goyang.js di folder yang sama dengan kaos3d.js. Matikan dengan opsi hanger: false
+// atau kaos.setHanging(false).
+//
 // Kanvas desain memakai tata letak pola di JSON pilihan yang aktif (kaos.info): kaos lengan pendek 128×128 cm,
 // lainnya 160×160 cm (raglan lengan panjang 176×176 cm); x ke kanan, y ke bawah, selalu 16 px/cm (designSize 2048).
 // Titik leher pola depan & belakang berada di tempat yang sama pada semua model dan lengan.
@@ -17,6 +22,8 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { buatGantungan } from './gantungan.js';
+import { pasangGoyang } from './goyang.js';
 
 export const PARTS = ['Badan', 'LenganKanan', 'LenganKiri', 'Kerah'];
 
@@ -164,6 +171,8 @@ export async function createKaos3D(container, options = {}) {
     washed: 0,                           // 0..1: efek kaos sering dicuci (pudar lembut), default mati
     mannequin: false,                    // tampilkan manekin (manekin.glb, file terpisah) sejak awal
     mannequinParts: {},                  // { badan: true, kepala: true, tiang: true }
+    hanger: 'auto',                      // tampilan gantung: 'auto' = langsung tergantung bila pilihan itu punya model gantung, false = tidak pernah
+    hangerButtons: false,                // tombol uji 'Putar di kait | Geser di rel' di atas kanvas (situs biasanya membuat tombolnya sendiri)
     labelLogo: 'auto',                   // logo di label leher: 'auto' = file dari kaos_oneck.json (detail.label.logo), false = label polos, atau URL gambar 5:6
     ...options,
   };
@@ -300,11 +309,17 @@ export async function createKaos3D(container, options = {}) {
   // --- model ---
   const loader = new GLTFLoader();
   if (o.draco) { const d = new DRACOLoader(); d.setDecoderPath(o.dracoDecoderPath); loader.setDRACOLoader(d); }
-  async function muatModel(v) {              // model satu pilihan lengan (sekali muat, lalu disimpan)
-    if (v.model) return v;
-    const root = (await loader.loadAsync(url(o.draco ? v.info.model.glb_draco : v.info.model.glb))).scene;
-    const ms = []; let label = null;
-    root.traverse((c) => {
+  let gantungOn = o.hanger !== false;
+  let goyang = null, gantunganAktif = null, modeAyun = 'putar';      // tampilan gantung yang sedang tampil (lihat aturGantung)
+  const pakaiGantung = (v) => gantungOn && !!v.info.gantung;
+  async function muatModel(v) {              // model satu pilihan lengan (sekali muat, lalu disimpan); versi gantung disimpan terpisah
+    const k = pakaiGantung(v) ? 'g' : 'b';
+    v.simpan ??= {};
+    if (!v.simpan[k]) {
+      const f = k === 'g' ? v.info.gantung : v.info.model;
+      const root = (await loader.loadAsync(url(o.draco ? f.glb_draco : f.glb))).scene;
+      const ms = []; let label = null;
+      root.traverse((c) => {
       if (!c.isMesh) return;
       const [part, side] = (c.material.name || '').split('_');
       if (part === 'Label') {                  // label tenun di dalam leher belakang: tetap abu-abu
@@ -321,7 +336,9 @@ export async function createKaos3D(container, options = {}) {
       c.castShadow = c.receiveShadow = shadows;
       ms.push(c);
     });
-    v.model = root; v.meshes = ms; v.label = label;
+      v.simpan[k] = { model: root, meshes: ms, label };
+    }
+    Object.assign(v, v.simpan[k]); v.gantungAktif = k === 'g';
     return v;
   }
   const v0 = await muatModel(await infoVarian(modelId, lenganId)); v0.maskImg = maskImg;
@@ -364,7 +381,7 @@ export async function createKaos3D(container, options = {}) {
   const mkSkin = new THREE.MeshPhysicalMaterial({ color: 0xdcd9d2, roughness: 0.55, metalness: 0, clearcoat: 0.12, clearcoatRoughness: 0.6 });
   const mkSteel = new THREE.MeshStandardMaterial({ color: 0xb9babd, roughness: 0.32, metalness: 1 });
   // label leher menggantung tegak di dalam leher; saat badan manekin tampil label disembunyikan (tertutup leher manekin)
-  const syncLabel = () => { if (labelMesh) labelMesh.visible = !(mk.visible && mk.parts.badan); };
+  const syncLabel = () => { if (labelMesh) labelMesh.visible = !(mk.visible && mk.parts.badan && !gantunganAktif); };   // di gantungan manekin tidak dipakai
   function applyMannequinParts() {
     syncLabel();
     if (!mk.group) return;
@@ -388,15 +405,38 @@ export async function createKaos3D(container, options = {}) {
     })());
     if (file !== fileManekin()) return root;       // lengan sudah diganti lagi selagi memuat
     if (mk.group && mk.group !== root) mk.group.visible = false;
-    mk.group = root; root.visible = mk.visible; applyMannequinParts();
+    mk.group = root; root.visible = mk.visible && !gantunganAktif; applyMannequinParts();
     return root;
   }
   async function setMannequinVisible(on) {
     mk.visible = !!on;
     if (mk.visible) await loadMannequin();
-    if (mk.group) mk.group.visible = mk.visible;
+    if (mk.group) mk.group.visible = mk.visible && !gantunganAktif;
     syncLabel();
     requestRender();
+  }
+
+  // --- tampilan gantung (versi 9): gantungan kayu ZY CLOTHES + ayunan pegas ---
+  // Dipasang tiap kali model berganti. Selama tergantung: seret kiri-kanan memutar gantungan di kaitnya (kamera diam),
+  // setSwingMode('geser') = seret mendorong gantungan di rel; manekin tidak ditampilkan.
+  const penampilAyun = { get model() { return model; }, renderer, controls, camera, requestRender: () => requestRender() };
+  async function aturGantung(v) {
+    goyang?.lepas(); goyang = null;
+    gantunganAktif?.removeFromParent(); gantunganAktif = null;
+    if (v.gantungAktif) {
+      const G = v.info.gantung, gt = G.gantungan;
+      v.gantunganObj ??= await buatGantungan({ tetap: gt, L: gt.L ?? 19.4, g: gt.g ?? 1.3, logo: url(v.info.detail?.label?.logo || 'tekstur/label_logo.png') });
+      model.add(v.gantunganObj); gantunganAktif = v.gantunganObj;
+      goyang = await pasangGoyang({ penampil: penampilAyun, gt, tombol: o.hangerButtons, lengan: G.ayunan?.lengan || 'pendek', ketiak: G.ayunan?.ketiak ?? 1.15 });
+      goyang.mode = modeAyun;
+    }
+    if (mk.group) mk.group.visible = mk.visible && !gantunganAktif;
+    syncLabel(); ukurModel(); requestRender();
+  }
+  function ukurModel() {             // ukuran untuk jarak kamera; saat tergantung titik pusat kamera di tengah baju + gantungan
+    const b = new THREE.Box3().setFromObject(model); size = b.getSize(new THREE.Vector3());
+    const dy = (gantunganAktif ? (b.min.y + b.max.y) / 2 : 0) - controls.target.y;
+    if (Math.abs(dy) > 1e-6) { controls.target.y += dy; camera.position.y += dy; controls.update(); }
   }
 
   // --- render sesuai kebutuhan ---
@@ -415,17 +455,24 @@ export async function createKaos3D(container, options = {}) {
   }
   const ro = new ResizeObserver(resize); ro.observe(container); resize();
   if (o.mannequin) setMannequinVisible(true).catch((e) => console.warn('manekin gagal dimuat', e));
-  const fitDist = () => (Math.max(size.y, size.x / camera.aspect) * 0.62) / Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
+  const fitDist = () => (Math.max(size.y, size.x / camera.aspect) * (gantunganAktif ? 0.68 : 0.62)) / Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
   camera.position.set(0, size.y * 0.06, fitDist());
   controls.update();
+  await aturGantung(v0);
+  if (gantunganAktif) { camera.position.set(0, size.y * 0.06, fitDist()).add(controls.target); controls.update(); }
 
+  const SUDUT_GANTUNG = { depan: 0, belakang: Math.PI, kiri: -Math.PI / 2, kanan: Math.PI / 2 };
   function setView(name, ms = 650) {
-    const dir = new THREE.Vector3(...(VIEWS[name] || VIEWS.depan)).normalize();
-    const from = camera.position.clone(), to = dir.multiplyScalar(fitDist());
+    if (goyang) {                      // tergantung: gantungannya yang diputar (baju berayun), kamera kembali ke depan
+      goyang.putarKe(SUDUT_GANTUNG[name] ?? 0);
+      if (name !== 'depan') name = 'depan';
+    }
+    const dir = new THREE.Vector3(...(VIEWS[name] || VIEWS.depan)).normalize(), tg = controls.target.clone();
+    const from = camera.position.clone().sub(tg), to = dir.multiplyScalar(fitDist());
     let t0 = null;
     viewAnim = (t) => {
       t0 ??= t; const k = Math.min(1, (t - t0) / ms), e = k < 0.5 ? 2 * k * k : 1 - (-2 * k + 2) ** 2 / 2;
-      orbitLerp(from, to, e, camera.position);
+      orbitLerp(from, to, e, camera.position).add(tg);
       if (k >= 1) viewAnim = null;
     };
   }
@@ -486,9 +533,9 @@ export async function createKaos3D(container, options = {}) {
     const d = await muatDaftar(m);
     return ganti(m, d.SLEEVES.some((p) => p.id === id) ? id : d.SLEEVES[0].id);
   }
-  async function ganti(m, id) {
+  async function ganti(m, id, paksa = false) {
     const no = ++antre;
-    if (m === modelId && id === lenganId) return info;
+    if (!paksa && m === modelId && id === lenganId) return info;
     const d = await muatDaftar(m), v = await infoVarian(m, id);
     const [st, mask] = await Promise.all([loadTex(v.info.tekstur.jahitan_normal[hi ? '4k' : '2k']), v.maskImg ?? loadMask(v.info.tekstur.masker_pola), muatModel(v)]);
     v.maskImg = mask;
@@ -507,7 +554,7 @@ export async function createKaos3D(container, options = {}) {
     shared.uGrainRep.value.set(S / 8.0, S / 37.0); shared.uDetailRepeat.value = rep; shared.uAtlasDm.value = S / 10;
     model = v.model; model.position.copy(posisiModel); scene.add(model);
     meshes.length = 0; meshes.push(...v.meshes); labelMesh = v.label;
-    size = new THREE.Box3().setFromObject(model).getSize(new THREE.Vector3());
+    await aturGantung(v);
     const jarak = camera.position.distanceTo(controls.target);              // kamera masih di jarak bawaan: ikuti lebar model yang baru
     if (Math.abs(jarak - jarakLama) < 0.03 * jarakLama && Math.abs(fitDist() - jarakLama) > 1e-4) {
       camera.position.sub(controls.target).setLength(fitDist()).add(controls.target); controls.update();
@@ -526,7 +573,24 @@ export async function createKaos3D(container, options = {}) {
     return info;
   }
 
+  // tampilan gantung nyala/mati (pilihan tanpa model gantung tetap tampil biasa); desain tidak berubah
+  async function setHanging(on) {
+    gantungOn = !!on;
+    const v = await infoVarian(modelId, lenganId);
+    if (pakaiGantung(v) === !!gantunganAktif) return !!gantunganAktif;
+    await muatModel(v);
+    const jarakLama = fitDist(), jarak = camera.position.distanceTo(controls.target);
+    goyang?.lepas(); goyang = null;
+    scene.remove(model); model = v.model; model.position.copy(posisiModel); scene.add(model);
+    meshes.length = 0; meshes.push(...v.meshes); labelMesh = v.label;
+    await setLabelLogo(labelSrc).catch((e) => console.warn('kaos3d: logo label tidak termuat', e));
+    await aturGantung(v);
+    if (Math.abs(jarak - jarakLama) < 0.03 * jarakLama) { camera.position.sub(controls.target).setLength(fitDist()).add(controls.target); controls.update(); }
+    return !!gantunganAktif;
+  }
+
   function dispose() {
+    goyang?.lepas(); goyang = null;
     renderer.setAnimationLoop(null); ro.disconnect(); controls.dispose();
     scene.traverse((c) => { if (c.isMesh) c.geometry.dispose(); });
     for (const v of semuaVarian) v.model?.traverse((c) => { if (c.isMesh) c.geometry.dispose(); });
@@ -557,5 +621,10 @@ export async function createKaos3D(container, options = {}) {
     setMannequinVisible,                                   // async: memuat manekin.glb saat pertama kali
     setMannequinParts(parts) { Object.assign(mk.parts, parts); applyMannequinParts(); },
     isMannequinVisible: () => mk.visible,
+    setHanging,                                            // async: true = tampil tergantung (bila pilihan itu punya model gantung), false = biasa
+    isHanging: () => !!gantunganAktif, hasHanging: () => !!info.gantung,
+    setSwingMode(m) { modeAyun = m === 'geser' ? 'geser' : 'putar'; if (goyang) goyang.mode = modeAyun; },   // seret: 'putar' di kait | 'geser' di rel
+    getSwingMode: () => modeAyun,
+    get swing() { return goyang; },                       // lanjutan: keadaan ayunan (null bila tidak tergantung)
   };
 }

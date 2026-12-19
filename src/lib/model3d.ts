@@ -134,7 +134,14 @@ export interface Viewer3D {
   /** Hanya kaos (7+): lengan aktif & penggantinya (info, masker, ukuran kanvas ikut berganti). */
   getSleeve?(): SleeveId
   setSleeve?(id: SleeveId): Promise<Model3DInfo>
+  /** Kaos 9.0 / PDH 5.4: pilihan yang punya model gantung tampil di gantungan kayu ZY CLOTHES. */
+  isHanging?(): boolean
+  /** Seret di kanvas saat tergantung: 'putar' di kait atau 'geser' di rel. */
+  setSwingMode?(mode: SwingMode): void
+  getSwingMode?(): SwingMode
 }
+
+export type SwingMode = 'putar' | 'geser'
 
 export interface DrawLayerOptions {
   /** Titik tengah & ukuran (cm di atlas), putaran (derajat), pola = batas potong. */
@@ -180,6 +187,8 @@ export interface Model3DSpec {
   effects: boolean
   /** Bisa diberi pita reflektif (PDH 5.2). */
   reflective?: boolean
+  /** Lengan untuk desain baru (raglan dibuka lengan panjang, tergantung di gantungan); desain lama tetap. */
+  startSleeve?: SleeveId
   /** Kaos: model yang dibuka penampil ('kaos' = O-neck, 'raglan'). */
   kaosModel?: 'kaos' | 'raglan'
   /** Info tiap pilihan lengan (`info` = lengan bawaan). Kosong = tanpa pilihan lengan. */
@@ -267,6 +276,7 @@ export const KAOS_RAGLAN: Model3DSpec = {
   baseUrl: '/models/kaos-oneck/',
   info: asInfo(raglanPendek),
   variants: { pendek: asInfo(raglanPendek), '34': asInfo(raglan34), panjang: asInfo(raglanPanjang) },
+  startSleeve: 'panjang',
   slots: [
     { key: 'body', label: 'Badan', default: '#ffffff', fabric: true },
     { key: 'sleeves', label: 'Lengan & bahu', default: RAGLAN_GREY, fabric: false },

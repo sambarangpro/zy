@@ -19,6 +19,8 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { buatGantungan } from './gantungan.js';
+import { pasangGoyang } from './goyang.js';
 
 export const PARTS = ['Badan', 'LenganKanan', 'LenganKiri', 'Kerah', 'Manset', 'Saku', 'TutupSaku', 'LidahBahu', 'Kancing'];
 export const FABRIC_PARTS = PARTS.filter((p) => p !== 'Kancing');
@@ -671,6 +673,8 @@ export async function createPDH3D(container, options = {}) {
     labelLogo: 'auto',                   // logo di label leher: 'auto' = file dari pdh.json (label.logo), false = label polos, atau URL gambar 5:6
     sleeve: null,                        // lengan awal: 'panjang' | 'pendek' (daftar di pdh.json -> lengan.pilihan); null = panjang
     reflective: null,                    // pita reflektif awal (melingkar dan/atau potongan), bentuknya sama dengan setReflective(...)
+    hanger: 'auto',                      // tampilan gantung (versi 5.4): 'auto' = lengan panjang langsung tergantung di gantungan ZY, false = tidak pernah
+    hangerButtons: false,                // tombol uji 'Putar di kait | Geser di rel' di atas kanvas (situs biasanya membuat tombolnya sendiri)
     ...options,
   };
   const coarse = matchMedia('(pointer: coarse)').matches;
@@ -812,7 +816,10 @@ export async function createPDH3D(container, options = {}) {
   // --- model ---
   const loader = new GLTFLoader();
   if (o.draco) { const d = new DRACOLoader(); d.setDecoderPath(o.dracoDecoderPath); loader.setDRACOLoader(d); }
-  const muatGlb = (inf) => loader.loadAsync(url(o.draco ? inf.model.glb_draco : inf.model.glb));
+  let gantungOn = o.hanger !== false;
+  let goyang = null, gantunganAktif = null, modeAyun = 'putar';
+  const pakaiGantung = (inf) => gantungOn && !!inf.gantung;
+  const muatGlb = (inf) => { const f = pakaiGantung(inf) ? inf.gantung : inf.model; return loader.loadAsync(url(o.draco ? f.glb_draco : f.glb)); };
   const gltf = await muatGlb(info);
   const model = new THREE.Group();        // pembungkus: isi GLB diganti saat lengan diganti, geseran & label tetap
   const meshes = [];
@@ -836,7 +843,7 @@ export async function createPDH3D(container, options = {}) {
   }
   pasang(gltf.scene);
   const box = new THREE.Box3().setFromObject(model);
-  const center = box.getCenter(new THREE.Vector3()), size = box.getSize(new THREE.Vector3());
+  const center = box.getCenter(new THREE.Vector3()); let size = box.getSize(new THREE.Vector3());
   model.position.sub(center);
   scene.add(model);
   controls.target.set(0, 0, 0);
@@ -846,6 +853,7 @@ export async function createPDH3D(container, options = {}) {
   // Tepi atasnya dijahit tepat di bawah kaki kerah, sisanya menggantung tegak; terlihat lewat bukaan kerah dari depan atas.
   const LABEL_POLOS = 0xc8c7c2;
   let labelMesh = null, labelTex = null;
+  const titikLabel = info.label?.titik;            // kisi label model biasa (lengan pendek memakai kisi yang sama)
   if (info.label?.titik) {
     const [nx, ny] = info.label.kisi, uv = new Float32Array(nx * ny * 2), idx = [];
     for (let r = 0; r < ny; r++) for (let c = 0; c < nx; c++) { const i = r * nx + c; uv[2 * i] = c / (nx - 1); uv[2 * i + 1] = 1 - r / (ny - 1); }
@@ -872,7 +880,7 @@ export async function createPDH3D(container, options = {}) {
     return !!tex;
   }
   // saat badan manekin tampil label disembunyikan (tertutup leher manekin), sama dengan kaos
-  const syncLabel = () => { if (labelMesh) labelMesh.visible = !(mk.visible && mk.parts.badan); };
+  const syncLabel = () => { if (labelMesh) labelMesh.visible = !(mk.visible && mk.parts.badan && !gantunganAktif); };   // di gantungan manekin tidak dipakai
   const panLim = size.clone().multiplyScalar(0.5), panMin = panLim.clone().negate();      // titik pusat pandangan tidak bisa keluar dari PDH
 
   // --- manekin (opsional): file terpisah, baru dimuat saat pertama kali ditampilkan ---
@@ -896,7 +904,7 @@ export async function createPDH3D(container, options = {}) {
         c.castShadow = c.receiveShadow = shadows;
       });
       root.position.copy(model.position);          // geseran sama dengan PDH -> posisi pas
-      mk.group = root; root.visible = mk.visible; scene.add(root); applyMannequinParts();
+      mk.group = root; root.visible = mk.visible && !gantunganAktif; scene.add(root); applyMannequinParts();
       return root;
     })();
     return mk.loading;
@@ -904,8 +912,36 @@ export async function createPDH3D(container, options = {}) {
   async function setMannequinVisible(on) {
     mk.visible = !!on;
     if (mk.visible) await loadMannequin();
-    if (mk.group) mk.group.visible = mk.visible;
+    if (mk.group) mk.group.visible = mk.visible && !gantunganAktif;
     syncLabel(); requestRender();
+  }
+
+  // --- tampilan gantung (versi 5.4): gantungan kayu ZY CLOTHES + ayunan pegas ---
+  // Dipasang tiap kali isi model berganti. Selama tergantung: seret kiri-kanan memutar gantungan di kaitnya (kamera diam),
+  // setSwingMode('geser') = seret mendorong gantungan di rel; tombol pandangan memutar gantungannya; manekin tidak ditampilkan.
+  const pusat = new THREE.Vector3();               // titik pusat pandangan bawaan (tergantung: tengah baju + gantungan)
+  const penampilAyun = { model, renderer, controls, camera, requestRender: () => requestRender() };
+  async function aturGantung(inf) {
+    goyang?.lepas(); goyang = null;
+    gantunganAktif?.removeFromParent(); gantunganAktif = null;
+    const G = pakaiGantung(inf) ? inf.gantung : null;
+    if (labelMesh) {                                // label leher mengikuti bentuk model (biasa / tergantung)
+      const t = (G && G.label_titik) || inf.label?.titik || titikLabel, P = labelMesh.geometry.attributes.position;
+      if (t && t.length === P.array.length) { P.array.set(t); P.needsUpdate = true; labelMesh.geometry.computeVertexNormals(); labelMesh.geometry.computeBoundingSphere(); }
+    }
+    if (G) {
+      const gt = G.gantungan;
+      inf.gantunganObj ??= await buatGantungan({ tetap: gt, L: gt.L ?? 19.4, g: gt.g ?? 1.3, logo: url(inf.label?.logo || 'tekstur/label_logo.png') });
+      model.add(inf.gantunganObj); gantunganAktif = inf.gantunganObj;
+      goyang = await pasangGoyang({ penampil: penampilAyun, gt, tombol: o.hangerButtons, lengan: G.ayunan?.lengan || 'panjang', ketiak: G.ayunan?.ketiak ?? 1.19 });
+      goyang.mode = modeAyun; goyang.bolehSeret = dragMode === 'putar';
+    }
+    if (mk.group) mk.group.visible = mk.visible && !gantunganAktif;
+    const b = new THREE.Box3().setFromObject(model); size = b.getSize(new THREE.Vector3());
+    const dy = (gantunganAktif ? (b.min.y + b.max.y) / 2 : 0) - pusat.y;
+    pusat.y += dy; controls.target.y += dy; camera.position.y += dy; controls.update();
+    panLim.copy(size).multiplyScalar(0.5).add(pusat); panMin.copy(size).multiplyScalar(-0.5).add(pusat);
+    ukurPita = null; syncLabel(); requestRender();
   }
 
   // --- render sesuai kebutuhan ---
@@ -930,17 +966,20 @@ export async function createPDH3D(container, options = {}) {
   }
   const ro = new ResizeObserver(resize); ro.observe(container); resize();
   if (o.mannequin) setMannequinVisible(true).catch((e) => console.warn('manekin gagal dimuat', e));
-  const fitDist = () => (Math.max(size.y, size.x / camera.aspect) * 0.6) / Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
+  const fitDist = () => (Math.max(size.y, size.x / camera.aspect) * (gantunganAktif ? 0.68 : 0.6)) / Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
   camera.position.set(0, size.y * 0.05, fitDist());
   controls.update();
 
+  const SUDUT_GANTUNG = { depan: 0, belakang: Math.PI, kiri: -Math.PI / 2, kanan: Math.PI / 2 };
+
   function setView(name, ms = 650) {
+    if (goyang) { goyang.putarKe(SUDUT_GANTUNG[name] ?? 0); name = 'depan'; }      // tergantung: gantungannya yang diputar, kamera ke depan
     const dir = new THREE.Vector3(...(VIEWS[name] || VIEWS.depan)).normalize();
     const tFrom = controls.target.clone(), from = camera.position.clone().sub(tFrom), to = dir.multiplyScalar(fitDist());      // geseran kanvas ikut kembali ke tengah
     let t0 = null;
     viewAnim = (t) => {
       t0 ??= t; const k = Math.min(1, (t - t0) / ms), e = k < 0.5 ? 2 * k * k : 1 - (-2 * k + 2) ** 2 / 2;
-      controls.target.copy(tFrom).multiplyScalar(1 - e);
+      controls.target.copy(tFrom).lerp(pusat, e);
       orbitLerp(from, to, e, camera.position).add(controls.target);
       if (k >= 1) viewAnim = null;
     };
@@ -948,8 +987,9 @@ export async function createPDH3D(container, options = {}) {
   // sama dengan setView tetapi langsung, tanpa animasi: kamera sudah di tempatnya saat fungsi ini selesai,
   // jadi screenshot() boleh dipanggil tepat sesudahnya (untuk tangkapan 4 sisi)
   function setViewNow(name) {
+    if (goyang) { goyang.putarLangsung(SUDUT_GANTUNG[name] ?? 0); name = 'depan'; }
     const dir = new THREE.Vector3(...(VIEWS[name] || VIEWS.depan)).normalize();
-    viewAnim = null; controls.target.set(0, 0, 0); camera.position.copy(dir.multiplyScalar(fitDist()));
+    viewAnim = null; controls.target.copy(pusat); camera.position.copy(dir.multiplyScalar(fitDist())).add(pusat);
     controls.update(); camera.updateMatrixWorld(); requestRender();
   }
 
@@ -959,6 +999,7 @@ export async function createPDH3D(container, options = {}) {
     dragMode = mode === 'geser' ? 'geser' : 'putar'; const g = dragMode === 'geser';
     controls.mouseButtons.LEFT = g ? THREE.MOUSE.PAN : THREE.MOUSE.ROTATE; controls.mouseButtons.RIGHT = g ? THREE.MOUSE.ROTATE : THREE.MOUSE.PAN;
     controls.touches.ONE = g ? THREE.TOUCH.PAN : THREE.TOUCH.ROTATE;
+    if (goyang) goyang.bolehSeret = !g;              // mode geser kanvas: seretan tidak memutar gantungan
   }
 
   // --- warna ---
@@ -1216,6 +1257,7 @@ export async function createPDH3D(container, options = {}) {
     return data;
   }
   function dispose() {
+    goyang?.lepas(); goyang = null;
     renderer.setAnimationLoop(null); ro.disconnect(); controls.dispose();
     scene.traverse((c) => { if (c.isMesh) c.geometry.dispose(); });
     for (const p of PARTS) { mats[p].luar.dispose(); mats[p].dalam?.dispose(); }
@@ -1316,9 +1358,11 @@ export async function createPDH3D(container, options = {}) {
       if (id === lengan) return false;
       const inf = await muatInfo(id);
       const [g, st, mi] = await Promise.all([muatGlb(inf), loadTex(inf.tekstur.jahitan_normal[hi ? '4k' : '2k']), loadImg(inf.tekstur.masker_pola)]);
+      goyang?.lepas(); goyang = null;
       pasang(g.scene);
       for (const p of FABRIC_PARTS) { mats[p].luar.normalMap = st; mats[p].luar.needsUpdate = true; }
       stitchN.dispose(); stitchN = st; maskImg = mi; info = inf; lengan = id;
+      await aturGantung(inf);
       ukurPita = null; terapkanPita();
       requestRender();
       return true;
@@ -1326,6 +1370,24 @@ export async function createPDH3D(container, options = {}) {
     antre = kerja.catch(() => {});
     return kerja;
   }
+
+  // tampilan gantung nyala/mati (lengan tanpa model gantung tetap tampil biasa); desain tidak berubah
+  function setHanging(on) {
+    const kerja = antre.then(async () => {
+      gantungOn = !!on;
+      if (pakaiGantung(info) === !!gantunganAktif) return !!gantunganAktif;
+      const g = await muatGlb(info);
+      goyang?.lepas(); goyang = null;
+      pasang(g.scene); await aturGantung(info);
+      camera.position.sub(controls.target).setLength(fitDist()).add(controls.target); controls.update();
+      ukurPita = null; terapkanPita(); requestRender();
+      return !!gantunganAktif;
+    });
+    antre = kerja.catch(() => {});
+    return kerja;
+  }
+  await aturGantung(info);
+  if (gantunganAktif) { camera.position.set(0, size.y * 0.05, fitDist()).add(pusat); controls.update(); }
 
   const api = {
     get info() { return info; }, PARTS, FABRIC_PARTS, renderer, scene, camera, controls, model,
@@ -1347,6 +1409,11 @@ export async function createPDH3D(container, options = {}) {
     setSleeve,                                             // async: ganti lengan; resolve true bila berganti. Sesudahnya pakai pdh.info (pola, area cetak) yang baru lalu gambar ulang desain
     REFLECTIVE, setReflective, getReflective,              // pita reflektif (lihat REFLECTIVE untuk pilihan dan batas lebar)
     setNightView, isNightView: () => malam,                // cahaya malam: memperlihatkan pantulan pita reflektif
+    setHanging,                                            // async: true = tampil tergantung (lengan panjang), false = biasa
+    isHanging: () => !!gantunganAktif, hasHanging: () => !!info.gantung,
+    setSwingMode(m) { modeAyun = m === 'geser' ? 'geser' : 'putar'; if (goyang) goyang.mode = modeAyun; },   // seret: 'putar' di kait | 'geser' di rel
+    getSwingMode: () => modeAyun,
+    get swing() { return goyang; },                       // lanjutan: keadaan ayunan (null bila tidak tergantung)
   };
   {                                                        // logo label bawaan (dari pdh.json / opsi)
     const src = o.labelLogo === 'auto' ? info.label?.logo : o.labelLogo;

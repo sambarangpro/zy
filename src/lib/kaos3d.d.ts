@@ -18,6 +18,10 @@ export interface Kaos3DOptions {
   aoStrength?: number
   fabricGrain?: number
   washed?: number
+  /** 9.0 / 5.4: 'auto' = pilihan yang punya model gantung tampil tergantung; false = tidak pernah. */
+  hanger?: 'auto' | false
+  /** Tombol uji bawaan 'Putar di kait | Geser di rel' (situs membuat tombolnya sendiri). */
+  hangerButtons?: boolean
   mannequin?: boolean
   mannequinParts?: { badan?: boolean; kepala?: boolean; tiang?: boolean }
   labelLogo?: 'auto' | false | string
@@ -70,6 +74,11 @@ export interface Kaos3D {
   screenshot(opts?: { scale?: number; type?: string }): string
   requestRender(): void
   dispose(): void
+  setHanging(on: boolean): Promise<boolean>
+  isHanging(): boolean
+  hasHanging(): boolean
+  setSwingMode(mode: 'putar' | 'geser'): void
+  getSwingMode(): 'putar' | 'geser'
   setDesignVisible(on: boolean): void
   setKnitStrength(v: number): void
   setFabricGrain(v: number): void

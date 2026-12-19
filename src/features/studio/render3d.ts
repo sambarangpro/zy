@@ -13,6 +13,8 @@ import { loadLayerAssets, paintLayer, type LayerAssets } from './render'
 export interface ViewerOptions {
   quality?: 'auto' | '2k' | '4k'
   shadows?: 'auto' | boolean
+  /** Tampilan gantung (kaos 9.0 / PDH 5.4); tangkapan layar SPK & invoice memakai false. */
+  hanger?: 'auto' | false
 }
 
 /** Buat penampil 3D di dalam `container` (three.js & modul model dimuat saat pertama kali dibutuhkan). */
@@ -99,7 +101,8 @@ function setLevelView(v: Viewer3D & { setViewNow: (name: View3D) => void }, name
 export function turnTo(v: Viewer3D, name: View3D, ms = 650) {
   turning.get(v)?.()
   const { camera, controls } = v
-  if (!v.setViewNow || !camera?.position || !controls?.target) {
+  // Tergantung: pustaka memutar gantungannya (baju ikut berayun), kamera tetap di depan
+  if (v.isHanging?.() || !v.setViewNow || !camera?.position || !controls?.target) {
     v.setView(name, ms)
     return
   }
@@ -347,7 +350,8 @@ async function hiddenViewer(model: Model3DSpec): Promise<Hidden> {
   box.style.cssText = 'position:fixed;left:-10000px;top:0;width:600px;height:760px;pointer-events:none;visibility:hidden'
   document.body.appendChild(box)
   try {
-    const kaos = await createViewer(box, model, { quality: '2k', shadows: true })
+    // Gambar SPK, invoice & sampul kartu: baju tanpa gantungan, seperti foto produksi
+    const kaos = await createViewer(box, model, { quality: '2k', shadows: true, hanger: false })
     hidden = { box, kaos, model }
     return hidden
   } catch (err) {

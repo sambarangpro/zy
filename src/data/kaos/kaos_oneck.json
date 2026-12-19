@@ -288,5 +288,23 @@
     "json": "kaos_oneck_rg.json"
    }
   ]
+ },
+ "gantung": {
+  "glb": "kaos_oneck_gantung.glb",
+  "glb_draco": "kaos_oneck_gantung_draco.glb",
+  "gantungan": {
+   "a": 147.24768639719133,
+   "b": -0.01513215450602233,
+   "zc": -0.48641394907159946,
+   "capC": 145.19250545501708,
+   "L": 19.4,
+   "lengkung": 4.5,
+   "lebarLengkung": -1.5,
+   "g": 0.9
+  },
+  "ayunan": {
+   "lengan": "pendek"
+  },
+  "keterangan": "versi tergantung di gantungan kayu ZY CLOTHES dengan ayunan; ditampilkan langsung (opsi hanger: 'auto'); file terpisah dari model biasa"
  }
 }
