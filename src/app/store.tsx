@@ -104,7 +104,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     (p: Product): Design => {
       const saved = designs[p.id]
       const colors = { ...defaultColors(p), ...(saved?.colors ?? {}) }
-      return saved ? { ...saved, colors } : { productId: p.id, colors, layers: [], updatedAt: 0, sleeve: p.model3d?.startSleeve }
+      return saved ? { ...saved, colors } : { productId: p.id, colors, layers: [], updatedAt: 0 }
     },
     [designs],
   )

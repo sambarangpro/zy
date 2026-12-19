@@ -7,7 +7,7 @@ import { useEffect, useRef, useState } from 'react'
 import type { ViewSide } from '@/types'
 import type { Product } from '@/lib/catalog'
 import type { Design, DesignLayer } from '@/lib/design'
-import { cmToLayer, layerAtCm, layerCm, POLA_SIDE, SIDE_POLA, SIDE_VIEW, type Model3DSpec, type SwingMode, type Viewer3D } from '@/lib/model3d'
+import { cmToLayer, layerAtCm, layerCm, POLA_SIDE, SIDE_POLA, SIDE_VIEW, type Model3DSpec, type Viewer3D } from '@/lib/model3d'
 import { clamp } from '@/lib/format'
 import { cn, isTouch } from '@/lib/utils'
 import { loadLayerAssets, type LayerAssets } from './render'
@@ -58,9 +58,6 @@ export function Stage3D({ product, model, side, colors, seams, reflective, night
   /** Lengan yang sedang tampil di penampil (kaos); beda dengan model.sleeve = sedang diganti. */
   const [shownSleeve, setShownSleeve] = useState<string | undefined>(model.sleeve)
   const switching = !!model.sleeve && shownSleeve !== model.sleeve
-  /** Baju tampil di gantungan kayu (kaos 9.0 / PDH 5.4), dicek lagi tiap ganti lengan. */
-  const [hanging, setHanging] = useState(false)
-  const [swing, setSwing] = useState<SwingMode>('putar')
 
   // Penampil 3D (three.js dimuat saat pertama kali). Ganti lengan tidak membuat penampil baru.
   const baseKey = `${model.viewer}|${model.kaosModel ?? ''}|${model.baseUrl}`
@@ -115,15 +112,6 @@ export function Stage3D({ product, model, side, colors, seams, reflective, night
     }
   }, [status, model.sleeve])
 
-  // Tampilan gantung: seret memutar gantungan di kait atau mendorongnya di rel
-  useEffect(() => {
-    const k = kaosRef.current
-    setHanging(status === 'ready' && !switching && !!k?.isHanging?.())
-  }, [status, switching, shownSleeve])
-  useEffect(() => {
-    if (status === 'ready') kaosRef.current?.setSwingMode?.(swing)
-  }, [status, swing])
-
   // Warna kain & garis jahitan
   const colorKey = JSON.stringify([colors, seams, reflective])
   useEffect(() => {
@@ -138,10 +126,10 @@ export function Stage3D({ product, model, side, colors, seams, reflective, night
     if (k && status === 'ready') k.setNightView?.(night)
   }, [status, night])
 
-  // Arah pandang mengikuti tombol sisi; sesudah ganti lengan (model gantung ↔ biasa) sisi itu dipasang lagi
+  // Arah pandang mengikuti tombol sisi
   useEffect(() => {
     if (status === 'ready' && kaosRef.current) turnTo(kaosRef.current, SIDE_VIEW[side])
-  }, [status, side, shownSleeve])
+  }, [status, side])
 
   // Gambar logo & font
   const assetKey = layers.map((l) => (l.type === 'image' ? l.src.slice(-40) : l.type === 'text' ? `${l.font}${l.weight}` : '')).join('|')
@@ -176,7 +164,7 @@ export function Stage3D({ product, model, side, colors, seams, reflective, night
   //      klik kanan / Shift + seret / dua jari = geser kanvas ----
   const onPointerDownCapture = (e: React.PointerEvent) => {
     const k = kaosRef.current
-    if (!k || e.button > 0 || drag.current || switching || !box.current?.contains(e.target as Node)) return
+    if (!k || e.button > 0 || drag.current || switching) return
     const hit = k.pick(e.clientX, e.clientY)
     const target = hit?.pola ? layerAtCm(model, layers, hit.pola, hit.xCm, hit.yCm) : null
     press.current = { pointerId: e.pointerId, x: e.clientX, y: e.clientY, target: target?.id ?? null }
@@ -280,35 +268,10 @@ export function Stage3D({ product, model, side, colors, seams, reflective, night
       )}
       {status === 'ready' && (
         <p className="pointer-events-none absolute top-2 left-1/2 w-max max-w-[calc(100%-1.5rem)] -translate-x-1/2 rounded-2xl bg-background/80 px-3 py-1 text-center text-[0.68rem] leading-snug text-balance text-muted-foreground backdrop-blur">
-          {hanging
-            ? `${isTouch ? 'Geser' : 'Seret'} untuk ${swing === 'geser' ? 'mendorong di rel' : 'memutar gantungan'} · ${isTouch ? 'ketuk' : 'pilih'} logo dulu untuk memindahkannya`
-            : isTouch
-              ? 'Geser untuk memutar · dua jari untuk menggeser · ketuk logo dulu untuk memindahkannya'
-              : 'Seret untuk memutar · klik kanan untuk menggeser · pilih logo dulu untuk memindahkannya'}
+          {isTouch
+            ? 'Geser untuk memutar · dua jari untuk menggeser · ketuk logo dulu untuk memindahkannya'
+            : 'Seret untuk memutar · klik kanan untuk menggeser · pilih logo dulu untuk memindahkannya'}
         </p>
-      )}
-      {hanging && (
-        <div role="radiogroup" aria-label="Seret baju" className="absolute bottom-2 left-1/2 flex -translate-x-1/2 rounded-full border border-foreground/10 bg-background/80 p-1 backdrop-blur">
-          {(
-            [
-              ['putar', 'Putar di kait'],
-              ['geser', 'Geser di rel'],
-            ] as const
-          ).map(([m, label]) => (
-            <button
-              key={m}
-              role="radio"
-              aria-checked={swing === m}
-              onClick={() => setSwing(m)}
-              className={cn(
-                'h-7 cursor-pointer rounded-full px-3 text-xs whitespace-nowrap transition-colors',
-                swing === m ? 'bg-foreground text-background' : 'text-foreground/60 hover:text-foreground',
-              )}
-            >
-              {label}
-            </button>
-          ))}
-        </div>
       )}
 
       {dragOver && (

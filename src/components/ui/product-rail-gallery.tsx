@@ -35,6 +35,16 @@ export interface RailGarment {
    * When set the piece turns frame by frame instead of flipping flat photos; the drawn hanger turns with it.
    */
   spin?: string;
+  /**
+   * Detail view only: mounts a live 3D viewer (e.g. the piece on its hanger, swinging when dragged) into the stage.
+   * The photo or 360° frame shows until it is ready; dragging is left to the viewer.
+   */
+  viewer3d?: (container: HTMLElement) => Promise<RailViewer3D>;
+}
+
+export interface RailViewer3D {
+  turn(side: "front" | "back"): void;
+  dispose(): void;
 }
 
 export interface ClothingRailHeroLabels {
@@ -1141,6 +1151,9 @@ function Detail({ uid, item, index, total, hanger, labels, reduced, action, sour
   const spinImg = React.useRef(null as HTMLImageElement | null);
   const frames = React.useMemo(() => (item.spin ? spinFrames(item.spin) : null), [item.spin]);
   const closeRef = React.useRef(null as HTMLButtonElement | null);
+  const viewBox = React.useRef(null as HTMLDivElement | null);
+  const viewer = React.useRef(null as RailViewer3D | null);
+  const [live, setLive] = React.useState(false);
   const [side, setSide] = React.useState("front" as "front" | "back");
   const [shown, setShown] = React.useState(false);
   const angle = React.useRef({ value: 0, target: 0, velocity: 0, raf: 0, last: 0, dragging: false, startX: 0, startAngle: 0 });
@@ -1157,6 +1170,19 @@ function Detail({ uid, item, index, total, hanger, labels, reduced, action, sour
   }, [frames]);
 
   React.useEffect(() => { frames?.load(); }, [frames]);
+
+  // Live 3D piece: built when the detail opens, thrown away when it closes
+  const make3d = item.viewer3d;
+  React.useEffect(() => {
+    const el = viewBox.current;
+    if (!make3d || !el) return;
+    let alive = true;
+    make3d(el).then(
+      (v) => { if (!alive) { v.dispose(); return; } viewer.current = v; setLive(true); },
+      () => { /* stays on the photo */ },
+    );
+    return () => { alive = false; viewer.current?.dispose(); viewer.current = null; };
+  }, [make3d]);
 
   const spin = React.useCallback(() => {
     const a = angle.current;
@@ -1175,11 +1201,12 @@ function Detail({ uid, item, index, total, hanger, labels, reduced, action, sour
   }, [reduced, render]);
 
   const turnTo = React.useCallback((next: "front" | "back") => {
+    setSide(next);
+    if (viewer.current) { viewer.current.turn(next); return; }
     const a = angle.current;
     const base = Math.round(a.value / 360) * 360;
     a.target = base + (next === "back" ? 180 : 0);
     if (Math.abs(a.target - a.value) > 180) a.target -= 360 * Math.sign(a.target - a.value);
-    setSide(next);
     spin();
   }, [spin]);
 
@@ -1250,7 +1277,15 @@ function Detail({ uid, item, index, total, hanger, labels, reduced, action, sour
     else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus(); }
   };
 
-  const stage = (
+  const stage = make3d ? (
+    <div ref={figureRef} className="relative mx-auto aspect-[200/310] h-[min(62vh,560px)] max-h-full origin-top">
+      <div aria-hidden="true" className={`pointer-events-none absolute inset-0 transition-opacity duration-500 ${live ? "opacity-0" : "opacity-100"}`}>
+        <Hanger uid={uid} side="front" kind={null} material={hanger} />
+        {frames ? <SpinPhoto src={frames.url(0)} alt="" /> : item.image ? <Photo src={item.image} alt="" full={hanger === "none"} /> : null}
+      </div>
+      <div ref={viewBox} aria-label={item.name} role="img" className={`absolute inset-0 cursor-grab transition-opacity duration-500 active:cursor-grabbing ${live ? "opacity-100" : "opacity-0"}`} />
+    </div>
+  ) : (
     <div ref={figureRef} className="relative mx-auto aspect-[200/310] h-[min(62vh,560px)] max-h-full origin-top">
       <div aria-hidden="true" className="absolute left-1/2 top-[-40vh] h-[40vh] w-[3px] -translate-x-1/2 rounded-full" style={{ background: "linear-gradient(to right, color-mix(in oklab, var(--color-muted-foreground) 50%, white), var(--color-muted-foreground), color-mix(in oklab, var(--color-muted-foreground) 50%, black))", top: `calc(-40vh + ${(HOOK_TOP / VB_H) * 100}%)` }} />
       <div

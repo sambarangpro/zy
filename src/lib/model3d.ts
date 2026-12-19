@@ -187,8 +187,6 @@ export interface Model3DSpec {
   effects: boolean
   /** Bisa diberi pita reflektif (PDH 5.2). */
   reflective?: boolean
-  /** Lengan untuk desain baru (raglan dibuka lengan panjang, tergantung di gantungan); desain lama tetap. */
-  startSleeve?: SleeveId
   /** Kaos: model yang dibuka penampil ('kaos' = O-neck, 'raglan'). */
   kaosModel?: 'kaos' | 'raglan'
   /** Info tiap pilihan lengan (`info` = lengan bawaan). Kosong = tanpa pilihan lengan. */
@@ -276,7 +274,6 @@ export const KAOS_RAGLAN: Model3DSpec = {
   baseUrl: '/models/kaos-oneck/',
   info: asInfo(raglanPendek),
   variants: { pendek: asInfo(raglanPendek), '34': asInfo(raglan34), panjang: asInfo(raglanPanjang) },
-  startSleeve: 'panjang',
   slots: [
     { key: 'body', label: 'Badan', default: '#ffffff', fabric: true },
     { key: 'sleeves', label: 'Lengan & bahu', default: RAGLAN_GREY, fabric: false },
@@ -349,6 +346,11 @@ export function sleevesOf(model: Model3DSpec | undefined): SleeveId[] {
   const list = SLEEVE_IDS.filter((s) => model.variants?.[s])
   const first = model.defaultSleeve
   return first && list.includes(first) ? [first, ...list.filter((s) => s !== first)] : list
+}
+
+/** Lengan yang punya model gantung (kaos pendek, raglan panjang, PDH panjang); kosong = tidak ada. */
+export function hangingSleeve(model: Model3DSpec | undefined): SleeveId | undefined {
+  return sleevesOf(model).find((s) => !!(model?.variants?.[s] as { gantung?: unknown } | undefined)?.gantung)
 }
 
 /** Spesifikasi model untuk lengan tertentu (lengan tak dikenal = lengan bawaan). */

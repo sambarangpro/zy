@@ -4,6 +4,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { ArrowRight, MessageCircle } from 'lucide-react'
 import ClothingRailHero, { type GarmentKind as RailKind, type RailGarment } from '@/components/ui/product-rail-gallery'
+import { hangingSleeve, modelVariant } from '@/lib/model3d'
 import { useApp } from '@/app/store'
 import { navigate } from '@/app/router'
 import { Button } from '@/components/ui/button'
@@ -20,9 +21,25 @@ const LABELS = { front: 'Depan', back: 'Belakang', close: 'Tutup', show: 'Tampil
 /** Model yang sudah punya gambar bawaan di komponen rak. */
 const BUILT_IN: RailKind[] = ['tee', 'knit', 'hoodie', 'shirt', 'jacket', 'coat']
 
+/**
+ * Pop-up Koleksi: model 3D yang tergantung di gantungan kayu ZY CLOTHES dengan warna desain pelanggan
+ * (seret = gantungan berputar & kain berayun). Studio tetap memakai mockup 3D biasa tanpa gantungan.
+ */
+function hanging3D(p: Product, colors: Record<string, string>): RailGarment['viewer3d'] {
+  const sleeve = hangingSleeve(p.model3d)
+  if (!p.model3d || !sleeve) return undefined
+  const model = modelVariant(p.model3d, sleeve)
+  return async (el) => {
+    const { applyColors, createViewer, turnTo } = await import('@/features/studio/render3d')
+    const v = await createViewer(el, model, { hanger: 'auto' })
+    applyColors(v, model, colors)
+    return { turn: (side) => turnTo(v, side === 'back' ? 'belakang' : 'depan'), dispose: () => v.dispose() }
+  }
+}
+
 /** Ubah satu produk katalog menjadi baju di rak. */
 async function toRailItem(p: Product, colors: Record<string, string>): Promise<RailGarment | null> {
-  const base = { id: p.id, name: p.name, description: p.description, details: p.details, tag: rupiahShort(p.basePrice) }
+  const base = { id: p.id, name: p.name, description: p.description, details: p.details, tag: rupiahShort(p.basePrice), viewer3d: hanging3D(p, colors) }
   // Putaran 360° dari model 3D: baju berputar sungguhan di rak & tampilan detail, gantungan kayu ikut berputar
   if (p.model3d?.spin360) return { ...base, spin: assetUrl(p.model3d.spin360) }
   if (p.source.type === 'art' && !p.rackFront) {

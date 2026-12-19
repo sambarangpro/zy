@@ -13,13 +13,13 @@ import { loadLayerAssets, paintLayer, type LayerAssets } from './render'
 export interface ViewerOptions {
   quality?: 'auto' | '2k' | '4k'
   shadows?: 'auto' | boolean
-  /** Tampilan gantung (kaos 9.0 / PDH 5.4); tangkapan layar SPK & invoice memakai false. */
+  /** Tampilan gantung (kaos 9.0 / PDH 5.4): hanya pop-up Koleksi; Studio & tangkapan layar tanpa gantungan. */
   hanger?: 'auto' | false
 }
 
 /** Buat penampil 3D di dalam `container` (three.js & modul model dimuat saat pertama kali dibutuhkan). */
 export async function createViewer(container: HTMLElement, model: Model3DSpec, options: ViewerOptions = {}): Promise<Viewer3D> {
-  const common = { baseUrl: assetUrl(model.baseUrl)!, dracoDecoderPath: assetUrl('/draco/')!, ...options }
+  const common = { baseUrl: assetUrl(model.baseUrl)!, dracoDecoderPath: assetUrl('/draco/')!, hanger: false as const, ...options }
   if (model.viewer === 'pdh') {
     const { createPDH3D } = await import('@/lib/pdh3d')
     return createPDH3D(container, { ...common, sleeve: model.sleeve ?? model.defaultSleeve ?? 'panjang' })
@@ -350,8 +350,7 @@ async function hiddenViewer(model: Model3DSpec): Promise<Hidden> {
   box.style.cssText = 'position:fixed;left:-10000px;top:0;width:600px;height:760px;pointer-events:none;visibility:hidden'
   document.body.appendChild(box)
   try {
-    // Gambar SPK, invoice & sampul kartu: baju tanpa gantungan, seperti foto produksi
-    const kaos = await createViewer(box, model, { quality: '2k', shadows: true, hanger: false })
+    const kaos = await createViewer(box, model, { quality: '2k', shadows: true })
     hidden = { box, kaos, model }
     return hidden
   } catch (err) {
