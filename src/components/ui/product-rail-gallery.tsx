@@ -2,7 +2,6 @@
 
 import * as React from "react";
 import { createPortal } from "react-dom";
-import { spinFrames, type SpinFrames } from "@/lib/spin360";
 
 export type GarmentKind = "tee" | "knit" | "hoodie" | "shirt" | "jacket" | "coat";
 export type HangerMaterial = "wood" | "matte" | "none";
@@ -30,24 +29,6 @@ export interface RailGarment {
   details?: string[];
   /** Per-piece hanger override (e.g. "none" for a photo that already shows its own hanger). */
   hanger?: HangerMaterial;
-  /**
-   * Folder of a 360° turn rendered from the 3D model on its own hanger (00…47.webp, 00 = front, 12 = side;
-   * 200 × 310 like the piece's box, hook tip at the rail, transparent). The piece turns frame by frame, hanger included.
-   */
-  spin?: string;
-  /**
-   * Live 3D viewer of the piece on its hanger. On the rail ("rail") it is posed by the rail (turn & position) and its
-   * cloth swings with it; in the detail view ("detail") dragging is left to the viewer. The 360° frame or photo shows
-   * until it is ready (and stays when motion is reduced).
-   */
-  viewer3d?: (container: HTMLElement, place: "rail" | "detail") => Promise<RailViewer3D>;
-}
-
-export interface RailViewer3D {
-  turn(side: "front" | "back"): void;
-  /** Rail only: 360° angle (0 = front, 90 = side) and position on the rail in box heights. */
-  pose?(turnDeg: number, railX: number): void;
-  dispose(): void;
 }
 
 export interface ClothingRailHeroLabels {
@@ -75,8 +56,6 @@ export interface ClothingRailHeroProps extends React.ComponentProps<"section"> {
   interval?: number;
   /** Drawn hanger. Use "none" when your photos already include a hanger with its hook at the top. */
   hanger?: HangerMaterial;
-  /** Live 3D on the rail for pieces with `viewer3d` (heavy: leave off on phones; the 360° frames are used instead). */
-  live3d?: boolean;
   labels?: ClothingRailHeroLabels;
   onOpenChange?: (index: number | null) => void;
 }
@@ -93,11 +72,6 @@ const MAX_H = 400;
 const MIN_WIDE_H = 200;
 const CAROUSEL_H = 340;
 const DEFAULT_LABELS: ClothingRailHeroLabels = { front: "Front", back: "Back", close: "Close", show: "Show" };
-/** 360° pieces: share of the box width seen side-on, and the hem line (square frame under the hanger). */
-const SPIN_SIDE_W = 0.2;
-const SPIN_HEM = 258;
-/** Rail turn (REST…0°) → 360° frame angle, so a piece at rest shows its true side view. */
-const spinDeg = (angle: number) => (angle * 90) / -REST;
 
 type Tone = { d: string; t: number };
 type Art = {
@@ -533,13 +507,8 @@ function SideArt({ uid, kind, color, trim }: { uid: string; kind: GarmentKind; c
   );
 }
 
-/** 360° frame: square render a little wider than the box, collar just under the hanger bar. */
-function SpinPhoto({ src, alt, imgRef }: { src: string; alt: string; imgRef?: React.Ref<HTMLImageElement> }) {
-  return <img ref={imgRef} src={src} alt={alt} draggable={false} className="pointer-events-none absolute inset-0 size-full select-none object-contain object-top" />;
-}
-
-function Photo({ src, alt, full, imgRef }: { src: string; alt: string; full: boolean; imgRef?: React.Ref<HTMLImageElement> }) {
-  return <img ref={imgRef} src={src} alt={alt} draggable={false} className={`pointer-events-none absolute inset-x-0 bottom-0 size-auto w-full select-none object-contain object-top ${full ? "top-0 h-full" : "top-[8%] h-[92%]"}`} />;
+function Photo({ src, alt, full }: { src: string; alt: string; full: boolean }) {
+  return <img src={src} alt={alt} draggable={false} className={`pointer-events-none absolute inset-x-0 bottom-0 size-auto w-full select-none object-contain object-top ${full ? "top-0 h-full" : "top-[8%] h-[92%]"}`} />;
 }
 
 type Sim = {
@@ -571,7 +540,6 @@ export function ClothingRailHero({
   autoplay = false,
   interval = 2600,
   hanger = "wood",
-  live3d = true,
   labels = DEFAULT_LABELS,
   onOpenChange,
   className,
@@ -588,11 +556,6 @@ export function ClothingRailHero({
   const shades = React.useRef([] as (HTMLSpanElement | null)[]);
   const shadows = React.useRef([] as (HTMLSpanElement | null)[]);
   const tags = React.useRef([] as (HTMLSpanElement | null)[]);
-  const spinImgs = React.useRef([] as (HTMLImageElement | null)[]);
-  const rail3dBoxes = React.useRef([] as (HTMLSpanElement | null)[]);
-  const rail3d = React.useRef([] as (RailViewer3D | null)[]);
-  const [rail3dLive, setRail3dLive] = React.useState([] as boolean[]);
-  const spins = React.useMemo(() => items.map((item) => (item.spin ? spinFrames(item.spin) : null)), [items]);
   const sim = React.useRef(emptySim());
   const [size, setSize] = React.useState({ width: 0, h: 300, carousel: false });
   const [active, setActive] = React.useState(null as number | null);
@@ -604,22 +567,9 @@ export function ClothingRailHero({
   const returnFocus = React.useRef(null as number | null);
   const pendingOpen = React.useRef(-1);
   const pointer = React.useRef({ id: -1, index: -1, x: 0, y: 0, t: 0, moved: false, kind: "", swipe: 0, lastX: 0, lastT: 0, v: 0 });
-  const sideWidths = React.useMemo(() => items.map((item) => (item.spin ? SPIN_SIDE_W : item.image ? (item.sideImage ? 0.3 : 0.4) : SIDE[item.kind ?? "tee"].width)), [items]);
-  const live = React.useRef({ active: null as number | null, size, reduced, count, openIndex: null as number | null, carouselIndex: 0, sideWidths, spins: [] as (SpinFrames | null)[] });
-  live.current = { ...live.current, active, size, reduced, count, openIndex, sideWidths, spins };
-
-  // 360° pieces: download every angle once the rail is on screen (the side view loads with the page)
-  React.useEffect(() => {
-    const stage = stageRef.current;
-    if (!stage || !spins.some(Boolean)) return;
-    const observer = new IntersectionObserver((entries) => {
-      if (!entries.some((e) => e.isIntersecting)) return;
-      observer.disconnect();
-      spins.forEach((s) => s?.load());
-    }, { rootMargin: "200px 0px" });
-    observer.observe(stage);
-    return () => observer.disconnect();
-  }, [spins]);
+  const sideWidths = React.useMemo(() => items.map((item) => (item.image ? (item.sideImage ? 0.3 : 0.4) : SIDE[item.kind ?? "tee"].width)), [items]);
+  const live = React.useRef({ active: null as number | null, size, reduced, count, openIndex: null as number | null, carouselIndex: 0, sideWidths });
+  live.current = { ...live.current, active, size, reduced, count, openIndex, sideWidths };
 
   const carouselIndex = size.carousel ? (active ?? live.current.carouselIndex) : null;
 
@@ -697,45 +647,7 @@ export function ClothingRailHero({
     if (shadow) shadow.style.transform = `translate3d(${(w * 0.05).toFixed(1)}px, ${(h * 0.035).toFixed(1)}px, 0) scaleX(${Math.max(0.12, Math.abs(Math.cos((angle * Math.PI) / 180))).toFixed(3)})`;
     const tag = tags.current[i];
     if (tag) tag.style.transform = `rotate(${(-12 + (s.tag[i] ?? 0)).toFixed(2)}deg)`;
-    const spinImg = spinImgs.current[i];
-    const frames = live.current.spins[i];
-    if (spinImg && frames) frames.show(spinImg, spinDeg(angle));
-    rail3d.current[i]?.pose?.(spinDeg(angle), (s.x[i] ?? 0) / Math.max(1, h));
   }, []);
-
-  // Live 3D on the rail (piece on its hanger, cloth swinging with the rail); the 360° frames stand in until it is ready
-  React.useEffect(() => {
-    const stage = stageRef.current;
-    if (!stage || reduced || !live3d || !items.some((item) => item.viewer3d)) return;
-    let alive = true;
-    const made: (RailViewer3D | null)[] = [];
-    const observer = new IntersectionObserver((entries) => {
-      if (!entries.some((e) => e.isIntersecting)) return;
-      observer.disconnect();
-      items.forEach((item, i) => {
-        const el = rail3dBoxes.current[i];
-        if (!item.viewer3d || !el) return;
-        item.viewer3d(el, "rail").then(
-          (v) => {
-            if (!alive) { v.dispose(); return; }
-            made[i] = v;
-            rail3d.current[i] = v;
-            paint(i);
-            setRail3dLive((old) => { const next = [...old]; next[i] = true; return next; });
-          },
-          (error) => console.warn("3D rak gagal dimuat", error),
-        );
-      });
-    }, { rootMargin: "200px 0px" });
-    observer.observe(stage);
-    return () => {
-      alive = false;
-      observer.disconnect();
-      made.forEach((v) => v?.dispose());
-      rail3d.current = [];
-      setRail3dLive([]);
-    };
-  }, [items, reduced, live3d, paint]);
 
   const step = React.useCallback((now: number) => {
     const s = sim.current;
@@ -1017,7 +929,7 @@ export function ClothingRailHero({
   const boxW = h * ASPECT;
   const railY = Math.round(h * 0.07) + 10;
   const railR = Math.max(3, Math.round((RAIL_R / VB_H) * h * 10) / 10);
-  const bottom = count ? Math.max(...items.map((item) => (item.spin ? SPIN_HEM + 8 : item.image ? VB_H : SIDE[item.kind ?? "tee"].hem + 8))) / VB_H : 1;
+  const bottom = count ? Math.max(...items.map((item) => (item.image ? VB_H : SIDE[item.kind ?? "tee"].hem + 8))) / VB_H : 1;
   const openItem = openIndex === null ? undefined : items[openIndex];
 
   return (
@@ -1071,8 +983,7 @@ export function ClothingRailHero({
           const trim = item.trim ?? mix(color, -0.12);
           const material = item.hanger ?? hanger;
           const turned = active === i;
-          const frames = spins[i];
-          const mask = frames ? `url("${frames.url(0)}")` : item.image ? `url("${item.image}")` : silhouetteMask(kind, "front");
+          const mask = item.image ? `url("${item.image}")` : silhouetteMask(kind, "front");
           const photoBox = material === "none" ? "inset-0" : "inset-x-0 bottom-0 top-[8%]";
           return (
             <button
@@ -1091,27 +1002,16 @@ export function ClothingRailHero({
               onClick={(event) => { const pending = pendingOpen.current; pendingOpen.current = -1; if (event.detail === 0 || pending === i) open(i); }}
             >
               <span ref={(node) => { swings.current[i] = node; }} className="absolute inset-0" style={{ transformOrigin: `50% ${(HOOK_TOP / VB_H) * 100}%` }}>
-                {!frames && (
-                  <span aria-hidden="true" className="pointer-events-none absolute inset-0" style={{ filter: `blur(${Math.max(3, h * 0.022).toFixed(1)}px)` }}>
-                    <span ref={(node) => { shadows.current[i] = node; }} className={`absolute block bg-black opacity-[0.16] dark:opacity-60 ${item.image ? photoBox : "inset-0"}`} style={{ WebkitMask: `${mask} top center / contain no-repeat`, mask: `${mask} top center / contain no-repeat` }} />
-                  </span>
-                )}
-                {frames ? (
-                  // 360° / live 3D: the piece on its own hanger (hook to hem). The shadow is cast from what is on screen, so it
-                  // always has the shape of the current angle.
-                  <span className="absolute inset-0 [--rail-shade:rgb(0_0_0/0.17)] dark:[--rail-shade:rgb(0_0_0/0.6)]" style={{ filter: `drop-shadow(${(h * 0.035).toFixed(1)}px ${(h * 0.03).toFixed(1)}px ${Math.max(2, h * 0.016).toFixed(1)}px var(--rail-shade))` }}>
-                    <span ref={(node) => { drapes.current[i] = node; }} data-drape className={`absolute inset-0 origin-top transition-opacity duration-500 [transform:skewX(var(--drape,0deg))] ${rail3dLive[i] ? "opacity-0" : "opacity-100"}`}>
-                      <SpinPhoto src={frames.url(frames.frameAt(spinDeg(REST)))} alt="" imgRef={(node) => { spinImgs.current[i] = node; }} />
-                    </span>
-                    {live3d && item.viewer3d && <span ref={(node) => { rail3dBoxes.current[i] = node; }} aria-hidden="true" className={`pointer-events-none absolute inset-0 transition-opacity duration-500 ${rail3dLive[i] ? "opacity-100" : "opacity-0"}`} />}
-                  </span>
-                ) : (item.sideImage || !item.image) && (
+                <span aria-hidden="true" className="pointer-events-none absolute inset-0" style={{ filter: `blur(${Math.max(3, h * 0.022).toFixed(1)}px)` }}>
+                  <span ref={(node) => { shadows.current[i] = node; }} className={`absolute block bg-black opacity-[0.16] dark:opacity-60 ${item.image ? photoBox : "inset-0"}`} style={{ WebkitMask: `${mask} top center / contain no-repeat`, mask: `${mask} top center / contain no-repeat` }} />
+                </span>
+                {(item.sideImage || !item.image) && (
                   <span ref={(node) => { sides.current[i] = node; }} data-face="side" className="absolute inset-0" style={{ transform: `perspective(${PERSPECTIVE}px) rotateY(0deg)` }}>
                     <SideHanger uid={uid} material={material} />
                     {item.sideImage ? <Photo src={item.sideImage} alt="" full={material === "none"} /> : <SideArt uid={uid} kind={kind} color={color} trim={trim} />}
                   </span>
                 )}
-                {!frames && <span ref={(node) => { turns.current[i] = node; }} data-turn className="absolute inset-0 rounded-lg [transform-style:preserve-3d]" style={{ transform: `perspective(${PERSPECTIVE}px) rotateY(${REST}deg)`, opacity: item.image && !item.sideImage ? 1 : 0 }}>
+                <span ref={(node) => { turns.current[i] = node; }} data-turn className="absolute inset-0 rounded-lg [transform-style:preserve-3d]" style={{ transform: `perspective(${PERSPECTIVE}px) rotateY(${REST}deg)`, opacity: item.image && !item.sideImage ? 1 : 0 }}>
                   {(["front", "back"] as const).map((side) => (
                     <span key={side} data-face={side} className="absolute inset-0 [backface-visibility:hidden]" style={{ transform: side === "back" ? "rotateY(180deg)" : undefined, ["--garment-color" as string]: color, ["--garment-under" as string]: mix(color, -0.42) }}>
                       <Hanger uid={uid} side={side} kind={item.image ? null : kind} material={material} />
@@ -1123,7 +1023,7 @@ export function ClothingRailHero({
                       </span>
                     </span>
                   ))}
-                </span>}
+                </span>
                 {item.tag && (
                   <span ref={(node) => { tags.current[i] = node; }} aria-hidden="true" className="pointer-events-none absolute left-1/2 origin-top" style={{ top: (32 / VB_H) * h, transform: "rotate(-12deg)" }}>
                     <span className="block h-[14px] w-px translate-x-[3px] bg-foreground/35" />
@@ -1190,12 +1090,7 @@ function Detail({ uid, item, index, total, hanger, labels, reduced, action, sour
   const dialogRef = React.useRef(null as HTMLDivElement | null);
   const figureRef = React.useRef(null as HTMLDivElement | null);
   const spinRef = React.useRef(null as HTMLDivElement | null);
-  const spinImg = React.useRef(null as HTMLImageElement | null);
-  const frames = React.useMemo(() => (item.spin ? spinFrames(item.spin) : null), [item.spin]);
   const closeRef = React.useRef(null as HTMLButtonElement | null);
-  const viewBox = React.useRef(null as HTMLDivElement | null);
-  const viewer = React.useRef(null as RailViewer3D | null);
-  const [live, setLive] = React.useState(false);
   const [side, setSide] = React.useState("front" as "front" | "back");
   const [shown, setShown] = React.useState(false);
   const angle = React.useRef({ value: 0, target: 0, velocity: 0, raf: 0, last: 0, dragging: false, startX: 0, startAngle: 0 });
@@ -1205,50 +1100,29 @@ function Detail({ uid, item, index, total, hanger, labels, reduced, action, sour
   const trim = item.trim ?? mix(color, -0.12);
   const titleId = `${uid}-detail-title`;
 
-  /** Turn the piece: flat faces rotate in 3D; a 360° piece swaps rendered angles while its hanger rotates. */
-  const render = React.useCallback((value: number) => {
-    if (spinRef.current) spinRef.current.style.transform = `rotateY(${value.toFixed(2)}deg)`;
-    if (frames && spinImg.current) frames.show(spinImg.current, value);
-  }, [frames]);
-
-  React.useEffect(() => { frames?.load(); }, [frames]);
-
-  // Live 3D piece: built when the detail opens, thrown away when it closes
-  const make3d = item.viewer3d;
-  React.useEffect(() => {
-    const el = viewBox.current;
-    if (!make3d || !el) return;
-    let alive = true;
-    make3d(el, "detail").then(
-      (v) => { if (!alive) { v.dispose(); return; } viewer.current = v; setLive(true); },
-      () => { /* stays on the photo */ },
-    );
-    return () => { alive = false; viewer.current?.dispose(); viewer.current = null; };
-  }, [make3d]);
-
   const spin = React.useCallback(() => {
     const a = angle.current;
+    const node = spinRef.current;
     const loop = (now: number) => {
       const dt = a.last ? Math.min(0.034, (now - a.last) / 1000) : 1 / 60;
       a.last = now;
       const accel = -90 * (a.value - a.target) - 2 * Math.sqrt(90) * 0.82 * a.velocity;
       a.velocity += accel * dt;
       a.value += a.velocity * dt;
-      render(a.value);
-      if (Math.abs(a.value - a.target) < 0.05 && Math.abs(a.velocity) < 0.05) { a.value = a.target; render(a.value); a.raf = 0; a.last = 0; return; }
+      if (node) node.style.transform = `rotateY(${a.value.toFixed(2)}deg)`;
+      if (Math.abs(a.value - a.target) < 0.05 && Math.abs(a.velocity) < 0.05) { a.value = a.target; if (node) node.style.transform = `rotateY(${a.value}deg)`; a.raf = 0; a.last = 0; return; }
       a.raf = requestAnimationFrame(loop);
     };
-    if (reduced) { a.value = a.target; render(a.value); return; }
+    if (reduced) { a.value = a.target; if (node) node.style.transform = `rotateY(${a.value}deg)`; return; }
     if (!a.raf) a.raf = requestAnimationFrame(loop);
-  }, [reduced, render]);
+  }, [reduced]);
 
   const turnTo = React.useCallback((next: "front" | "back") => {
-    setSide(next);
-    if (viewer.current) { viewer.current.turn(next); return; }
     const a = angle.current;
     const base = Math.round(a.value / 360) * 360;
     a.target = base + (next === "back" ? 180 : 0);
     if (Math.abs(a.target - a.value) > 180) a.target -= 360 * Math.sign(a.target - a.value);
+    setSide(next);
     spin();
   }, [spin]);
 
@@ -1319,38 +1193,27 @@ function Detail({ uid, item, index, total, hanger, labels, reduced, action, sour
     else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus(); }
   };
 
-  const stage = make3d ? (
+  const stage = (
     <div ref={figureRef} className="relative mx-auto aspect-[200/310] h-[min(62vh,560px)] max-h-full origin-top">
-      <div aria-hidden="true" className={`pointer-events-none absolute inset-0 transition-opacity duration-500 ${live ? "opacity-0" : "opacity-100"}`}>
-        {frames ? <SpinPhoto src={frames.url(0)} alt="" /> : <>
-          <Hanger uid={uid} side="front" kind={null} material={hanger} />
-          {item.image ? <Photo src={item.image} alt="" full={hanger === "none"} /> : null}
-        </>}
-      </div>
-      <div ref={viewBox} aria-label={item.name} role="img" className={`absolute inset-0 cursor-grab transition-opacity duration-500 active:cursor-grabbing ${live ? "opacity-100" : "opacity-0"}`} />
-    </div>
-  ) : (
-    <div ref={figureRef} className="relative mx-auto aspect-[200/310] h-[min(62vh,560px)] max-h-full origin-top">
-      {!frames && <div aria-hidden="true" className="absolute left-1/2 top-[-40vh] h-[40vh] w-[3px] -translate-x-1/2 rounded-full" style={{ background: "linear-gradient(to right, color-mix(in oklab, var(--color-muted-foreground) 50%, white), var(--color-muted-foreground), color-mix(in oklab, var(--color-muted-foreground) 50%, black))", top: `calc(-40vh + ${(HOOK_TOP / VB_H) * 100}%)` }} />}
+      <div aria-hidden="true" className="absolute left-1/2 top-[-40vh] h-[40vh] w-[3px] -translate-x-1/2 rounded-full" style={{ background: "linear-gradient(to right, color-mix(in oklab, var(--color-muted-foreground) 50%, white), var(--color-muted-foreground), color-mix(in oklab, var(--color-muted-foreground) 50%, black))", top: `calc(-40vh + ${(HOOK_TOP / VB_H) * 100}%)` }} />
       <div
         className="absolute inset-0 cursor-grab touch-pan-y active:cursor-grabbing"
         style={{ perspective: "1400px" }}
         onPointerDown={(event) => { const a = angle.current; a.dragging = true; a.startX = event.clientX; a.startAngle = a.value; cancelAnimationFrame(a.raf); a.raf = 0; a.last = 0; event.currentTarget.setPointerCapture(event.pointerId); }}
-        onPointerMove={(event) => { const a = angle.current; if (!a.dragging) return; const turn = (event.clientX - a.startX) * (frames ? 0.7 : 0.45); a.value = frames ? a.startAngle + turn : clamp(a.startAngle + turn, a.startAngle - 220, a.startAngle + 220); render(a.value); }}
+        onPointerMove={(event) => { const a = angle.current; if (!a.dragging) return; a.value = clamp(a.startAngle + (event.clientX - a.startX) * 0.45, a.startAngle - 220, a.startAngle + 220); if (spinRef.current) spinRef.current.style.transform = `rotateY(${a.value.toFixed(2)}deg)`; }}
         onPointerUp={() => { const a = angle.current; if (!a.dragging) return; a.dragging = false; const facing = (((a.value % 360) + 360) % 360); turnTo(facing > 90 && facing < 270 ? "back" : "front"); }}
         onPointerCancel={() => { angle.current.dragging = false; turnTo(side); }}
       >
         <div ref={spinRef} className="absolute inset-0 [transform-style:preserve-3d]">
           {(["front", "back"] as const).map((face) => (
             <div key={face} className="absolute inset-0 [backface-visibility:hidden]" style={{ transform: face === "back" ? "rotateY(180deg)" : undefined, ["--garment-color" as string]: color, ["--garment-under" as string]: mix(color, -0.42) }}>
-              {!frames && <Hanger uid={uid} side={face} kind={item.image ? null : kind} material={hanger} />}
-              {frames ? null : item.image
+              <Hanger uid={uid} side={face} kind={item.image ? null : kind} material={hanger} />
+              {item.image
                 ? <Photo src={(face === "back" ? item.backImage : undefined) ?? item.image} alt={face === "front" ? item.name : ""} full={hanger === "none"} />
                 : <Fabric uid={uid} kind={kind} side={face} color={color} trim={trim} />}
             </div>
           ))}
         </div>
-        {frames && <SpinPhoto src={frames.url(0)} alt={item.name} imgRef={spinImg} />}
       </div>
     </div>
   );

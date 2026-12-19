@@ -139,23 +139,9 @@ export interface Viewer3D {
   /** Seret di kanvas saat tergantung: 'putar' di kait atau 'geser' di rel. */
   setSwingMode?(mode: SwingMode): void
   getSwingMode?(): SwingMode
-  /** Saat tergantung: pegas ayunan (goyang.js), null bila tidak tergantung. Rak Koleksi menjalankannya sendiri. */
-  readonly swing?: SwingPhysics | null
-  /** Objek model yang sedang tampil (termasuk gantungan saat tergantung). */
-  readonly model?: { position: { x: number } }
 }
 
 export type SwingMode = 'putar' | 'geser'
-
-/** goyang.js: keadaan & langkah pegas ayunan (sudut rad, geser m). */
-export interface SwingPhysics {
-  S: { th: number; thT: number; thV: number; X: number; XT: number; XV: number }
-  K: { gt: [number, number] } & Record<string, unknown>
-  langkah(dt: number): boolean
-  manual: boolean
-  bolehSeret: boolean
-  putarLangsung(rad: number): void
-}
 
 export interface DrawLayerOptions {
   /** Titik tengah & ukuran (cm di atlas), putaran (derajat), pola = batas potong. */
@@ -209,8 +195,6 @@ export interface Model3DSpec {
   defaultSleeve?: SleeveId
   /** Lengan yang dipakai `info` (diisi modelVariant). */
   sleeve?: SleeveId
-  /** Putaran 360° untuk rak etalase (public/putar360/…, 48 gambar dari model 3D, warna bawaan produk). */
-  spin360?: string
 }
 
 export const SIDE_POLA: Record<ViewSide, Pola> = { front: 'depan', back: 'belakang', left: 'lengan_kiri', right: 'lengan_kanan' }
@@ -263,7 +247,6 @@ export const KAOS_ONECK: Model3DSpec = {
   viewer: 'kaos',
   kaosModel: 'kaos',
   baseUrl: '/models/kaos-oneck/',
-  spin360: '/putar360/kaos/',
   info: asInfo(kaosPendek),
   variants: { pendek: asInfo(kaosPendek), '34': asInfo(kaos34), panjang: asInfo(kaosPanjang) },
   slots: [
@@ -286,7 +269,6 @@ export const KAOS_RAGLAN: Model3DSpec = {
   viewer: 'kaos',
   kaosModel: 'raglan',
   baseUrl: '/models/kaos-oneck/',
-  spin360: '/putar360/raglan/',
   info: asInfo(raglanPendek),
   variants: { pendek: asInfo(raglanPendek), '34': asInfo(raglan34), panjang: asInfo(raglanPanjang) },
   slots: [
@@ -307,7 +289,6 @@ export const PDH_LENGAN_PANJANG: Model3DSpec = {
   title: 'PDH 3D',
   viewer: 'pdh',
   baseUrl: '/models/pdh/',
-  spin360: '/putar360/pdh/',
   info: asInfo(pdhRaw),
   variants: { panjang: asInfo(pdhRaw), pendek: asInfo(pdhPendek) },
   defaultSleeve: 'panjang',
@@ -361,11 +342,6 @@ export function sleevesOf(model: Model3DSpec | undefined): SleeveId[] {
   const list = SLEEVE_IDS.filter((s) => model.variants?.[s])
   const first = model.defaultSleeve
   return first && list.includes(first) ? [first, ...list.filter((s) => s !== first)] : list
-}
-
-/** Lengan yang punya model gantung (kaos pendek, raglan panjang, PDH panjang); kosong = tidak ada. */
-export function hangingSleeve(model: Model3DSpec | undefined): SleeveId | undefined {
-  return sleevesOf(model).find((s) => !!(model?.variants?.[s] as { gantung?: unknown } | undefined)?.gantung)
 }
 
 /** Spesifikasi model untuk lengan tertentu (lengan tak dikenal = lengan bawaan). */

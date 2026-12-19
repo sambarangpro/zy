@@ -34,6 +34,8 @@ interface Stage3DProps {
   /** Ukuran/posisi sedang digeser (belum dilepas): efek bordir digambar cepat. */
   draft?: boolean
   className?: string
+  /** Letak petunjuk di atas kanvas (mis. di bawah pilihan lengan yang menumpang di kanvas HP). */
+  hintClassName?: string
 }
 
 /** Seretan lapisan: jarak titik sentuh ke pusat logo (cm) agar logo tidak melompat. */
@@ -44,7 +46,7 @@ interface Drag {
   oy: number
 }
 
-export function Stage3D({ product, model, side, colors, seams, reflective, night = false, layers, selectedId, onSelect, onPreview, onCommit, showZones, onDropFiles, draft = false, className }: Stage3DProps) {
+export function Stage3D({ product, model, side, colors, seams, reflective, night = false, layers, selectedId, onSelect, onPreview, onCommit, showZones, onDropFiles, draft = false, className, hintClassName }: Stage3DProps) {
   const wrap = useRef<HTMLDivElement>(null)
   const box = useRef<HTMLDivElement>(null)
   const kaosRef = useRef<Viewer3D | null>(null)
@@ -53,6 +55,13 @@ export function Stage3D({ product, model, side, colors, seams, reflective, night
   const [assets, setAssets] = useState<LayerAssets>({ images: new Map() })
   const [dragging, setDragging] = useState(false)
   const [dragOver, setDragOver] = useState(false)
+  // Petunjuk cara memutar: hilang setelah kanvas pertama kali disentuh, atau setelah 6 detik (kanvas HP sempit)
+  const [hintSeen, setHintSeen] = useState(false)
+  useEffect(() => {
+    if (status !== 'ready') return
+    const t = setTimeout(() => setHintSeen(true), 6000)
+    return () => clearTimeout(t)
+  }, [status])
   const drag = useRef<Drag | null>(null)
   const press = useRef<{ pointerId: number; x: number; y: number; target: string | null } | null>(null)
   /** Lengan yang sedang tampil di penampil (kaos); beda dengan model.sleeve = sedang diganti. */
@@ -163,6 +172,7 @@ export function Stage3D({ product, model, side, colors, seams, reflective, night
   // ---- Sentuhan: ketuk logo = pilih; seret logo yang SUDAH dipilih = pindah; seret di tempat lain = putar;
   //      klik kanan / Shift + seret / dua jari = geser kanvas ----
   const onPointerDownCapture = (e: React.PointerEvent) => {
+    setHintSeen(true)
     const k = kaosRef.current
     if (!k || e.button > 0 || drag.current || switching) return
     const hit = k.pick(e.clientX, e.clientY)
@@ -267,7 +277,13 @@ export function Stage3D({ product, model, side, colors, seams, reflective, night
         </div>
       )}
       {status === 'ready' && (
-        <p className="pointer-events-none absolute top-2 left-1/2 w-max max-w-[calc(100%-1.5rem)] -translate-x-1/2 rounded-2xl bg-background/80 px-3 py-1 text-center text-[0.68rem] leading-snug text-balance text-muted-foreground backdrop-blur">
+        <p
+          className={cn(
+            'pointer-events-none absolute top-2 left-1/2 w-max max-w-[calc(100%-1.5rem)] -translate-x-1/2 rounded-2xl bg-background/80 px-3 py-1 text-center text-[0.68rem] leading-snug text-balance text-muted-foreground backdrop-blur transition-opacity duration-700',
+            hintClassName,
+            hintSeen && 'opacity-0',
+          )}
+        >
           {isTouch
             ? 'Geser untuk memutar · dua jari untuk menggeser · ketuk logo dulu untuk memindahkannya'
             : 'Seret untuk memutar · klik kanan untuk menggeser · pilih logo dulu untuk memindahkannya'}

@@ -507,7 +507,7 @@ function Studio({ product: baseProduct, initial }: { product: Product; initial: 
   const layerCount = (s: ViewSide) => d.layers.filter((l) => l.side === s).length
 
   return (
-    <div className="flex h-[calc(100dvh-4rem)] min-h-[520px] flex-col overflow-hidden lg:flex-row">
+    <div className="flex h-dvh min-h-[480px] flex-col overflow-hidden md:h-[calc(100dvh-4rem)] md:min-h-[520px] lg:flex-row">
       {/* ===== Kiri (laptop): rel alat + panel ===== */}
       <aside className="hidden shrink-0 border-r border-border lg:flex">
         <nav className="flex w-[76px] flex-col items-center gap-1 border-r border-border py-4" aria-label="Alat">
@@ -534,13 +534,13 @@ function Studio({ product: baseProduct, initial }: { product: Product; initial: 
 
       {/* ===== Tengah: panggung ===== */}
       <section className="relative flex min-h-0 min-w-0 flex-1 flex-col bg-[radial-gradient(ellipse_60%_55%_at_50%_45%,oklch(1_0_0),transparent_75%)]">
-        <div className="flex items-center gap-2 px-3 pt-3 sm:px-5">
+        <div className="flex items-center gap-1 px-2 pt-1.5 sm:gap-2 sm:px-5 sm:pt-3">
           <Button variant="ghost" size="sm" onClick={() => navigate({ name: 'rack', category: product.category })} className="-ml-1">
             <ArrowLeft /> <span className="hidden sm:inline">Ganti model</span>
           </Button>
           <div className="min-w-0 flex-1 text-center">
-            <p className="truncate text-[0.65rem] tracking-[0.2em] text-muted-foreground uppercase">{CATEGORY_LABEL[product.category]}</p>
-            <p className="truncate font-display text-xl leading-tight">{product.name}</p>
+            <p className="hidden truncate text-[0.65rem] tracking-[0.2em] text-muted-foreground uppercase sm:block">{CATEGORY_LABEL[product.category]}</p>
+            <p className="truncate font-display text-base leading-tight sm:text-xl">{product.name}</p>
           </div>
           <div className="flex items-center">
             <Button variant="ghost" size="icon-sm" title="Urungkan (Ctrl+Z)" aria-label="Urungkan" disabled={!history.canUndo} onClick={history.undo}>
@@ -571,13 +571,19 @@ function Studio({ product: baseProduct, initial }: { product: Product; initial: 
                 <Moon />
               </Button>
             )}
+            <Button variant="ghost" size="icon-sm" title="Unduh gambar desain" aria-label="Unduh gambar desain" onClick={exportPng} className="lg:hidden">
+              <Download />
+            </Button>
           </div>
         </div>
 
+        {/* Panggung: di HP pilihan lengan & sisi menumpang di atas kanvas, jadi kanvas 3D memakai seluruh tinggi yang tersisa */}
+        <div className="relative flex min-h-0 flex-1 flex-col">
+
         {/* Pilihan lengan (kaos): satu-satunya pilihan model di kanvas */}
         {sleeves.length > 1 && (
-          <div className="flex justify-center px-3 pt-2">
-            <div role="radiogroup" aria-label="Lengan" className="flex rounded-full border border-foreground/10 bg-background/80 p-1 backdrop-blur">
+          <div className={cn('pointer-events-none absolute inset-x-0 top-1 z-10 flex justify-center px-3 lg:static lg:pt-2', sheet && 'max-lg:hidden')}>
+            <div role="radiogroup" aria-label="Lengan" className="pointer-events-auto flex rounded-full border border-foreground/10 bg-background/80 p-1 backdrop-blur">
               {sleeves.map((s) => {
                 const extra = baseProduct.sleevePrices?.[s] ?? 0
                 const on = product.sleeve === s
@@ -623,6 +629,7 @@ function Studio({ product: baseProduct, initial }: { product: Product; initial: 
               onDropFiles={onUpload}
               draft={history.previewing}
               className="flex-1"
+              hintClassName={sleeves.length > 1 ? 'top-11 lg:top-2' : undefined}
             />
           </Suspense>
         ) : (
@@ -646,8 +653,8 @@ function Studio({ product: baseProduct, initial }: { product: Product; initial: 
 
         {/* Pilihan sisi */}
         {product.sides.length > 1 && (
-          <div className="flex justify-center px-3 pb-3">
-            <div className="flex rounded-full border border-foreground/10 bg-background/80 p-1 backdrop-blur">
+          <div className="pointer-events-none absolute inset-x-0 bottom-1.5 z-10 flex justify-center px-3 lg:static lg:pb-3">
+            <div className="pointer-events-auto flex rounded-full border border-foreground/10 bg-background/80 p-1 backdrop-blur">
               {product.sides.map((s) => (
                 <button
                   key={s}
@@ -668,16 +675,19 @@ function Studio({ product: baseProduct, initial }: { product: Product; initial: 
           </div>
         )}
 
+        </div>
+
         {busy && (
           <div className="absolute top-16 left-1/2 z-20 -translate-x-1/2 rounded-full bg-foreground px-4 py-2 text-xs text-background shadow-lg animate-in fade-in slide-in-from-top-2">{busy}</div>
         )}
 
-        {/* Lembar bawah (HP & tablet) */}
+        {/* Lembar bawah (HP & tablet): di bawah kanvas, kanvas mengecil tapi tetap terlihat */}
         {sheet && (
-          <div className="absolute inset-x-0 bottom-0 z-30 mx-auto max-h-[62%] w-full max-w-2xl overflow-y-auto overscroll-contain rounded-t-[1.75rem] border-t border-border bg-background px-5 pt-3 pb-6 shadow-[0_-20px_40px_-20px_rgb(0_0_0/0.25)] animate-in slide-in-from-bottom-6 fade-in duration-300 sm:border-x lg:hidden">
-            <div className="sticky top-0 -mx-5 -mt-3 mb-2 flex justify-between bg-background/95 px-5 pt-3 pb-1 backdrop-blur">
-              <span className="mx-auto h-1 w-10 rounded-full bg-foreground/15" />
-              <button onClick={() => setSheet(null)} aria-label="Tutup" className="absolute top-2 right-3 grid size-8 cursor-pointer place-items-center rounded-full hover:bg-foreground/5">
+          <div className="relative z-30 mx-auto max-h-[45%] w-full max-w-2xl shrink-0 overflow-y-auto overscroll-contain rounded-t-[1.75rem] border-t border-border bg-background px-5 pt-3 pb-5 shadow-[0_-20px_40px_-20px_rgb(0_0_0/0.25)] animate-in slide-in-from-bottom-6 fade-in duration-300 sm:border-x lg:hidden">
+            {/* Pegangan + tombol tutup di barisnya sendiri, tidak menimpa tombol panel (mis. Gandakan / Hapus) */}
+            <div className="sticky top-0 z-10 -mx-5 -mt-3 mb-1 flex h-10 items-center justify-center bg-background/95 px-5 backdrop-blur">
+              <span className="h-1 w-10 rounded-full bg-foreground/15" />
+              <button onClick={() => setSheet(null)} aria-label="Tutup" className="absolute top-1/2 right-3 grid size-8 -translate-y-1/2 cursor-pointer place-items-center rounded-full hover:bg-foreground/5">
                 <X className="size-4" />
               </button>
             </div>
@@ -708,7 +718,7 @@ function Studio({ product: baseProduct, initial }: { product: Product; initial: 
       {/* ===== Bawah (HP & tablet) ===== */}
       <div className="shrink-0 border-t border-border bg-background lg:hidden">
         {selected && (
-          <div className="flex items-center gap-2 border-b border-border px-3 py-2">
+          <div className="flex items-center gap-2 border-b border-border px-3 py-1.5">
             <span className="min-w-0 flex-1 truncate text-sm">
               {selected.type === 'text' ? selected.text.split('\n')[0] : selected.name}
               <span className="ml-2 text-xs text-muted-foreground">{rupiah(layerPrice(selected, product).price)}</span>
@@ -721,19 +731,8 @@ function Studio({ product: baseProduct, initial }: { product: Product; initial: 
             </Button>
           </div>
         )}
-        <div className="flex items-center gap-3 px-4 py-2.5">
-          <div className="min-w-0 flex-1">
-            <p className="text-[0.65rem] tracking-[0.18em] text-muted-foreground uppercase">Per pcs</p>
-            <p className="font-display text-2xl leading-none tabular-nums">{rupiah(perPcs)}</p>
-          </div>
-          <Button variant="outline" size="icon" aria-label="Unduh gambar desain" onClick={exportPng}>
-            <Download />
-          </Button>
-          <Button size="md" onClick={goOrder}>
-            Pesan <ArrowRight />
-          </Button>
-        </div>
-        <nav className={cn('grid border-t border-border pb-[env(safe-area-inset-bottom)]', TOOLS.length === 4 ? 'grid-cols-4' : TOOLS.length === 3 ? 'grid-cols-3' : 'grid-cols-2')} aria-label="Alat">
+        <div className="flex items-stretch pb-[env(safe-area-inset-bottom)]">
+        <nav className={cn('grid min-w-0 flex-1', TOOLS.length === 4 ? 'grid-cols-4' : TOOLS.length === 3 ? 'grid-cols-3' : 'grid-cols-2')} aria-label="Alat">
           {TOOLS.map((t) => (
             <button
               key={t.key}
@@ -749,6 +748,15 @@ function Studio({ product: baseProduct, initial }: { product: Product; initial: 
             </button>
           ))}
         </nav>
+        <div className="flex shrink-0 items-center py-1.5 pr-2.5 pl-1">
+          <Button size="md" onClick={goOrder} className="h-auto flex-col items-start gap-0 px-3.5 py-1.5 leading-tight">
+            <span className="text-[0.68rem] font-normal tabular-nums opacity-85">{rupiah(perPcs)} / pcs</span>
+            <span className="flex items-center gap-1">
+              Pesan <ArrowRight className="size-4" />
+            </span>
+          </Button>
+        </div>
+        </div>
       </div>
     </div>
   )

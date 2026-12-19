@@ -54,6 +54,8 @@ export function Shell({ route, children, onOpenSizeGuide, bare, home }: ShellPro
       <header
         className={cn(
           'sticky top-0 z-50 transition-[background-color,box-shadow,backdrop-filter] duration-300',
+          // Studio di HP: layar penuh untuk kanvas (Studio punya tombol kembali ke Koleksi sendiri)
+          bare && 'max-md:hidden',
           scrolled || bare || menuOpen ? 'bg-background/85 shadow-[0_1px_0_var(--border)] backdrop-blur-xl' : 'bg-transparent',
         )}
       >
