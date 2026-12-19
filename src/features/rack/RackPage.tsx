@@ -29,9 +29,11 @@ function hanging3D(p: Product, colors: Record<string, string>): RailGarment['vie
   const sleeve = hangingSleeve(p.model3d)
   if (!p.model3d || !sleeve) return undefined
   const model = modelVariant(p.model3d, sleeve)
+  // Kain (kerah–kelim) setinggi frame 360 di kotak pop-up 200:310, jadi ukurannya tidak melompat saat berganti ke 3D
+  const hangerFit = model.viewer === 'pdh' ? { garmentTop: 0.113, garmentHeight: 0.676 } : { garmentTop: 0.116, garmentHeight: 0.688 }
   return async (el) => {
     const { applyColors, createViewer, turnTo } = await import('@/features/studio/render3d')
-    const v = await createViewer(el, model, { hanger: 'auto' })
+    const v = await createViewer(el, model, { hanger: 'auto', hangerFit })
     applyColors(v, model, colors)
     return { turn: (side) => turnTo(v, side === 'back' ? 'belakang' : 'depan'), dispose: () => v.dispose() }
   }

@@ -15,6 +15,8 @@ export interface ViewerOptions {
   shadows?: 'auto' | boolean
   /** Tampilan gantung (kaos 9.0 / PDH 5.4): hanya pop-up Koleksi; Studio & tangkapan layar tanpa gantungan. */
   hanger?: 'auto' | false
+  /** Pop-up Koleksi: baju 3D seukuran frame 360 (lihat RackPage). */
+  hangerFit?: { garmentHeight: number; garmentTop?: number; top?: number }
 }
 
 /** Buat penampil 3D di dalam `container` (three.js & modul model dimuat saat pertama kali dibutuhkan). */

@@ -279,7 +279,7 @@ void goyang( inout vec3 p, inout vec3 n ) {
     },
     diam() { Object.assign(S, { hs: 0, hsV: 0, thV: 0, thRel: 0, XV: 0, XRel: 0, tau: 0, tauV: 0, s: 0, sV: 0, f: 0, fV: 0, lag: 0, lagV: 0, fl: 0, flV: 0, ls: 0, lsV: 0 }); S.thT = S.th; S.XT = S.X; langkah(0.001); },
     lepas() {
-      cancelAnimationFrame(raf); dom.removeEventListener('pointerdown', down); window.removeEventListener('pointermove', move);
+      putarNo++; manual = true; cancelAnimationFrame(raf); raf = 0; dom.removeEventListener('pointerdown', down); window.removeEventListener('pointermove', move);
       window.removeEventListener('pointerup', up); window.removeEventListener('pointercancel', up); ct.enableRotate = rotLama; bar?.remove();
       U.uGoy.value.set(0, 0, 0, 0); U.uGoy2.value.set(0, 0, 0, 0); M.position.copy(pos0); M.quaternion.identity();
       for (const [o, d] of bayang) o.customDepthMaterial = d;

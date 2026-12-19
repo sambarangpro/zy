@@ -673,8 +673,10 @@ export async function createPDH3D(container, options = {}) {
     labelLogo: 'auto',                   // logo di label leher: 'auto' = file dari pdh.json (label.logo), false = label polos, atau URL gambar 5:6
     sleeve: null,                        // lengan awal: 'panjang' | 'pendek' (daftar di pdh.json -> lengan.pilihan); null = panjang
     reflective: null,                    // pita reflektif awal (melingkar dan/atau potongan), bentuknya sama dengan setReflective(...)
-    hanger: 'auto',                      // tampilan gantung (versi 5.4): 'auto' = lengan panjang langsung tergantung di gantungan ZY, false = tidak pernah
+    hanger: false,                       // tampilan gantung (pop-up etalase): 'auto' = lengan panjang tergantung di gantungan ZY; false (bawaan sejak 5.6, kanvas desain) = tidak pernah
     hangerButtons: false,                // tombol uji 'Putar di kait | Geser di rel' di atas kanvas (situs biasanya membuat tombolnya sendiri)
+    hangerFit: null,                     // bingkai tetap saat tergantung (versi 5.5): { garmentHeight, garmentTop | top } — tinggi kain (kerah-kelim) dan letak kerah, atau ujung kait,
+                                         //   sebagai bagian tinggi kanvas (0..1, dari atas); kamera lurus dari depan. null = bingkai otomatis
     ...options,
   };
   const coarse = matchMedia('(pointer: coarse)').matches;
@@ -919,7 +921,8 @@ export async function createPDH3D(container, options = {}) {
   // --- tampilan gantung (versi 5.4): gantungan kayu ZY CLOTHES + ayunan pegas ---
   // Dipasang tiap kali isi model berganti. Selama tergantung: seret kiri-kanan memutar gantungan di kaitnya (kamera diam),
   // setSwingMode('geser') = seret mendorong gantungan di rel; tombol pandangan memutar gantungannya; manekin tidak ditampilkan.
-  const pusat = new THREE.Vector3();               // titik pusat pandangan bawaan (tergantung: tengah baju + gantungan)
+  const pusat = new THREE.Vector3();
+  let jarakPas = 0;                                // > 0: jarak kamera dari opsi hangerFit (tergantung)               // titik pusat pandangan bawaan (tergantung: tengah baju + gantungan)
   const penampilAyun = { model, renderer, controls, camera, requestRender: () => requestRender() };
   async function aturGantung(inf) {
     goyang?.lepas(); goyang = null;
@@ -937,9 +940,25 @@ export async function createPDH3D(container, options = {}) {
       goyang.mode = modeAyun; goyang.bolehSeret = dragMode === 'putar';
     }
     if (mk.group) mk.group.visible = mk.visible && !gantunganAktif;
+    model.updateMatrixWorld(true);     // posisi model / gantungan baru: matriks dunia diperbarui sebelum diukur
     const b = new THREE.Box3().setFromObject(model); size = b.getSize(new THREE.Vector3());
-    const dy = (gantunganAktif ? (b.min.y + b.max.y) / 2 : 0) - pusat.y;
+    let ty = gantunganAktif ? (b.min.y + b.max.y) / 2 : 0;
+    jarakPas = 0;
+    const F = o.hangerFit;
+    if (gantunganAktif && F && F.garmentHeight > 0) {
+      // kain saja (tanpa gantungan): tinggi kerah-kelim menentukan skala, ujung kait menentukan letak
+      const kain = new THREE.Box3();
+      for (const c of model.children) if (c !== gantunganAktif) kain.expandByObject(c);
+      const h = (kain.max.y - kain.min.y) / F.garmentHeight / 2;           // setengah tinggi pandangan (m)
+      ty = F.garmentTop != null ? kain.max.y - (1 - 2 * F.garmentTop) * h : b.max.y - (1 - 2 * (F.top ?? 0.02)) * h;
+      ty = Math.max(ty, b.max.y - 0.98 * h);                               // ujung kait tidak terpotong di tepi atas (sisa 1% tinggi kanvas)
+      jarakPas = h / Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
+    }
+    const dy = ty - pusat.y;
     pusat.y += dy; controls.target.y += dy; camera.position.y += dy; controls.update();
+    if (jarakPas) {                    // bingkai tetap: kamera lurus dari depan pada jarak itu
+      viewAnim = null; controls.target.copy(pusat); camera.position.copy(pusat).add(new THREE.Vector3(0, 0, jarakPas)); controls.update();
+    }
     panLim.copy(size).multiplyScalar(0.5).add(pusat); panMin.copy(size).multiplyScalar(-0.5).add(pusat);
     ukurPita = null; syncLabel(); requestRender();
   }
@@ -966,7 +985,7 @@ export async function createPDH3D(container, options = {}) {
   }
   const ro = new ResizeObserver(resize); ro.observe(container); resize();
   if (o.mannequin) setMannequinVisible(true).catch((e) => console.warn('manekin gagal dimuat', e));
-  const fitDist = () => (Math.max(size.y, size.x / camera.aspect) * (gantunganAktif ? 0.68 : 0.6)) / Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
+  const fitDist = () => jarakPas || (Math.max(size.y, size.x / camera.aspect) * (gantunganAktif ? 0.68 : 0.6)) / Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
   camera.position.set(0, size.y * 0.05, fitDist());
   controls.update();
 
@@ -974,7 +993,7 @@ export async function createPDH3D(container, options = {}) {
 
   function setView(name, ms = 650) {
     if (goyang) { goyang.putarKe(SUDUT_GANTUNG[name] ?? 0); name = 'depan'; }      // tergantung: gantungannya yang diputar, kamera ke depan
-    const dir = new THREE.Vector3(...(VIEWS[name] || VIEWS.depan)).normalize();
+    const dir = new THREE.Vector3(...(jarakPas ? [0, 0, 1] : VIEWS[name] || VIEWS.depan)).normalize();
     const tFrom = controls.target.clone(), from = camera.position.clone().sub(tFrom), to = dir.multiplyScalar(fitDist());      // geseran kanvas ikut kembali ke tengah
     let t0 = null;
     viewAnim = (t) => {
@@ -988,7 +1007,7 @@ export async function createPDH3D(container, options = {}) {
   // jadi screenshot() boleh dipanggil tepat sesudahnya (untuk tangkapan 4 sisi)
   function setViewNow(name) {
     if (goyang) { goyang.putarLangsung(SUDUT_GANTUNG[name] ?? 0); name = 'depan'; }
-    const dir = new THREE.Vector3(...(VIEWS[name] || VIEWS.depan)).normalize();
+    const dir = new THREE.Vector3(...(jarakPas ? [0, 0, 1] : VIEWS[name] || VIEWS.depan)).normalize();
     viewAnim = null; controls.target.copy(pusat); camera.position.copy(dir.multiplyScalar(fitDist())).add(pusat);
     controls.update(); camera.updateMatrixWorld(); requestRender();
   }
@@ -1387,7 +1406,7 @@ export async function createPDH3D(container, options = {}) {
     return kerja;
   }
   await aturGantung(info);
-  if (gantunganAktif) { camera.position.set(0, size.y * 0.05, fitDist()).add(pusat); controls.update(); }
+  if (gantunganAktif && !jarakPas) { camera.position.set(0, size.y * 0.05, fitDist()).add(pusat); controls.update(); }
 
   const api = {
     get info() { return info; }, PARTS, FABRIC_PARTS, renderer, scene, camera, controls, model,

@@ -8,9 +8,10 @@
 //   await kaos.setSleeve('panjang');       // ganti lengan (pilihan: kaos.SLEEVES); sesudahnya gambar ulang desain
 //   await kaos.setModel('raglan');         // ganti model kaos <-> raglan (pilihan: kaos.MODELS), lengan tetap bila ada
 //
-// Tampilan gantung (versi 9): pilihan yang punya model gantung (kaos lengan pendek, raglan lengan panjang; kunci "gantung" di JSON)
-// langsung tampil tergantung di gantungan kayu ZY CLOTHES dan berayun saat diseret (putar di kait / geser di rel). Pilihan lain
-// tampil seperti biasa. Butuh gantungan.js dan goyang.js di folder yang sama dengan kaos3d.js. Matikan dengan opsi hanger: false
+// Tampilan gantung (versi 9, sejak 9.2 hanya bila diminta): dengan opsi hanger: 'auto' pilihan yang punya model gantung (kaos
+// lengan pendek, raglan lengan panjang; kunci "gantung" di JSON) tampil tergantung di gantungan kayu ZY CLOTHES dan berayun saat
+// diseret (putar di kait / geser di rel). Dipakai untuk pop-up etalase saja; kanvas desain memakai bawaan (hanger: false).
+// Butuh gantungan.js dan goyang.js di folder yang sama dengan kaos3d.js.
 // atau kaos.setHanging(false).
 //
 // Kanvas desain memakai tata letak pola di JSON pilihan yang aktif (kaos.info): kaos lengan pendek 128×128 cm,
@@ -171,8 +172,10 @@ export async function createKaos3D(container, options = {}) {
     washed: 0,                           // 0..1: efek kaos sering dicuci (pudar lembut), default mati
     mannequin: false,                    // tampilkan manekin (manekin.glb, file terpisah) sejak awal
     mannequinParts: {},                  // { badan: true, kepala: true, tiang: true }
-    hanger: 'auto',                      // tampilan gantung: 'auto' = langsung tergantung bila pilihan itu punya model gantung, false = tidak pernah
+    hanger: false,                       // tampilan gantung (pop-up etalase): 'auto' = tergantung bila pilihan itu punya model gantung; false (bawaan, kanvas desain) = tidak pernah
     hangerButtons: false,                // tombol uji 'Putar di kait | Geser di rel' di atas kanvas (situs biasanya membuat tombolnya sendiri)
+    hangerFit: null,                     // bingkai tetap saat tergantung (versi 9.1): { garmentHeight, garmentTop | top } — tinggi kain (kerah-kelim) dan letak kerah, atau ujung kait,
+                                         //   sebagai bagian tinggi kanvas (0..1, dari atas); kamera lurus dari depan. null = bingkai otomatis
     labelLogo: 'auto',                   // logo di label leher: 'auto' = file dari kaos_oneck.json (detail.label.logo), false = label polos, atau URL gambar 5:6
     ...options,
   };
@@ -433,17 +436,33 @@ export async function createKaos3D(container, options = {}) {
     if (mk.group) mk.group.visible = mk.visible && !gantunganAktif;
     syncLabel(); ukurModel(); requestRender();
   }
+  let jarakPas = 0;                  // > 0: jarak kamera dari opsi hangerFit (tergantung)
   function ukurModel() {             // ukuran untuk jarak kamera; saat tergantung titik pusat kamera di tengah baju + gantungan
+    model.updateMatrixWorld(true);     // posisi model / gantungan baru: matriks dunia diperbarui sebelum diukur
     const b = new THREE.Box3().setFromObject(model); size = b.getSize(new THREE.Vector3());
-    const dy = (gantunganAktif ? (b.min.y + b.max.y) / 2 : 0) - controls.target.y;
+    let ty = gantunganAktif ? (b.min.y + b.max.y) / 2 : 0;
+    jarakPas = 0;
+    const F = o.hangerFit;
+    if (gantunganAktif && F && F.garmentHeight > 0) {
+      // kain saja (tanpa gantungan): tinggi kerah-kelim menentukan skala, ujung kait menentukan letak
+      const kain = new THREE.Box3();
+      for (const c of model.children) if (c !== gantunganAktif) kain.expandByObject(c);
+      const h = (kain.max.y - kain.min.y) / F.garmentHeight / 2;           // setengah tinggi pandangan (m)
+      ty = F.garmentTop != null ? kain.max.y - (1 - 2 * F.garmentTop) * h : b.max.y - (1 - 2 * (F.top ?? 0.02)) * h;
+      ty = Math.max(ty, b.max.y - 0.98 * h);                               // ujung kait tidak terpotong di tepi atas (sisa 1% tinggi kanvas)
+      jarakPas = h / Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
+    }
+    const dy = ty - controls.target.y;
     if (Math.abs(dy) > 1e-6) { controls.target.y += dy; camera.position.y += dy; controls.update(); }
+    if (jarakPas) {                    // bingkai tetap: kamera lurus dari depan pada jarak itu
+      viewAnim = null; camera.position.copy(controls.target).add(new THREE.Vector3(0, 0, jarakPas)); controls.update();
+    }
   }
 
   // --- render sesuai kebutuhan ---
   let dirty = true;
   const requestRender = () => { dirty = true; };
   controls.addEventListener('change', requestRender);
-  let viewAnim = null;
   renderer.setAnimationLoop((t) => {
     if (viewAnim) viewAnim(t);
     const moved = controls.update();
@@ -455,11 +474,12 @@ export async function createKaos3D(container, options = {}) {
   }
   const ro = new ResizeObserver(resize); ro.observe(container); resize();
   if (o.mannequin) setMannequinVisible(true).catch((e) => console.warn('manekin gagal dimuat', e));
-  const fitDist = () => (Math.max(size.y, size.x / camera.aspect) * (gantunganAktif ? 0.68 : 0.62)) / Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
+  let viewAnim = null;
+  const fitDist = () => jarakPas || (Math.max(size.y, size.x / camera.aspect) * (gantunganAktif ? 0.68 : 0.62)) / Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
   camera.position.set(0, size.y * 0.06, fitDist());
   controls.update();
   await aturGantung(v0);
-  if (gantunganAktif) { camera.position.set(0, size.y * 0.06, fitDist()).add(controls.target); controls.update(); }
+  if (gantunganAktif && !jarakPas) { camera.position.set(0, size.y * 0.06, fitDist()).add(controls.target); controls.update(); }
 
   const SUDUT_GANTUNG = { depan: 0, belakang: Math.PI, kiri: -Math.PI / 2, kanan: Math.PI / 2 };
   function setView(name, ms = 650) {
@@ -467,7 +487,7 @@ export async function createKaos3D(container, options = {}) {
       goyang.putarKe(SUDUT_GANTUNG[name] ?? 0);
       if (name !== 'depan') name = 'depan';
     }
-    const dir = new THREE.Vector3(...(VIEWS[name] || VIEWS.depan)).normalize(), tg = controls.target.clone();
+    const dir = new THREE.Vector3(...(jarakPas ? [0, 0, 1] : VIEWS[name] || VIEWS.depan)).normalize(), tg = controls.target.clone();
     const from = camera.position.clone().sub(tg), to = dir.multiplyScalar(fitDist());
     let t0 = null;
     viewAnim = (t) => {

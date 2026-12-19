@@ -44,6 +44,8 @@ export interface PDH3DOptions {
   hanger?: 'auto' | false
   /** Tombol uji bawaan 'Putar di kait | Geser di rel' (situs membuat tombolnya sendiri). */
   hangerButtons?: boolean
+  /** 9.1 / 5.5: bingkai tetap saat tergantung — tinggi kain (kerah–kelim) & letak kerah, bagian tinggi kanvas (0..1). */
+  hangerFit?: HangerFit | null
   mannequin?: boolean
   mannequinParts?: { badan?: boolean; kepala?: boolean; tiang?: boolean }
   /** Logo di label leher belakang (5.0): 'auto' = dari pdh.json, false = polos, atau URL gambar 5:6. */
@@ -144,4 +146,10 @@ export interface Vec3 {
   y: number
   z: number
   set(x: number, y: number, z: number): unknown
+}
+
+export interface HangerFit {
+  garmentHeight: number
+  garmentTop?: number
+  top?: number
 }
