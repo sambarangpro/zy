@@ -68,6 +68,17 @@ function railSwing(v: Viewer3D) {
 }
 
 /**
+ * 3D di rak hanya untuk komputer yang cukup kuat. HP, tablet & perangkat lemah memakai gambar putar 360 saja
+ * (model 3D tetap ada di pop-up), supaya beranda ringan.
+ */
+function canRail3D() {
+  const nav = navigator as Navigator & { deviceMemory?: number; connection?: { saveData?: boolean } }
+  if (matchMedia('(pointer: coarse)').matches || matchMedia('(hover: none)').matches) return false
+  if ((nav.hardwareConcurrency ?? 8) < 6 || (nav.deviceMemory ?? 8) < 8 || nav.connection?.saveData) return false
+  return true
+}
+
+/**
  * Model 3D yang tergantung di gantungan kayu ZY CLOTHES, selalu warna bawaan produk (putih polos).
  * Di rak: berputar & kainnya berayun mengikuti rak. Di pop-up: seret = gantungan berputar & kain berayun.
  * Studio tetap memakai mockup 3D biasa tanpa gantungan.
@@ -79,7 +90,8 @@ function hanging3D(p: Product): RailGarment['viewer3d'] {
   const hangerFit = railHangerFit(model)
   return async (el, place) => {
     const { applyColors, createViewer, turnTo } = await import('@/features/studio/render3d')
-    const v = await createViewer(el, model, { hanger: 'auto', hangerFit })
+    // Di rak (hanya komputer): tanpa bayangan bayang-bayang 3D (bayangan dari CSS) & resolusi sedang, supaya tiga penampil tetap ringan
+    const v = await createViewer(el, model, place === 'rail' ? { hanger: 'auto', hangerFit, quality: '2k', shadows: false } : { hanger: 'auto', hangerFit })
     applyColors(v, model, defaultColors(p))
     const rail = place === 'rail' ? railSwing(v) : undefined
     return {
@@ -122,6 +134,7 @@ async function toRailItem(p: Product, colors: Record<string, string>): Promise<R
 export function RackPage() {
   const { catalog, design, ready, setLastProductId } = useApp()
   const [items, setItems] = useState<RailGarment[] | null>(null)
+  const [rail3d] = useState(canRail3D)
 
   const colorKey = catalog.map((p) => JSON.stringify(design(p).colors)).join('|')
   useEffect(() => {
@@ -155,6 +168,7 @@ export function RackPage() {
         <ClothingRailHero
           items={items}
           hanger="wood"
+          live3d={rail3d}
           autoplay
           interval={2800}
           labels={LABELS}

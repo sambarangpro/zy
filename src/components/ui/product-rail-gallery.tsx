@@ -75,6 +75,8 @@ export interface ClothingRailHeroProps extends React.ComponentProps<"section"> {
   interval?: number;
   /** Drawn hanger. Use "none" when your photos already include a hanger with its hook at the top. */
   hanger?: HangerMaterial;
+  /** Live 3D on the rail for pieces with `viewer3d` (heavy: leave off on phones; the 360° frames are used instead). */
+  live3d?: boolean;
   labels?: ClothingRailHeroLabels;
   onOpenChange?: (index: number | null) => void;
 }
@@ -569,6 +571,7 @@ export function ClothingRailHero({
   autoplay = false,
   interval = 2600,
   hanger = "wood",
+  live3d = true,
   labels = DEFAULT_LABELS,
   onOpenChange,
   className,
@@ -703,7 +706,7 @@ export function ClothingRailHero({
   // Live 3D on the rail (piece on its hanger, cloth swinging with the rail); the 360° frames stand in until it is ready
   React.useEffect(() => {
     const stage = stageRef.current;
-    if (!stage || reduced || !items.some((item) => item.viewer3d)) return;
+    if (!stage || reduced || !live3d || !items.some((item) => item.viewer3d)) return;
     let alive = true;
     const made: (RailViewer3D | null)[] = [];
     const observer = new IntersectionObserver((entries) => {
@@ -732,7 +735,7 @@ export function ClothingRailHero({
       rail3d.current = [];
       setRail3dLive([]);
     };
-  }, [items, reduced, paint]);
+  }, [items, reduced, live3d, paint]);
 
   const step = React.useCallback((now: number) => {
     const s = sim.current;
@@ -1100,7 +1103,7 @@ export function ClothingRailHero({
                     <span ref={(node) => { drapes.current[i] = node; }} data-drape className={`absolute inset-0 origin-top transition-opacity duration-500 [transform:skewX(var(--drape,0deg))] ${rail3dLive[i] ? "opacity-0" : "opacity-100"}`}>
                       <SpinPhoto src={frames.url(frames.frameAt(spinDeg(REST)))} alt="" imgRef={(node) => { spinImgs.current[i] = node; }} />
                     </span>
-                    {item.viewer3d && <span ref={(node) => { rail3dBoxes.current[i] = node; }} aria-hidden="true" className={`pointer-events-none absolute inset-0 transition-opacity duration-500 ${rail3dLive[i] ? "opacity-100" : "opacity-0"}`} />}
+                    {live3d && item.viewer3d && <span ref={(node) => { rail3dBoxes.current[i] = node; }} aria-hidden="true" className={`pointer-events-none absolute inset-0 transition-opacity duration-500 ${rail3dLive[i] ? "opacity-100" : "opacity-0"}`} />}
                   </span>
                 ) : (item.sideImage || !item.image) && (
                   <span ref={(node) => { sides.current[i] = node; }} data-face="side" className="absolute inset-0" style={{ transform: `perspective(${PERSPECTIVE}px) rotateY(0deg)` }}>
