@@ -96,7 +96,7 @@ export interface Vec3Like {
 /** Anggota penampil yang dipakai situs; kaos3d.js dan pdh3d.js sama-sama memenuhinya. */
 export interface Viewer3D {
   info: Model3DInfo
-  renderer: { domElement: HTMLCanvasElement; getPixelRatio(): number }
+  renderer: { domElement: HTMLCanvasElement; getPixelRatio(): number; toneMappingExposure: number }
   camera: { position: Vec3Like }
   /** OrbitControls: "start" = pengguna mulai menyeret. */
   controls: {

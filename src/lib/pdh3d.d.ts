@@ -86,7 +86,7 @@ export interface PDH3D {
   PARTS: PDHPart[]
   FABRIC_PARTS: PDHPart[]
   TOP_PARTS: string[]
-  renderer: { domElement: HTMLCanvasElement; getPixelRatio(): number }
+  renderer: { domElement: HTMLCanvasElement; getPixelRatio(): number; toneMappingExposure: number }
   camera: { position: Vec3 }
   /** OrbitControls (three.js). */
   controls: {

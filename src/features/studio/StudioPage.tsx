@@ -1,5 +1,5 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
-import { ArrowLeft, ArrowRight, Download, Moon, Palette, RectangleHorizontal, Redo2, SeparatorHorizontal, Shapes, Undo2, X, Grid2x2Check } from 'lucide-react'
+import { ArrowLeft, ArrowRight, Download, Palette, RectangleHorizontal, Redo2, SeparatorHorizontal, Shapes, Undo2, X, Grid2x2Check } from 'lucide-react'
 import type { PrintZone, ViewSide } from '@/types'
 import { useApp } from '@/app/store'
 import { navigate } from '@/app/router'
@@ -16,6 +16,7 @@ import { useHistory } from './useHistory'
 import { Stage } from './Stage'
 import { AddPanel, ColorPanel, LayerProps, LayersPanel, PitaPanel, SeamPanel, type SeamControl } from './panels'
 import { exportDesignSheet } from './exportSheet'
+import { LightControl, useLight } from './LightControl'
 
 // Kanvas 3D (three.js) hanya dimuat untuk produk yang punya model 3D.
 const Stage3D = lazy(() => import('./Stage3D').then((m) => ({ default: m.Stage3D })))
@@ -346,6 +347,7 @@ function Studio({ product: baseProduct, initial }: { product: Product; initial: 
   }
   // Hanya pratinjau: tidak disimpan di desain / pesanan
   const [night, setNight] = useState(false)
+  const [light, setLight] = useLight()
 
   // ---------- Pintasan keyboard ----------
   useEffect(() => {
@@ -559,17 +561,8 @@ function Studio({ product: baseProduct, initial }: { product: Product; initial: 
             >
               <Grid2x2Check />
             </Button>
-            {model?.reflective && (
-              <Button
-                variant={night ? 'primary' : 'ghost'}
-                size="icon-sm"
-                title="Cahaya malam (lihat pantulan pita reflektif)"
-                aria-label="Cahaya malam"
-                aria-pressed={night}
-                onClick={() => setNight((v) => !v)}
-              >
-                <Moon />
-              </Button>
+            {product.model3d && (
+              <LightControl light={light} onLight={setLight} night={night} onNight={model?.reflective ? setNight : undefined} />
             )}
             <Button variant="ghost" size="icon-sm" title="Unduh gambar desain" aria-label="Unduh gambar desain" onClick={exportPng} className="lg:hidden">
               <Download />
@@ -617,6 +610,7 @@ function Studio({ product: baseProduct, initial }: { product: Product; initial: 
               seams={d.seams}
               reflective={d.reflective}
               night={night}
+              light={light}
               layers={d.layers}
               selectedId={selectedId}
               onSelect={(id) => {

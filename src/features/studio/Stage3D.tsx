@@ -24,6 +24,8 @@ interface Stage3DProps {
   reflective?: Design['reflective']
   /** Pratinjau cahaya malam (PDH, tidak disimpan). */
   night?: boolean
+  /** Pengali terang panggung (1 = bawaan model). */
+  light?: number
   layers: DesignLayer[]
   selectedId: string | null
   onSelect: (id: string | null) => void
@@ -46,7 +48,7 @@ interface Drag {
   oy: number
 }
 
-export function Stage3D({ product, model, side, colors, seams, reflective, night = false, layers, selectedId, onSelect, onPreview, onCommit, showZones, onDropFiles, draft = false, className, hintClassName }: Stage3DProps) {
+export function Stage3D({ product, model, side, colors, seams, reflective, night = false, light = 1, layers, selectedId, onSelect, onPreview, onCommit, showZones, onDropFiles, draft = false, className, hintClassName }: Stage3DProps) {
   const wrap = useRef<HTMLDivElement>(null)
   const box = useRef<HTMLDivElement>(null)
   const kaosRef = useRef<Viewer3D | null>(null)
@@ -134,6 +136,16 @@ export function Stage3D({ product, model, side, colors, seams, reflective, night
     const k = kaosRef.current
     if (k && status === 'ready') k.setNightView?.(night)
   }, [status, night])
+
+  // Terang panggung: pengali eksposur bawaan model (dibaca sekali saat siap)
+  const baseExposure = useRef<number | null>(null)
+  useEffect(() => {
+    const k = kaosRef.current
+    if (!k || status !== 'ready') return
+    baseExposure.current ??= k.renderer.toneMappingExposure
+    k.renderer.toneMappingExposure = baseExposure.current * light
+    k.requestRender()
+  }, [status, light])
 
   // Arah pandang mengikuti tombol sisi
   useEffect(() => {
