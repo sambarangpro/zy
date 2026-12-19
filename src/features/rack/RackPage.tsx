@@ -10,7 +10,7 @@ import { navigate } from '@/app/router'
 import { Button } from '@/components/ui/button'
 import { ZyLogo } from '@/components/brand/ZyLogo'
 import { waLink } from '@/app/Shell'
-import type { Product } from '@/lib/catalog'
+import { defaultColors, type Product } from '@/lib/catalog'
 import { rupiah, rupiahShort } from '@/lib/format'
 import { assetUrl, loadImage } from '@/lib/assets'
 import { fitPhotoSet } from './fitPhotos'
@@ -22,27 +22,27 @@ const LABELS = { front: 'Depan', back: 'Belakang', close: 'Tutup', show: 'Tampil
 const BUILT_IN: RailKind[] = ['tee', 'knit', 'hoodie', 'shirt', 'jacket', 'coat']
 
 /**
- * Pop-up Koleksi: model 3D yang tergantung di gantungan kayu ZY CLOTHES dengan warna desain pelanggan
- * (seret = gantungan berputar & kain berayun). Studio tetap memakai mockup 3D biasa tanpa gantungan.
+ * Pop-up Koleksi: model 3D yang tergantung di gantungan kayu ZY CLOTHES, selalu warna bawaan produk (putih polos)
+ * seperti di rak (seret = gantungan berputar & kain berayun). Studio tetap memakai mockup 3D biasa tanpa gantungan.
  */
-function hanging3D(p: Product, colors: Record<string, string>): RailGarment['viewer3d'] {
+function hanging3D(p: Product): RailGarment['viewer3d'] {
   const sleeve = hangingSleeve(p.model3d)
   if (!p.model3d || !sleeve) return undefined
   const model = modelVariant(p.model3d, sleeve)
-  // Kain (kerah–kelim) setinggi frame 360 di kotak pop-up 200:310, jadi ukurannya tidak melompat saat berganti ke 3D
-  const hangerFit = model.viewer === 'pdh' ? { garmentTop: 0.113, garmentHeight: 0.676 } : { garmentTop: 0.116, garmentHeight: 0.688 }
+  // Bingkai sama dengan frame rak (/putar360/: ujung kait di rel, kain setinggi ini), jadi tidak melompat saat berganti ke 3D
+  const hangerFit = { top: 4 / 310, garmentHeight: model.viewer === 'pdh' ? 0.676 : 0.688 }
   return async (el) => {
     const { applyColors, createViewer, turnTo } = await import('@/features/studio/render3d')
     const v = await createViewer(el, model, { hanger: 'auto', hangerFit })
-    applyColors(v, model, colors)
+    applyColors(v, model, defaultColors(p))
     return { turn: (side) => turnTo(v, side === 'back' ? 'belakang' : 'depan'), dispose: () => v.dispose() }
   }
 }
 
 /** Ubah satu produk katalog menjadi baju di rak. */
 async function toRailItem(p: Product, colors: Record<string, string>): Promise<RailGarment | null> {
-  const base = { id: p.id, name: p.name, description: p.description, details: p.details, tag: rupiahShort(p.basePrice), viewer3d: hanging3D(p, colors) }
-  // Putaran 360° dari model 3D: baju berputar sungguhan di rak & tampilan detail, gantungan kayu ikut berputar
+  const base = { id: p.id, name: p.name, description: p.description, details: p.details, tag: rupiahShort(p.basePrice), viewer3d: hanging3D(p) }
+  // Putaran 360° dari model 3D yang tergantung (gantungan ZY CLOTHES ikut terekam), putih polos bawaan produk
   if (p.model3d?.spin360) return { ...base, spin: assetUrl(p.model3d.spin360) }
   if (p.source.type === 'art' && !p.rackFront) {
     const kind = p.source.kind

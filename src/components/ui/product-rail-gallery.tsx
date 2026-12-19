@@ -31,8 +31,8 @@ export interface RailGarment {
   /** Per-piece hanger override (e.g. "none" for a photo that already shows its own hanger). */
   hanger?: HangerMaterial;
   /**
-   * Folder of a 360° turn rendered from the 3D model (00…47.webp, 00 = front, 12 = side; square, transparent).
-   * When set the piece turns frame by frame instead of flipping flat photos; the drawn hanger turns with it.
+   * Folder of a 360° turn rendered from the 3D model on its own hanger (00…47.webp, 00 = front, 12 = side;
+   * 200 × 310 like the piece's box, hook tip at the rail, transparent). The piece turns frame by frame, hanger included.
    */
   spin?: string;
   /**
@@ -89,8 +89,8 @@ const MIN_WIDE_H = 200;
 const CAROUSEL_H = 340;
 const DEFAULT_LABELS: ClothingRailHeroLabels = { front: "Front", back: "Back", close: "Close", show: "Show" };
 /** 360° pieces: share of the box width seen side-on, and the hem line (square frame under the hanger). */
-const SPIN_SIDE_W = 0.4;
-const SPIN_HEM = 252;
+const SPIN_SIDE_W = 0.2;
+const SPIN_HEM = 266;
 /** Rail turn (REST…0°) → 360° frame angle, so a piece at rest shows its true side view. */
 const spinDeg = (angle: number) => (angle * 90) / -REST;
 
@@ -530,7 +530,7 @@ function SideArt({ uid, kind, color, trim }: { uid: string; kind: GarmentKind; c
 
 /** 360° frame: square render a little wider than the box, collar just under the hanger bar. */
 function SpinPhoto({ src, alt, imgRef }: { src: string; alt: string; imgRef?: React.Ref<HTMLImageElement> }) {
-  return <img ref={imgRef} src={src} alt={alt} draggable={false} className="pointer-events-none absolute left-[-10%] top-[7.6%] aspect-square w-[120%] max-w-none select-none object-contain" />;
+  return <img ref={imgRef} src={src} alt={alt} draggable={false} className="pointer-events-none absolute inset-0 size-full select-none object-contain object-top" />;
 }
 
 function Photo({ src, alt, full, imgRef }: { src: string; alt: string; full: boolean; imgRef?: React.Ref<HTMLImageElement> }) {
@@ -1048,21 +1048,13 @@ export function ClothingRailHero({
             >
               <span ref={(node) => { swings.current[i] = node; }} className="absolute inset-0" style={{ transformOrigin: `50% ${(HOOK_TOP / VB_H) * 100}%` }}>
                 <span aria-hidden="true" className="pointer-events-none absolute inset-0" style={{ filter: `blur(${Math.max(3, h * 0.022).toFixed(1)}px)` }}>
-                  <span ref={(node) => { shadows.current[i] = node; }} className={`absolute block bg-black opacity-[0.16] dark:opacity-60 ${frames ? "left-[-10%] top-[7.6%] aspect-square w-[120%]" : item.image ? photoBox : "inset-0"}`} style={{ WebkitMask: `${mask} top center / contain no-repeat`, mask: `${mask} top center / contain no-repeat` }} />
+                  <span ref={(node) => { shadows.current[i] = node; }} className={`absolute block bg-black opacity-[0.16] dark:opacity-60 ${frames ? "inset-0" : item.image ? photoBox : "inset-0"}`} style={{ WebkitMask: `${mask} top center / contain no-repeat`, mask: `${mask} top center / contain no-repeat` }} />
                 </span>
                 {frames ? (
-                  <>
-                    {/* 360°: hanger turns flat (side profile at rest), the garment swaps rendered angles */}
-                    <span ref={(node) => { sides.current[i] = node; }} data-face="side" className="absolute inset-0" style={{ transform: `perspective(${PERSPECTIVE}px) rotateY(0deg)` }}>
-                      <SideHanger uid={uid} material={material} />
-                    </span>
-                    <span ref={(node) => { turns.current[i] = node; }} data-turn className="absolute inset-0" style={{ transform: `perspective(${PERSPECTIVE}px) rotateY(${REST}deg)`, opacity: 0 }}>
-                      <Hanger uid={uid} side="front" kind={null} material={material} />
-                    </span>
-                    <span ref={(node) => { drapes.current[i] = node; }} data-drape className="absolute inset-0 origin-top [transform:skewX(var(--drape,0deg))]">
-                      <SpinPhoto src={frames.url(frames.frameAt(spinDeg(REST)))} alt="" imgRef={(node) => { spinImgs.current[i] = node; }} />
-                    </span>
-                  </>
+                  // 360°: rendered angles of the piece on its own hanger (hook to hem), swapped as it turns
+                  <span ref={(node) => { drapes.current[i] = node; }} data-drape className="absolute inset-0 origin-top [transform:skewX(var(--drape,0deg))]">
+                    <SpinPhoto src={frames.url(frames.frameAt(spinDeg(REST)))} alt="" imgRef={(node) => { spinImgs.current[i] = node; }} />
+                  </span>
                 ) : (item.sideImage || !item.image) && (
                   <span ref={(node) => { sides.current[i] = node; }} data-face="side" className="absolute inset-0" style={{ transform: `perspective(${PERSPECTIVE}px) rotateY(0deg)` }}>
                     <SideHanger uid={uid} material={material} />
@@ -1280,14 +1272,16 @@ function Detail({ uid, item, index, total, hanger, labels, reduced, action, sour
   const stage = make3d ? (
     <div ref={figureRef} className="relative mx-auto aspect-[200/310] h-[min(62vh,560px)] max-h-full origin-top">
       <div aria-hidden="true" className={`pointer-events-none absolute inset-0 transition-opacity duration-500 ${live ? "opacity-0" : "opacity-100"}`}>
-        <Hanger uid={uid} side="front" kind={null} material={hanger} />
-        {frames ? <SpinPhoto src={frames.url(0)} alt="" /> : item.image ? <Photo src={item.image} alt="" full={hanger === "none"} /> : null}
+        {frames ? <SpinPhoto src={frames.url(0)} alt="" /> : <>
+          <Hanger uid={uid} side="front" kind={null} material={hanger} />
+          {item.image ? <Photo src={item.image} alt="" full={hanger === "none"} /> : null}
+        </>}
       </div>
       <div ref={viewBox} aria-label={item.name} role="img" className={`absolute inset-0 cursor-grab transition-opacity duration-500 active:cursor-grabbing ${live ? "opacity-100" : "opacity-0"}`} />
     </div>
   ) : (
     <div ref={figureRef} className="relative mx-auto aspect-[200/310] h-[min(62vh,560px)] max-h-full origin-top">
-      <div aria-hidden="true" className="absolute left-1/2 top-[-40vh] h-[40vh] w-[3px] -translate-x-1/2 rounded-full" style={{ background: "linear-gradient(to right, color-mix(in oklab, var(--color-muted-foreground) 50%, white), var(--color-muted-foreground), color-mix(in oklab, var(--color-muted-foreground) 50%, black))", top: `calc(-40vh + ${(HOOK_TOP / VB_H) * 100}%)` }} />
+      {!frames && <div aria-hidden="true" className="absolute left-1/2 top-[-40vh] h-[40vh] w-[3px] -translate-x-1/2 rounded-full" style={{ background: "linear-gradient(to right, color-mix(in oklab, var(--color-muted-foreground) 50%, white), var(--color-muted-foreground), color-mix(in oklab, var(--color-muted-foreground) 50%, black))", top: `calc(-40vh + ${(HOOK_TOP / VB_H) * 100}%)` }} />}
       <div
         className="absolute inset-0 cursor-grab touch-pan-y active:cursor-grabbing"
         style={{ perspective: "1400px" }}
@@ -1299,7 +1293,7 @@ function Detail({ uid, item, index, total, hanger, labels, reduced, action, sour
         <div ref={spinRef} className="absolute inset-0 [transform-style:preserve-3d]">
           {(["front", "back"] as const).map((face) => (
             <div key={face} className="absolute inset-0 [backface-visibility:hidden]" style={{ transform: face === "back" ? "rotateY(180deg)" : undefined, ["--garment-color" as string]: color, ["--garment-under" as string]: mix(color, -0.42) }}>
-              <Hanger uid={uid} side={face} kind={item.image || frames ? null : kind} material={hanger} />
+              {!frames && <Hanger uid={uid} side={face} kind={item.image ? null : kind} material={hanger} />}
               {frames ? null : item.image
                 ? <Photo src={(face === "back" ? item.backImage : undefined) ?? item.image} alt={face === "front" ? item.name : ""} full={hanger === "none"} />
                 : <Fabric uid={uid} kind={kind} side={face} color={color} trim={trim} />}

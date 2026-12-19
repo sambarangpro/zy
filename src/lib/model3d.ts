@@ -272,6 +272,7 @@ export const KAOS_RAGLAN: Model3DSpec = {
   viewer: 'kaos',
   kaosModel: 'raglan',
   baseUrl: '/models/kaos-oneck/',
+  spin360: '/putar360/raglan/',
   info: asInfo(raglanPendek),
   variants: { pendek: asInfo(raglanPendek), '34': asInfo(raglan34), panjang: asInfo(raglanPanjang) },
   slots: [
