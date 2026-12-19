@@ -4,7 +4,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { ArrowRight, MessageCircle } from 'lucide-react'
 import ClothingRailHero, { type GarmentKind as RailKind, type RailGarment } from '@/components/ui/product-rail-gallery'
-import { hangingSleeve, modelVariant } from '@/lib/model3d'
+import { hangingSleeve, modelVariant, type Model3DSpec, type Viewer3D } from '@/lib/model3d'
 import { useApp } from '@/app/store'
 import { navigate } from '@/app/router'
 import { Button } from '@/components/ui/button'
@@ -21,21 +21,72 @@ const LABELS = { front: 'Depan', back: 'Belakang', close: 'Tutup', show: 'Tampil
 /** Model yang sudah punya gambar bawaan di komponen rak. */
 const BUILT_IN: RailKind[] = ['tee', 'knit', 'hoodie', 'shirt', 'jacket', 'coat']
 
+/** Tinggi pandangan kotak baju 200:310 (m): satu skala untuk semua model, jadi gantungan & baju sama ukurannya di rak. */
+const VIEW_M = 1.12
+/** Tinggi kain kerah–kelim tiap model gantung (m, dari GLB-nya). */
+const KAIN_M = { kaos: 0.766, raglan: 0.738, pdh: 0.78 }
+
+/** Bingkai gantung: ujung kait di rel (4/310 dari atas), kain dengan skala bersama. Frame /putar360/ dirender dengan bingkai yang sama. */
+export function railHangerFit(model: Model3DSpec) {
+  const kain = model.viewer === 'pdh' ? KAIN_M.pdh : model.kaosModel === 'raglan' ? KAIN_M.raglan : KAIN_M.kaos
+  return { top: 4 / 310, garmentHeight: kain / VIEW_M }
+}
+
 /**
- * Pop-up Koleksi: model 3D yang tergantung di gantungan kayu ZY CLOTHES, selalu warna bawaan produk (putih polos)
- * seperti di rak (seret = gantungan berputar & kain berayun). Studio tetap memakai mockup 3D biasa tanpa gantungan.
+ * Pegas ayunan baju di rak: rak memberi sudut putar & letak di rel, goyang.js menghitung kain yang tertinggal,
+ * memuntir dan berayun (bahu ditahan gantungan). Ayunan seluruh gantungan di kait tetap dari rak (CSS), jadi di sini dikunci.
+ */
+function railSwing(v: Viewer3D) {
+  const sw = v.swing
+  const M = v.model
+  if (!sw || !M) return undefined
+  sw.manual = true
+  sw.bolehSeret = false
+  sw.K.gt = [80, 1]
+  // Rak memutar & menggeser baju lebih cepat dari jari: pegas kain sedikit lebih kaku supaya puntiran & ayunan tetap wajar
+  const K = sw.K as unknown as Record<string, [number, number]>
+  for (const k of ['tau', 'sw', 'lag', 'fl'] as const) if (K[k]) K[k] = [K[k][0] * 1.35, Math.max(K[k][1], 0.16)]
+  let th = 0, x = 0, raf = 0, last = 0, first = true
+  const loop = (t: number) => {
+    const dt = Math.min(0.05, Math.max(0.001, (t - last) / 1000))
+    last = t
+    sw.S.thT = th
+    sw.S.XT = x
+    const busy = sw.langkah(dt)
+    M.position.x -= sw.S.X                 // rak sudah memindahkan kotaknya: baju tetap di tengah kotak
+    raf = busy ? requestAnimationFrame(loop) : 0
+  }
+  return {
+    pose(turnDeg: number, railX: number) {
+      th = (-turnDeg * Math.PI) / 180
+      x = railX * VIEW_M * 0.3
+      if (first) { first = false; sw.putarLangsung(th); sw.S.X = sw.S.XT = x; sw.langkah(0.001); M.position.x -= sw.S.X; return }
+      if (!raf) { last = performance.now(); raf = requestAnimationFrame(loop) }
+    },
+    stop() { cancelAnimationFrame(raf); raf = 0 },
+  }
+}
+
+/**
+ * Model 3D yang tergantung di gantungan kayu ZY CLOTHES, selalu warna bawaan produk (putih polos).
+ * Di rak: berputar & kainnya berayun mengikuti rak. Di pop-up: seret = gantungan berputar & kain berayun.
+ * Studio tetap memakai mockup 3D biasa tanpa gantungan.
  */
 function hanging3D(p: Product): RailGarment['viewer3d'] {
   const sleeve = hangingSleeve(p.model3d)
   if (!p.model3d || !sleeve) return undefined
   const model = modelVariant(p.model3d, sleeve)
-  // Bingkai sama dengan frame rak (/putar360/: ujung kait di rel, kain setinggi ini), jadi tidak melompat saat berganti ke 3D
-  const hangerFit = { top: 4 / 310, garmentHeight: model.viewer === 'pdh' ? 0.676 : 0.688 }
-  return async (el) => {
+  const hangerFit = railHangerFit(model)
+  return async (el, place) => {
     const { applyColors, createViewer, turnTo } = await import('@/features/studio/render3d')
     const v = await createViewer(el, model, { hanger: 'auto', hangerFit })
     applyColors(v, model, defaultColors(p))
-    return { turn: (side) => turnTo(v, side === 'back' ? 'belakang' : 'depan'), dispose: () => v.dispose() }
+    const rail = place === 'rail' ? railSwing(v) : undefined
+    return {
+      turn: (side) => turnTo(v, side === 'back' ? 'belakang' : 'depan'),
+      pose: rail?.pose,
+      dispose: () => { rail?.stop(); v.dispose() },
+    }
   }
 }
 

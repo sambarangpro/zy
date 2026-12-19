@@ -36,14 +36,17 @@ export interface RailGarment {
    */
   spin?: string;
   /**
-   * Detail view only: mounts a live 3D viewer (e.g. the piece on its hanger, swinging when dragged) into the stage.
-   * The photo or 360° frame shows until it is ready; dragging is left to the viewer.
+   * Live 3D viewer of the piece on its hanger. On the rail ("rail") it is posed by the rail (turn & position) and its
+   * cloth swings with it; in the detail view ("detail") dragging is left to the viewer. The 360° frame or photo shows
+   * until it is ready (and stays when motion is reduced).
    */
-  viewer3d?: (container: HTMLElement) => Promise<RailViewer3D>;
+  viewer3d?: (container: HTMLElement, place: "rail" | "detail") => Promise<RailViewer3D>;
 }
 
 export interface RailViewer3D {
   turn(side: "front" | "back"): void;
+  /** Rail only: 360° angle (0 = front, 90 = side) and position on the rail in box heights. */
+  pose?(turnDeg: number, railX: number): void;
   dispose(): void;
 }
 
@@ -90,7 +93,7 @@ const CAROUSEL_H = 340;
 const DEFAULT_LABELS: ClothingRailHeroLabels = { front: "Front", back: "Back", close: "Close", show: "Show" };
 /** 360° pieces: share of the box width seen side-on, and the hem line (square frame under the hanger). */
 const SPIN_SIDE_W = 0.2;
-const SPIN_HEM = 266;
+const SPIN_HEM = 258;
 /** Rail turn (REST…0°) → 360° frame angle, so a piece at rest shows its true side view. */
 const spinDeg = (angle: number) => (angle * 90) / -REST;
 
@@ -583,6 +586,9 @@ export function ClothingRailHero({
   const shadows = React.useRef([] as (HTMLSpanElement | null)[]);
   const tags = React.useRef([] as (HTMLSpanElement | null)[]);
   const spinImgs = React.useRef([] as (HTMLImageElement | null)[]);
+  const rail3dBoxes = React.useRef([] as (HTMLSpanElement | null)[]);
+  const rail3d = React.useRef([] as (RailViewer3D | null)[]);
+  const [rail3dLive, setRail3dLive] = React.useState([] as boolean[]);
   const spins = React.useMemo(() => items.map((item) => (item.spin ? spinFrames(item.spin) : null)), [items]);
   const sim = React.useRef(emptySim());
   const [size, setSize] = React.useState({ width: 0, h: 300, carousel: false });
@@ -691,7 +697,42 @@ export function ClothingRailHero({
     const spinImg = spinImgs.current[i];
     const frames = live.current.spins[i];
     if (spinImg && frames) frames.show(spinImg, spinDeg(angle));
+    rail3d.current[i]?.pose?.(spinDeg(angle), (s.x[i] ?? 0) / Math.max(1, h));
   }, []);
+
+  // Live 3D on the rail (piece on its hanger, cloth swinging with the rail); the 360° frames stand in until it is ready
+  React.useEffect(() => {
+    const stage = stageRef.current;
+    if (!stage || reduced || !items.some((item) => item.viewer3d)) return;
+    let alive = true;
+    const made: (RailViewer3D | null)[] = [];
+    const observer = new IntersectionObserver((entries) => {
+      if (!entries.some((e) => e.isIntersecting)) return;
+      observer.disconnect();
+      items.forEach((item, i) => {
+        const el = rail3dBoxes.current[i];
+        if (!item.viewer3d || !el) return;
+        item.viewer3d(el, "rail").then(
+          (v) => {
+            if (!alive) { v.dispose(); return; }
+            made[i] = v;
+            rail3d.current[i] = v;
+            paint(i);
+            setRail3dLive((old) => { const next = [...old]; next[i] = true; return next; });
+          },
+          (error) => console.warn("3D rak gagal dimuat", error),
+        );
+      });
+    }, { rootMargin: "200px 0px" });
+    observer.observe(stage);
+    return () => {
+      alive = false;
+      observer.disconnect();
+      made.forEach((v) => v?.dispose());
+      rail3d.current = [];
+      setRail3dLive([]);
+    };
+  }, [items, reduced, paint]);
 
   const step = React.useCallback((now: number) => {
     const s = sim.current;
@@ -1047,13 +1088,19 @@ export function ClothingRailHero({
               onClick={(event) => { const pending = pendingOpen.current; pendingOpen.current = -1; if (event.detail === 0 || pending === i) open(i); }}
             >
               <span ref={(node) => { swings.current[i] = node; }} className="absolute inset-0" style={{ transformOrigin: `50% ${(HOOK_TOP / VB_H) * 100}%` }}>
-                <span aria-hidden="true" className="pointer-events-none absolute inset-0" style={{ filter: `blur(${Math.max(3, h * 0.022).toFixed(1)}px)` }}>
-                  <span ref={(node) => { shadows.current[i] = node; }} className={`absolute block bg-black opacity-[0.16] dark:opacity-60 ${frames ? "inset-0" : item.image ? photoBox : "inset-0"}`} style={{ WebkitMask: `${mask} top center / contain no-repeat`, mask: `${mask} top center / contain no-repeat` }} />
-                </span>
+                {!frames && (
+                  <span aria-hidden="true" className="pointer-events-none absolute inset-0" style={{ filter: `blur(${Math.max(3, h * 0.022).toFixed(1)}px)` }}>
+                    <span ref={(node) => { shadows.current[i] = node; }} className={`absolute block bg-black opacity-[0.16] dark:opacity-60 ${item.image ? photoBox : "inset-0"}`} style={{ WebkitMask: `${mask} top center / contain no-repeat`, mask: `${mask} top center / contain no-repeat` }} />
+                  </span>
+                )}
                 {frames ? (
-                  // 360°: rendered angles of the piece on its own hanger (hook to hem), swapped as it turns
-                  <span ref={(node) => { drapes.current[i] = node; }} data-drape className="absolute inset-0 origin-top [transform:skewX(var(--drape,0deg))]">
-                    <SpinPhoto src={frames.url(frames.frameAt(spinDeg(REST)))} alt="" imgRef={(node) => { spinImgs.current[i] = node; }} />
+                  // 360° / live 3D: the piece on its own hanger (hook to hem). The shadow is cast from what is on screen, so it
+                  // always has the shape of the current angle.
+                  <span className="absolute inset-0 [--rail-shade:rgb(0_0_0/0.17)] dark:[--rail-shade:rgb(0_0_0/0.6)]" style={{ filter: `drop-shadow(${(h * 0.035).toFixed(1)}px ${(h * 0.03).toFixed(1)}px ${Math.max(2, h * 0.016).toFixed(1)}px var(--rail-shade))` }}>
+                    <span ref={(node) => { drapes.current[i] = node; }} data-drape className={`absolute inset-0 origin-top transition-opacity duration-500 [transform:skewX(var(--drape,0deg))] ${rail3dLive[i] ? "opacity-0" : "opacity-100"}`}>
+                      <SpinPhoto src={frames.url(frames.frameAt(spinDeg(REST)))} alt="" imgRef={(node) => { spinImgs.current[i] = node; }} />
+                    </span>
+                    {item.viewer3d && <span ref={(node) => { rail3dBoxes.current[i] = node; }} aria-hidden="true" className={`pointer-events-none absolute inset-0 transition-opacity duration-500 ${rail3dLive[i] ? "opacity-100" : "opacity-0"}`} />}
                   </span>
                 ) : (item.sideImage || !item.image) && (
                   <span ref={(node) => { sides.current[i] = node; }} data-face="side" className="absolute inset-0" style={{ transform: `perspective(${PERSPECTIVE}px) rotateY(0deg)` }}>
@@ -1169,7 +1216,7 @@ function Detail({ uid, item, index, total, hanger, labels, reduced, action, sour
     const el = viewBox.current;
     if (!make3d || !el) return;
     let alive = true;
-    make3d(el).then(
+    make3d(el, "detail").then(
       (v) => { if (!alive) { v.dispose(); return; } viewer.current = v; setLive(true); },
       () => { /* stays on the photo */ },
     );

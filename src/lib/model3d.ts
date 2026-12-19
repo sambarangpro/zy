@@ -139,9 +139,23 @@ export interface Viewer3D {
   /** Seret di kanvas saat tergantung: 'putar' di kait atau 'geser' di rel. */
   setSwingMode?(mode: SwingMode): void
   getSwingMode?(): SwingMode
+  /** Saat tergantung: pegas ayunan (goyang.js), null bila tidak tergantung. Rak Koleksi menjalankannya sendiri. */
+  readonly swing?: SwingPhysics | null
+  /** Objek model yang sedang tampil (termasuk gantungan saat tergantung). */
+  readonly model?: { position: { x: number } }
 }
 
 export type SwingMode = 'putar' | 'geser'
+
+/** goyang.js: keadaan & langkah pegas ayunan (sudut rad, geser m). */
+export interface SwingPhysics {
+  S: { th: number; thT: number; thV: number; X: number; XT: number; XV: number }
+  K: { gt: [number, number] } & Record<string, unknown>
+  langkah(dt: number): boolean
+  manual: boolean
+  bolehSeret: boolean
+  putarLangsung(rad: number): void
+}
 
 export interface DrawLayerOptions {
   /** Titik tengah & ukuran (cm di atlas), putaran (derajat), pola = batas potong. */
