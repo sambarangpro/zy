@@ -94,15 +94,37 @@ async function saveToDiskAsync(mockups: MockupTemplate[]): Promise<void> {
   }
 }
 
+// Tanda versi tiap rekaman di mockups-db.json yang terakhir dilihat perangkat ini.
+// Bila file terbitan berubah (foto/harga baru), rekaman itu dari file menang atas salinan
+// lama di browser; bila tidak berubah, suntingan lokal (Dasbor Admin) tetap dipakai.
+const DISK_SIG_KEY = 'zy_mockups_disk_sig'
+
+function recordSig(m: MockupTemplate): string {
+  const s = JSON.stringify(m)
+  let h = 5381
+  for (let i = 0; i < s.length; i++) h = ((h * 33) ^ s.charCodeAt(i)) >>> 0
+  return `${s.length}:${h.toString(36)}`
+}
+
+function readDiskSigs(): Record<string, string> {
+  try {
+    return JSON.parse(localStorage.getItem(DISK_SIG_KEY) || '{}') as Record<string, string>
+  } catch {
+    return {}
+  }
+}
+
 export async function syncMockupsWithDisk(): Promise<MockupTemplate[]> {
   const localList = getMockupList()
+  // Dibaca sebelum menunggu jaringan: dua sinkron yang berjalan bersamaan harus menilai hal yang sama
+  const seenSigs = readDiskSigs()
   const idbList = await idbGetAllMockups()
   let diskList: MockupTemplate[] = []
 
   try {
     let res = await fetch('/api/mockups')
     if (!res.ok) {
-      res = await fetch('./mockups-db.json')
+      res = await fetch('./mockups-db.json', { cache: 'no-cache' })
     }
     if (res.ok) {
       const data = await res.json()
@@ -112,7 +134,7 @@ export async function syncMockupsWithDisk(): Promise<MockupTemplate[]> {
     }
   } catch {
     try {
-      const fallbackRes = await fetch('./mockups-db.json')
+      const fallbackRes = await fetch('./mockups-db.json', { cache: 'no-cache' })
       if (fallbackRes.ok) {
         const data = await fallbackRes.json()
         if (Array.isArray(data)) {
@@ -150,6 +172,9 @@ export async function syncMockupsWithDisk(): Promise<MockupTemplate[]> {
   }
 
   const map = new Map<string, MockupTemplate>()
+  const diskSigs: Record<string, string> = {}
+  /** Rekaman yang versinya di file baru diterbitkan: salinan lama di browser tidak boleh menimpanya. */
+  const freshFromDisk = new Set<string>()
   // 1. Ingest diskList
   diskList.forEach((m) => {
     if (m && m.id) {
@@ -162,22 +187,31 @@ export async function syncMockupsWithDisk(): Promise<MockupTemplate[]> {
         })),
       }
       map.set(m.id, sanitized)
+      diskSigs[m.id] = recordSig(m)
+      if (seenSigs[m.id] !== diskSigs[m.id]) freshFromDisk.add(m.id)
     }
   })
   // 2. Ingest idbList
   idbList.forEach((m) => {
-    if (m && m.id) {
+    if (m && m.id && !freshFromDisk.has(m.id)) {
       const existing = map.get(m.id)
       map.set(m.id, existing ? mergeTwo(existing, m) : m)
     }
   })
   // 3. Ingest localList
   localList.forEach((m) => {
-    if (m && m.id) {
+    if (m && m.id && !freshFromDisk.has(m.id)) {
       const existing = map.get(m.id)
       map.set(m.id, existing ? mergeTwo(existing, m) : m)
     }
   })
+  if (diskList.length > 0) {
+    try {
+      localStorage.setItem(DISK_SIG_KEY, JSON.stringify(diskSigs))
+    } catch {
+      // penuh — versi file tetap menang di kunjungan berikutnya
+    }
+  }
 
   const merged = Array.from(map.values()).map((m) => ({
     ...m,
