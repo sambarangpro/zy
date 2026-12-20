@@ -7,7 +7,7 @@ import type { PrintZone, ViewSide } from '@/types'
 import type { Product } from '@/lib/catalog'
 import { layerAspect, stitchColorsOf, type Design, type DesignLayer, type ImageBlend, type StitchColor, type TextLayer } from '@/lib/design'
 import { assetUrl } from '@/lib/assets'
-import { layerCm, reflectivePieces, seamInfo, SEAM_SIDES, SIDE_POLA, SIDE_VIEW, YOKE_KEY, type Model3DSpec, type View3D, type Viewer3D } from '@/lib/model3d'
+import { bisOf, clipPola, layerCm, reflectivePieces, seamInfo, SEAM_SIDES, SIDE_POLA, SIDE_VIEW, YOKE_KEY, type Model3DSpec, type View3D, type Viewer3D } from '@/lib/model3d'
 import { imageKey, loadLayerAssets, paintLayer, type LayerAssets, type LayerImage } from './render'
 
 export interface ViewerOptions {
@@ -22,6 +22,10 @@ export interface ViewerOptions {
 /** Buat penampil 3D di dalam `container` (three.js & modul model dimuat saat pertama kali dibutuhkan). */
 export async function createViewer(container: HTMLElement, model: Model3DSpec, options: ViewerOptions = {}): Promise<Viewer3D> {
   const common = { baseUrl: assetUrl(model.baseUrl)!, dracoDecoderPath: assetUrl('/draco/')!, hanger: false as const, ...options }
+  if (model.viewer === 'alma') {
+    const { createAlma3D } = await import('@/lib/alma3d')
+    return createAlma3D(container, common) as Promise<Viewer3D>
+  }
   if (model.viewer === 'pdh') {
     const { createPDH3D } = await import('@/lib/pdh3d')
     return createPDH3D(container, { ...common, sleeve: model.sleeve ?? model.defaultSleeve ?? 'panjang' })
@@ -45,9 +49,21 @@ export async function createViewer(container: HTMLElement, model: Model3DSpec, o
  * Warna slot produk → bagian model, lalu garis jahitan badan (PDH):
  * sakelar & tinggi dari `seams`, warna bagian atas dari colors.yoke_* (kosong = ikut badan).
  */
-export function applyColors(v: Viewer3D, model: Model3DSpec, colors: Record<string, string>, seams?: Design['seams'], reflective?: Design['reflective']) {
+export function applyColors(
+  v: Viewer3D,
+  model: Model3DSpec,
+  colors: Record<string, string>,
+  seams?: Design['seams'],
+  reflective?: Design['reflective'],
+  bis?: Design['bis'],
+) {
   // Pita reflektif (PDH): penampil yang sama dipakai bergantian, jadi tanpa pita = matikan
   if (model.reflective) v.setReflective?.(reflective ?? { on: false })
+  // Bis jas: tanpa pengaturan = bawaan (mati)
+  if (model.bis) {
+    const b = bisOf(bis)
+    v.setBis?.({ aktif: b.on, warna: b.color, lebarCm: b.widthCm, saku: b.pockets, sakuBentuk: b.pocketShape, lengan: b.sleeveRows, lenganLetakCm: b.sleeveFromCm, lenganJarakCm: b.sleeveGapCm })
+  }
   const fallback = colors.body ?? colors.base ?? '#ffffff'
   for (const [slot, parts] of Object.entries(model.parts)) {
     const hex = colors[slot] ?? model.slots.find((s) => s.key === slot)?.default ?? fallback
@@ -259,7 +275,7 @@ export function drawDesign3D(
         w: b.w,
         h: b.h,
         rot: l.rotation,
-        pola: SIDE_POLA[l.side],
+        pola: clipPola(model, l.side, b.cx),
         technique: l.finish,
         colors: stitchColorsOf(l),
         threadSize: l.threadSize,
@@ -391,7 +407,7 @@ export function render3DSides(product: Product, design: Design, height: number, 
     const model = product.model3d
     if (!model) throw new Error('bukan produk 3D')
     const { kaos, box } = await hiddenViewer(model)
-    applyColors(kaos, model, design.colors, design.seams, design.reflective)
+    applyColors(kaos, model, design.colors, design.seams, design.reflective, design.bis)
     const layers = design.layers.filter((l) => !l.hidden)
     const assets = await loadLayerAssets(layers)
     drawDesign3D(kaos.designCtx, kaos.designCanvas.width, model, layers, assets, { mask: kaos.maskImage, viewer: kaos })

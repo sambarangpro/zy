@@ -74,8 +74,11 @@ export const CATEGORY_LABEL: Record<GarmentType, string> = {
 
 const DEFAULT_DISCOUNTS = { d12: 5000, d50: 10000, d100: 15000 }
 
-const cheapestFabric = (category: GarmentType) =>
-  Math.min(...FABRICS.filter((f) => f.category === category).map((f) => f.basePrice), Infinity)
+/** Harga bahan termurah kategori itu; tanpa daftar bahan (mis. jas) = bahan kemeja, sama dengan fabricsFor(). */
+const cheapestFabric = (category: GarmentType) => {
+  const own = FABRICS.filter((f) => f.category === category)
+  return Math.min(...(own.length ? own : FABRICS.filter((f) => f.category === 'kemeja')).map((f) => f.basePrice))
+}
 
 /** Titik sablon standar untuk ilustrasi (hanya depan & belakang). */
 const ART_ZONES: PrintZone[] = PRINT_ZONES.filter(
@@ -172,6 +175,17 @@ const ART_SEEDS: ArtSeed[] = [
     body: '#ffffff',
     trim: '#3b3326',
     model3d: 'pdh-lengan-panjang',
+  },
+  {
+    id: 'almamater',
+    category: 'jas',
+    kind: 'coat',
+    name: 'Jas Almamater',
+    description: 'Jas almamater untuk kampus, sekolah, dan organisasi. Bordir logo di dada.',
+    details: ['Kerah lapel, 2 kancing', 'Bis tepi timbul', 'Pratinjau 3D'],
+    body: '#ffffff',
+    trim: '#c9c7c2',
+    model3d: 'jas-almamater',
   },
   {
     id: 'rompi',

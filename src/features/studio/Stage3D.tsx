@@ -7,7 +7,7 @@ import { useEffect, useRef, useState } from 'react'
 import type { ViewSide } from '@/types'
 import type { Product } from '@/lib/catalog'
 import type { Design, DesignLayer } from '@/lib/design'
-import { cmToLayer, layerAtCm, layerCm, POLA_SIDE, SIDE_POLA, SIDE_VIEW, type Model3DSpec, type Viewer3D } from '@/lib/model3d'
+import { cmToLayer, layerAtCm, layerCm, POLA_SIDE, SIDE_POLA, SIDE_VIEW, sidePolaOf, type Model3DSpec, type Viewer3D } from '@/lib/model3d'
 import { clamp } from '@/lib/format'
 import { cn, isTouch } from '@/lib/utils'
 import { loadLayerAssets, type LayerAssets } from './render'
@@ -22,6 +22,7 @@ interface Stage3DProps {
   seams?: Design['seams']
   /** Pita reflektif (PDH). */
   reflective?: Design['reflective']
+  bis?: Design['bis']
   /** Pratinjau cahaya malam (PDH, tidak disimpan). */
   night?: boolean
   /** Pengali terang panggung (1 = bawaan model). */
@@ -48,7 +49,7 @@ interface Drag {
   oy: number
 }
 
-export function Stage3D({ product, model, side, colors, seams, reflective, night = false, light = 1, layers, selectedId, onSelect, onPreview, onCommit, showZones, onDropFiles, draft = false, className, hintClassName }: Stage3DProps) {
+export function Stage3D({ product, model, side, colors, seams, reflective, bis, night = false, light = 1, layers, selectedId, onSelect, onPreview, onCommit, showZones, onDropFiles, draft = false, className, hintClassName }: Stage3DProps) {
   const wrap = useRef<HTMLDivElement>(null)
   const box = useRef<HTMLDivElement>(null)
   const kaosRef = useRef<Viewer3D | null>(null)
@@ -124,10 +125,10 @@ export function Stage3D({ product, model, side, colors, seams, reflective, night
   }, [status, model.sleeve])
 
   // Warna kain & garis jahitan
-  const colorKey = JSON.stringify([colors, seams, reflective])
+  const colorKey = JSON.stringify([colors, seams, reflective, bis])
   useEffect(() => {
     const k = kaosRef.current
-    if (k && status === 'ready') applyColors(k, model, colors, seams, reflective)
+    if (k && status === 'ready') applyColors(k, model, colors, seams, reflective, bis)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [status, model, colorKey])
 
@@ -188,7 +189,8 @@ export function Stage3D({ product, model, side, colors, seams, reflective, night
     const k = kaosRef.current
     if (!k || e.button > 0 || drag.current || switching) return
     const hit = k.pick(e.clientX, e.clientY)
-    const target = hit?.pola ? layerAtCm(model, layers, hit.pola, hit.xCm, hit.yCm) : null
+    const pola = hit?.pola ? sidePolaOf(hit.pola) : undefined
+    const target = hit && pola ? layerAtCm(model, layers, pola, hit.xCm, hit.yCm) : null
     press.current = { pointerId: e.pointerId, x: e.clientX, y: e.clientY, target: target?.id ?? null }
     // Logo belum dipilih: tekanan ini hanya memilih (saat dilepas) atau memutar baju (bila diseret)
     if (!hit || !target || target.id !== selectedId || target.locked || e.shiftKey) return

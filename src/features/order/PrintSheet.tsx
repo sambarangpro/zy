@@ -8,7 +8,7 @@ import { ZyLogo } from '@/components/brand/ZyLogo'
 import { Button, Chip } from '@/components/ui/button'
 import { productLabel, SIDE_LABEL, type Product } from '@/lib/catalog'
 import { finishNotes, techniqueLabel, type Design } from '@/lib/design'
-import { activeSeams, pitaText, reflectiveText } from '@/lib/model3d'
+import { activeSeams, bisText, pitaText, reflectiveText } from '@/lib/model3d'
 import { colorGroups, colorName } from '@/lib/colorGroups'
 import { layerPrice, SIZES, type Quote, type Size } from '@/lib/pricing'
 import { rupiah } from '@/lib/format'
@@ -135,6 +135,12 @@ export function PrintSheet({ mode, onMode, onClose, number, product, design, ord
                 <p className="flex items-center gap-2">
                   <span className="inline-block size-3 rounded-full border border-neutral-300 bg-[linear-gradient(135deg,#d9dadc,#9ea1a6)]" />
                   {reflectiveText(design.reflective, design.layers)}
+                </p>
+              )}
+              {product.model3d?.bis && bisText(design.bis) && (
+                <p className="flex items-center gap-2">
+                  <span className="inline-block size-3 rounded-full border border-neutral-300" style={{ background: design.bis?.color }} />
+                  {bisText(design.bis)}
                 </p>
               )}
             </Info>

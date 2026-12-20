@@ -133,6 +133,23 @@ export interface DesignReflective {
   edge: { position: ReflectiveEdgePosition; color: 'oranye' | 'hijau'; widthCm: number }
 }
 
+/** Bis (list tepi) timbul pada jas almamater: satu warna & lebar untuk semua letak. Kosong = tanpa bis. */
+export interface DesignBis {
+  /** Tepi kerah, lapel, tepi depan & kelim depan. */
+  on: boolean
+  color: string
+  widthCm: number
+  /** Tutup kantong bawah + garis mulut kantong dada. */
+  pockets: boolean
+  pocketShape: 'U' | 'atas'
+  /** Baris pita melingkar di kedua lengan (0 = tanpa). */
+  sleeveRows: 0 | 1 | 2
+  /** Tepi bawah baris bawah, diukur dari ujung lengan (0 = tepat di bibir lengan). */
+  sleeveFromCm: number
+  /** Jarak antar-baris (2 baris). */
+  sleeveGapCm: number
+}
+
 export interface Design {
   productId: string
   colors: Record<string, string>
@@ -143,6 +160,8 @@ export interface Design {
   sleeve?: string
   /** Hanya PDH: pita reflektif; kosong = tanpa pita. */
   reflective?: DesignReflective
+  /** Hanya jas almamater: bis tepi; kosong = tanpa bis. */
+  bis?: DesignBis
   updatedAt: number
 }
 

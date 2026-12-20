@@ -6,7 +6,7 @@ import { waLink } from '@/app/Shell'
 import { Button, Chip, Eyebrow } from '@/components/ui/button'
 import { CATEGORY_LABEL, productFor, productLabel, SIDE_LABEL, type Product } from '@/lib/catalog'
 import { finishNotes, techniqueLabel, type Design } from '@/lib/design'
-import { activeSeams, pitaText, reflectiveText } from '@/lib/model3d'
+import { activeSeams, bisText, pitaText, reflectiveText } from '@/lib/model3d'
 import { colorGroups, colorName } from '@/lib/colorGroups'
 import { fabricsFor, layerPrice, quote, SIZES, SIZE_SURCHARGE, type Size, type Quote } from '@/lib/pricing'
 import { rupiah, uid } from '@/lib/format'
@@ -127,6 +127,12 @@ function OrderForm({ product, design, order, setOrder }: { product: Product; des
                     <span className="inline-flex items-center gap-1.5 rounded-full border border-border bg-card py-1 pr-2.5 pl-1 text-xs">
                       <span className="size-4 rounded-full border border-foreground/15 bg-[linear-gradient(135deg,#d9dadc,#9ea1a6)]" />
                       {reflectiveText(design.reflective, design.layers)}
+                    </span>
+                  )}
+                  {product.model3d?.bis && bisText(design.bis) && (
+                    <span className="inline-flex items-center gap-1.5 rounded-full border border-border bg-card py-1 pr-2.5 pl-1 text-xs">
+                      <span className="size-4 rounded-full border border-foreground/15" style={{ background: design.bis?.color }} />
+                      {bisText(design.bis)}
                     </span>
                   )}
                 </div>
@@ -407,6 +413,8 @@ function buildMessage({ product, design, order, sizes, q, fabricName, number }: 
   for (const g of activeSeams(product.model3d, design)) lines.push(`Garis ${g.label.toLowerCase()}: ${g.text}`)
   const pita = reflectiveText(design.reflective, design.layers)
   if (pita) lines.push(pita)
+  const bis = product.model3d?.bis ? bisText(design.bis) : ''
+  if (bis) lines.push(bis)
   const layers = design.layers.filter((l) => !l.hidden)
   if (layers.length) {
     lines.push('')

@@ -1,20 +1,20 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
-import { ArrowLeft, ArrowRight, Download, Palette, RectangleHorizontal, Redo2, SeparatorHorizontal, Shapes, Undo2, X, Grid2x2Check } from 'lucide-react'
+import { ArrowLeft, ArrowRight, Download, Palette, RectangleHorizontal, Redo2, SeparatorHorizontal, Shapes, Spline, Undo2, X, Grid2x2Check } from 'lucide-react'
 import type { PrintZone, ViewSide } from '@/types'
 import { useApp } from '@/app/store'
 import { navigate } from '@/app/router'
 import { Button } from '@/components/ui/button'
 import { CATEGORY_LABEL, productFor, SIDE_LABEL, type Product } from '@/lib/catalog'
-import { finishFamily, isEmbroidery, isPita, layerAspect, techniqueLabel, type Design, type DesignLayer, type DesignReflective, type DesignSeam, type ReflectiveLayer, type Finish, type ImageLayer, type ImageBlend, type TextLayer } from '@/lib/design'
+import { finishFamily, isEmbroidery, isPita, layerAspect, techniqueLabel, type Design, type DesignBis, type DesignLayer, type DesignReflective, type DesignSeam, type ReflectiveLayer, type Finish, type ImageLayer, type ImageBlend, type TextLayer } from '@/lib/design'
 import { garmentPrice, layerPrice, printCostPerPcs, reflectiveCostPerPcs } from '@/lib/pricing'
 import { readImageFile } from '@/lib/assets'
 import { luminance } from '@/features/garment-art/art-data'
-import { modelVariant, polaAspect, polaWidth, REFLECTIVE_OPTIONS, reflectiveOf, reflectiveStackCm, remapLayers, seamInfo, SEAM_LABEL, SEAM_SIDE_VIEW, SEAM_SIDES, SLEEVE_LABEL, sleevesOf, YOKE_KEY, type SeamSide, type SleeveId } from '@/lib/model3d'
+import { bisOf, modelVariant, polaAspect, polaWidth, REFLECTIVE_OPTIONS, reflectiveOf, reflectiveStackCm, remapLayers, seamInfo, SEAM_LABEL, SEAM_SIDE_VIEW, SEAM_SIDES, SLEEVE_LABEL, sleevesOf, YOKE_KEY, type SeamSide, type SleeveId } from '@/lib/model3d'
 import { rupiah, uid, clamp } from '@/lib/format'
 import { cn } from '@/lib/utils'
 import { useHistory } from './useHistory'
 import { Stage } from './Stage'
-import { AddPanel, ColorPanel, LayerProps, LayersPanel, PitaPanel, SeamPanel, type SeamControl } from './panels'
+import { AddPanel, BisPanel, ColorPanel, LayerProps, LayersPanel, PitaPanel, SeamPanel, type SeamControl } from './panels'
 import { exportDesignSheet } from './exportSheet'
 import { LightControl, useLight } from './LightControl'
 
@@ -22,12 +22,13 @@ import { LightControl, useLight } from './LightControl'
 const Stage3D = lazy(() => import('./Stage3D').then((m) => ({ default: m.Stage3D })))
 
 /** Menu per topik: Garis & Pita hanya muncul pada model yang punya (PDH). */
-type Tool = 'warna' | 'garis' | 'pita' | 'desain'
+type Tool = 'warna' | 'garis' | 'pita' | 'bis' | 'desain'
 
 const ALL_TOOLS: { key: Tool; label: string; icon: typeof Palette }[] = [
   { key: 'warna', label: 'Warna', icon: Palette },
   { key: 'garis', label: 'Garis', icon: SeparatorHorizontal },
   { key: 'pita', label: 'Pita', icon: RectangleHorizontal },
+  { key: 'bis', label: 'Bis', icon: Spline },
   { key: 'desain', label: 'Desain', icon: Shapes },
 ]
 
@@ -343,6 +344,17 @@ function Studio({ product: baseProduct, initial }: { product: Product; initial: 
     if (live) history.preview(apply)
     else history.update(apply)
   }
+  // ---------- Bis (jas almamater) ----------
+  const bis = model?.bis ? bisOf(d.bis) : undefined
+  const setBis = (p: Partial<DesignBis>, live = false) => {
+    const apply = (prev: Design) => ({ ...prev, bis: { ...bisOf(prev.bis), ...p } })
+    if (live) history.preview(apply)
+    else history.update(apply)
+    // Bis lengan hanya terlihat dari samping
+    if (p.sleeveRows) setSide('right')
+    else if (p.on || p.pockets) setSide('front')
+  }
+
   // Hanya pratinjau: tidak disimpan di desain / pesanan
   const [night, setNight] = useState(false)
   const [light, setLight] = useLight()
@@ -457,6 +469,8 @@ function Studio({ product: baseProduct, initial }: { product: Product; initial: 
             }}
           />
         ) : null
+      case 'bis':
+        return bis ? <BisPanel value={bis} onChange={setBis} onCommit={history.commit} /> : null
       case 'desain':
         return (
           <div className="space-y-8">
@@ -502,7 +516,7 @@ function Studio({ product: baseProduct, initial }: { product: Product; initial: 
     }
   }
 
-  const TOOLS = ALL_TOOLS.filter((t) => (t.key === 'garis' ? seams.length > 0 : t.key === 'pita' ? !!reflective : true))
+  const TOOLS = ALL_TOOLS.filter((t) => (t.key === 'garis' ? seams.length > 0 : t.key === 'pita' ? !!reflective : t.key === 'bis' ? !!bis : true))
 
   const layerCount = (s: ViewSide) => d.layers.filter((l) => l.side === s).length
 
@@ -607,6 +621,7 @@ function Studio({ product: baseProduct, initial }: { product: Product; initial: 
               colors={d.colors}
               seams={d.seams}
               reflective={d.reflective}
+              bis={d.bis}
               night={night}
               light={light}
               layers={d.layers}

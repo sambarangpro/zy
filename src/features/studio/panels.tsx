@@ -33,6 +33,7 @@ import {
   techniqueLabel,
   TEXT_FONTS,
   THREAD_LABEL,
+  type DesignBis,
   type DesignLayer,
   type DesignReflective,
   type DesignSeam,
@@ -47,7 +48,7 @@ import {
   type ThreadSize,
   textBoxScale,
 } from '@/lib/design'
-import { polaAspect, polaWidth, REFLECTIVE_OPTIONS, type SeamSide } from '@/lib/model3d'
+import { BIS_OPTIONS, bisSleeveMaxCm, DEFAULT_BIS, polaAspect, polaWidth, REFLECTIVE_OPTIONS, type SeamSide } from '@/lib/model3d'
 import { layerPrice, zoneAt } from '@/lib/pricing'
 import { rupiah } from '@/lib/format'
 import { cn, isTouch } from '@/lib/utils'
@@ -444,6 +445,132 @@ export function PitaPanel({
         <Button variant="outline" size="sm" className="mt-2 w-full" disabled={full} onClick={pieces.onAdd}>
           <Plus /> {full ? `Sudah ${pieces.max} potongan (paling banyak)` : 'Tambah potongan pita'}
         </Button>
+      </div>
+    </div>
+  )
+}
+
+/** Saklar bulat yang sama dengan Garis & Pita. */
+function Toggle({ on, label, onClick }: { on: boolean; label: string; onClick: () => void }) {
+  return (
+    <button
+      role="switch"
+      aria-checked={on}
+      aria-label={label}
+      onClick={onClick}
+      className={cn('relative h-6 w-11 shrink-0 cursor-pointer rounded-full transition-colors', on ? 'bg-foreground' : 'bg-foreground/15')}
+    >
+      <span className={cn('absolute top-0.5 left-0.5 size-5 rounded-full bg-background shadow transition-transform', on && 'translate-x-5')} />
+    </button>
+  )
+}
+
+/** Menu Bis (jas almamater): letak tepi, saku, lengan; warna & lebar berlaku untuk semua bis. */
+export function BisPanel({ value: b, onChange, onCommit }: { value: DesignBis; onChange: (patch: Partial<DesignBis>, live?: boolean) => void; onCommit: () => void }) {
+  const O = BIS_OPTIONS
+  const chip = (on: boolean) =>
+    cn(
+      'inline-flex h-8 cursor-pointer items-center rounded-full border px-3 text-xs transition-colors',
+      on ? 'border-foreground bg-foreground text-background' : 'border-foreground/12 hover:border-foreground/35',
+    )
+  const sleeveMax = bisSleeveMaxCm(b)
+  const row = (title: string, hint: string, on: boolean, toggle: () => void, body?: ReactNode) => (
+    <div className="rounded-2xl border border-border bg-card px-3 py-2.5">
+      <div className="flex items-center justify-between gap-3">
+        <div className="min-w-0">
+          <p className="text-sm font-medium">{title}</p>
+          <p className="text-xs text-muted-foreground">{hint}</p>
+        </div>
+        <Toggle on={on} label={title} onClick={toggle} />
+      </div>
+      {on && body && <div className="mt-3">{body}</div>}
+    </div>
+  )
+  return (
+    <div>
+      <PanelTitle hint="List kain berwarna yang dijahit timbul di tepi jas. Warna dan lebarnya sama untuk semua bis.">Bis</PanelTitle>
+
+      <div className="space-y-2">
+        {row('Tepi jas', 'Kerah, lapel, tepi depan & kelim depan', b.on, () => onChange({ on: !b.on }))}
+        {row(
+          'Tepi saku',
+          'Tutup kantong bawah & mulut kantong dada',
+          b.pockets,
+          () => onChange({ pockets: !b.pockets }),
+          <div className="flex flex-wrap gap-1.5">
+            {(
+              [
+                ['U', 'Bentuk U'],
+                ['atas', 'Atas saja'],
+              ] as const
+            ).map(([id, name]) => (
+              <button key={id} onClick={() => onChange({ pocketShape: id })} className={chip(b.pocketShape === id)}>
+                {name}
+              </button>
+            ))}
+          </div>,
+        )}
+        {row(
+          'Lengan',
+          b.sleeveRows ? `${b.sleeveRows} baris melingkar` : 'Pita melingkar di kedua lengan',
+          b.sleeveRows > 0,
+          () => onChange({ sleeveRows: b.sleeveRows ? 0 : 1 }),
+          <div className="space-y-3">
+            <div className="flex flex-wrap gap-1.5">
+              {([1, 2] as const).map((n) => (
+                <button key={n} onClick={() => onChange({ sleeveRows: n, sleeveFromCm: Math.min(b.sleeveFromCm, bisSleeveMaxCm({ ...b, sleeveRows: n })) })} className={chip(b.sleeveRows === n)}>
+                  {n} baris
+                </button>
+              ))}
+            </div>
+            <Slider
+              label="Dari ujung lengan"
+              value={Math.min(b.sleeveFromCm, sleeveMax)}
+              min={0}
+              max={sleeveMax}
+              step={0.5}
+              format={(v) => (v ? cmLabel(v) : 'Tepat di bibir lengan')}
+              onChange={(v) => onChange({ sleeveFromCm: v }, true)}
+              onCommit={onCommit}
+            />
+            {b.sleeveRows === 2 && (
+              <Slider
+                label="Jarak antar-baris"
+                value={b.sleeveGapCm}
+                min={O.gapCm.min}
+                max={O.gapCm.max}
+                step={O.gapCm.step}
+                format={cmLabel}
+                onChange={(v) => onChange({ sleeveGapCm: v }, true)}
+                onCommit={onCommit}
+              />
+            )}
+          </div>,
+        )}
+      </div>
+
+      <div className="mt-7">
+        <Label>Warna & lebar (semua bis)</Label>
+        <div className="space-y-4 rounded-2xl border border-border bg-card px-3 py-3">
+          <div className="flex flex-wrap items-center gap-2">
+            <ColorPick label="Warna bis" value={b.color} onPreview={(hex) => onChange({ color: hex }, true)} onCommit={onCommit} />
+            {b.color.toLowerCase() !== DEFAULT_BIS.color && (
+              <button onClick={() => onChange({ color: DEFAULT_BIS.color })} className={chip(false)}>
+                Abu-abu muda (bawaan)
+              </button>
+            )}
+          </div>
+          <Slider
+            label="Lebar bis"
+            value={b.widthCm}
+            min={O.widthCm.min}
+            max={O.widthCm.max}
+            step={O.widthCm.step}
+            format={(v) => (b.pockets && v > O.pocketMaxCm ? `${cmLabel(v)} (saku ${cmLabel(O.pocketMaxCm)})` : cmLabel(v))}
+            onChange={(v) => onChange({ widthCm: v }, true)}
+            onCommit={onCommit}
+          />
+        </div>
       </div>
     </div>
   )
