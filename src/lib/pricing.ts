@@ -4,8 +4,8 @@
 import type { FabricOption, PrintZone } from '@/types'
 import { FABRICS } from '@/data/garments'
 import type { Product } from '@/lib/catalog'
-import type { DesignLayer, DesignReflective } from '@/lib/design'
-import { reflectivePlacements } from '@/lib/model3d'
+import type { DesignBis, DesignLayer, DesignReflective } from '@/lib/design'
+import { bisOf, reflectivePlacements } from '@/lib/model3d'
 
 export const SIZES = ['S', 'M', 'L', 'XL', 'XXL', '3XL', 'Custom'] as const
 export type Size = (typeof SIZES)[number]
@@ -92,6 +92,19 @@ export function reflectiveCostPerPcs(product: Product, reflective?: DesignReflec
   return reflectivePlacements(reflective).length * (product.reflectivePrice ?? 0)
 }
 
+/** Bis jas per pcs: harga admin untuk tepi jas, tepi saku, dan tiap baris lengan yang dipakai. */
+export function bisCostPerPcs(product: Product, bis?: Partial<DesignBis>) {
+  if (!product.model3d?.bis) return 0
+  const b = bisOf(bis)
+  const p = product.bisPrices ?? {}
+  return (b.on ? (p.edge ?? 0) : 0) + (b.pockets ? (p.pockets ?? 0) : 0) + b.sleeveRows * (p.sleeveRow ?? 0)
+}
+
+/** Tambahan kain yang dijahit ke baju (pita reflektif melingkar + bis), masuk harga baju per pcs. */
+export function trimCostPerPcs(product: Product, design: { reflective?: DesignReflective; bis?: Partial<DesignBis> }) {
+  return reflectiveCostPerPcs(product, design.reflective) + bisCostPerPcs(product, design.bis)
+}
+
 export function printCostPerPcs(layers: DesignLayer[], product: Product) {
   return layers.filter((l) => !l.hidden).reduce((sum, l) => sum + layerPrice(l, product).price, 0)
 }
@@ -122,11 +135,11 @@ export function quote(
   layers: DesignLayer[],
   sizes: Partial<Record<Size, number>>,
   fabricId?: string,
-  reflective?: DesignReflective,
+  trims: { reflective?: DesignReflective; bis?: Partial<DesignBis> } = {},
 ): Quote {
   const qty = SIZES.reduce((n, s) => n + (sizes[s] ?? 0), 0)
-  // Pita reflektif dijahit ke baju, jadi masuk harga baju per pcs
-  const garment = garmentPrice(product, fabricId) + reflectiveCostPerPcs(product, reflective)
+  // Pita reflektif & bis dijahit ke baju, jadi masuk harga baju per pcs
+  const garment = garmentPrice(product, fabricId) + trimCostPerPcs(product, trims)
   const print = printCostPerPcs(layers, product)
   const unit = garment + print
   const surcharge = SIZES.reduce((n, s) => n + (sizes[s] ?? 0) * SIZE_SURCHARGE[s], 0)

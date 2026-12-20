@@ -94,6 +94,18 @@ export interface PrintZone {
   rotationY?: number // degrees -85 to 85 (kemiringan sudut pandang Y menyamping 3D / yaw)
   rotationZ?: number // degrees -180 to 180 (sudut putar 2D bidang kain / roll)
   enableAutoClipping?: boolean // aktifkan clipping mask otomatis mengikuti siluet kain baju
+  /** Model 3D: letak & ukuran diatur sendiri di Dasbor Admin (tanpa ini letak & ukuran selalu dari modelnya). */
+  custom?: boolean
+}
+
+/** Jas almamater: tambahan harga bis per pcs, diisi di Dasbor Admin. Kosong = Rp 0. */
+export interface BisPrices {
+  /** Tepi jas (kerah, lapel, tepi depan & kelim). */
+  edge?: number
+  /** Tepi saku (tutup kantong & kantong dada). */
+  pockets?: number
+  /** Tiap baris bis lengan (melingkar di kedua lengan). */
+  sleeveRow?: number
 }
 
 /** Ukuran satu foto sisi pada model badan (semua dalam pecahan 0–1). */
@@ -162,6 +174,8 @@ export interface MockupTemplate {
   reflectivePrice?: number
   /** PDH: harga satu potongan pita reflektif per pcs (berapa pun panjangnya), diisi di Dasbor Admin. Kosong = Rp 0. */
   reflectivePiecePrice?: number
+  /** Jas almamater: tambahan harga bis per letak per pcs. */
+  bisPrices?: BisPrices
   createdAt: number
 }
 

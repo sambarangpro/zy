@@ -20,7 +20,7 @@ import {
   Plus,
   Upload,
 } from 'lucide-react'
-import type { PrintZone, ViewSide } from '@/types'
+import type { BisPrices, PrintZone, ViewSide } from '@/types'
 import { SWATCHES, swatchOf } from '@/lib/colorGroups'
 import { SIDE_LABEL, type ColorSlot, type Product } from '@/lib/catalog'
 import {
@@ -466,7 +466,19 @@ function Toggle({ on, label, onClick }: { on: boolean; label: string; onClick: (
 }
 
 /** Menu Bis (jas almamater): letak tepi, saku, lengan; warna & lebar berlaku untuk semua bis. */
-export function BisPanel({ value: b, onChange, onCommit }: { value: DesignBis; onChange: (patch: Partial<DesignBis>, live?: boolean) => void; onCommit: () => void }) {
+export function BisPanel({
+  value: b,
+  price,
+  onChange,
+  onCommit,
+}: {
+  value: DesignBis
+  /** Harga admin per letak per pcs. */
+  price: BisPrices
+  onChange: (patch: Partial<DesignBis>, live?: boolean) => void
+  onCommit: () => void
+}) {
+  const plus = (n?: number, unit = '') => (n ? ` · +${rupiah(n)}${unit}` : '')
   const O = BIS_OPTIONS
   const chip = (on: boolean) =>
     cn(
@@ -491,10 +503,10 @@ export function BisPanel({ value: b, onChange, onCommit }: { value: DesignBis; o
       <PanelTitle hint="List kain berwarna yang dijahit timbul di tepi jas. Warna dan lebarnya sama untuk semua bis.">Bis</PanelTitle>
 
       <div className="space-y-2">
-        {row('Tepi jas', 'Kerah, lapel, tepi depan & kelim depan', b.on, () => onChange({ on: !b.on }))}
+        {row('Tepi jas', `Kerah, lapel, tepi depan & kelim depan${plus(price.edge)}`, b.on, () => onChange({ on: !b.on }))}
         {row(
           'Tepi saku',
-          'Tutup kantong bawah & mulut kantong dada',
+          `Tutup kantong bawah & mulut kantong dada${plus(price.pockets)}`,
           b.pockets,
           () => onChange({ pockets: !b.pockets }),
           <div className="flex flex-wrap gap-1.5">
@@ -512,7 +524,7 @@ export function BisPanel({ value: b, onChange, onCommit }: { value: DesignBis; o
         )}
         {row(
           'Lengan',
-          b.sleeveRows ? `${b.sleeveRows} baris melingkar` : 'Pita melingkar di kedua lengan',
+          `${b.sleeveRows ? `${b.sleeveRows} baris melingkar` : 'Pita melingkar di kedua lengan'}${plus(price.sleeveRow, ' per baris')}`,
           b.sleeveRows > 0,
           () => onChange({ sleeveRows: b.sleeveRows ? 0 : 1 }),
           <div className="space-y-3">

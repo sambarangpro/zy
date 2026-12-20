@@ -6,7 +6,7 @@ import { navigate } from '@/app/router'
 import { Button } from '@/components/ui/button'
 import { CATEGORY_LABEL, productFor, SIDE_LABEL, type Product } from '@/lib/catalog'
 import { finishFamily, isEmbroidery, isPita, layerAspect, techniqueLabel, type Design, type DesignBis, type DesignLayer, type DesignReflective, type DesignSeam, type ReflectiveLayer, type Finish, type ImageLayer, type ImageBlend, type TextLayer } from '@/lib/design'
-import { garmentPrice, layerPrice, printCostPerPcs, reflectiveCostPerPcs } from '@/lib/pricing'
+import { garmentPrice, layerPrice, printCostPerPcs, trimCostPerPcs } from '@/lib/pricing'
 import { readImageFile } from '@/lib/assets'
 import { luminance } from '@/features/garment-art/art-data'
 import { bisOf, modelVariant, polaAspect, polaWidth, REFLECTIVE_OPTIONS, reflectiveOf, reflectiveStackCm, remapLayers, seamInfo, SEAM_LABEL, SEAM_SIDE_VIEW, SEAM_SIDES, SLEEVE_LABEL, sleevesOf, YOKE_KEY, type SeamSide, type SleeveId } from '@/lib/model3d'
@@ -400,7 +400,7 @@ function Studio({ product: baseProduct, initial }: { product: Product; initial: 
   }
 
   // ---------- Harga ----------
-  const garment = garmentPrice(product) + reflectiveCostPerPcs(product, d.reflective)
+  const garment = garmentPrice(product) + trimCostPerPcs(product, d)
   const print = printCostPerPcs(d.layers, product)
   const perPcs = garment + print
 
@@ -470,7 +470,7 @@ function Studio({ product: baseProduct, initial }: { product: Product; initial: 
           />
         ) : null
       case 'bis':
-        return bis ? <BisPanel value={bis} onChange={setBis} onCommit={history.commit} /> : null
+        return bis ? <BisPanel value={bis} price={product.bisPrices ?? {}} onChange={setBis} onCommit={history.commit} /> : null
       case 'desain':
         return (
           <div className="space-y-8">

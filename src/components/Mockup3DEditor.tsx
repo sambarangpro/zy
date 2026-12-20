@@ -1,14 +1,15 @@
 // ==========================================================
-// Editor owner untuk mockup 3D bawaan (kaos, PDH). Tidak ada foto atau masker yang
-// diunggah: bentuk dan letak titik cetak sudah dari modelnya. Yang diatur di sini
-// hanya nama, kategori, deskripsi, warna dasar, harga, diskon, dan harga tiap titik.
+// Editor owner untuk mockup 3D bawaan (kaos, PDH, jas). Tidak ada foto atau masker yang
+// diunggah: bentuk baju & letak bawaan titik cetak dari modelnya. Yang diatur di sini:
+// nama, kategori, deskripsi, warna dasar, harga, diskon, harga tambahan (lengan, teknik,
+// pita reflektif, bis), serta nama, harga, letak, dan ukuran tiap titik cetak.
 // Pratinjau 3D-nya memakai penampil yang sama dengan Studio pelanggan.
 // ==========================================================
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Box, Eye, Save, Upload, X } from 'lucide-react'
-import type { MockupTemplate, PrintZone, ViewSide } from '@/types'
-import { MODELS_3D, modelVariant, SIDE_VIEW, SLEEVE_LABEL, sleevesOf, zones3d, type Model3DKey, type SleeveId, type Viewer3D } from '@/lib/model3d'
-import { SIDE_LABEL, zonesOf3D } from '@/lib/catalog'
+import { Box, Eye, Move, RotateCcw, Save, Upload, X } from 'lucide-react'
+import type { BisPrices, MockupTemplate, PrintZone, ViewSide } from '@/types'
+import { MODELS_3D, modelVariant, POLA_SIDE, SIDE_POLA, SIDE_VIEW, SLEEVE_LABEL, sleevesOf, zones3d, type Model3DKey, type SleeveId, type Viewer3D } from '@/lib/model3d'
+import { SIDE_LABEL, withSavedZone, zonesOf3D } from '@/lib/catalog'
 import { isTouch } from '@/lib/utils'
 import { FINISHES, FINISH_LABEL, type Finish } from '@/lib/design'
 import { applyColors, createViewer, drawDesign3D, turnTo } from '@/features/studio/render3d'
@@ -25,6 +26,28 @@ const SIDES: ViewSide[] = ['front', 'back', 'left', 'right']
 const CATEGORIES = ['Kaos / T-Shirt', 'Polo Shirt', 'Kemeja PDH/PDL', 'Kemeja Formal', 'Jaket / Hoodie', 'Rompi K3', 'Jas / Blazer']
 
 const rupiah = (n: number) => 'Rp ' + (n || 0).toLocaleString('id-ID')
+const cmNum = (v: number) => Math.round(v * 10) / 10
+const cmStr = (v: number) => cmNum(v).toLocaleString('id-ID', { maximumFractionDigits: 1 })
+const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v))
+
+/** Kolom harga kecil "+Rp …" yang sama untuk semua harga tambahan. */
+function PriceInput({ value, onChange, label, plus = true }: { value: number; onChange: (v: number) => void; label: string; plus?: boolean }) {
+  return (
+    <span className="flex items-center gap-1 rounded-lg border border-border bg-background px-1.5 py-1 text-[11px] tabular-nums">
+      <span className="text-muted-foreground">{plus ? '+Rp' : 'Rp'}</span>
+      <input
+        type="number"
+        min={0}
+        step={1000}
+        value={value}
+        onClick={(e) => e.stopPropagation()}
+        onChange={(e) => onChange(Number(e.target.value))}
+        className="w-16 bg-transparent text-right font-bold outline-none"
+        aria-label={label}
+      />
+    </span>
+  )
+}
 
 // ---------------------------------------------------------------
 // Sampul kartu: tangkapan tampak depan model 3D (dirender sekali per warna, lalu diingat)
@@ -114,6 +137,8 @@ export function Mockup3DEditor({ item, onClose, onSave }: Props) {
   // PDH: tambahan harga pita reflektif per letak per pcs
   const [reflectivePrice, setReflectivePrice] = useState(item.reflectivePrice ?? 0)
   const [reflectivePiecePrice, setReflectivePiecePrice] = useState(item.reflectivePiecePrice ?? 0)
+  // Jas: tambahan harga bis per letak
+  const [bisPrices, setBisPrices] = useState<BisPrices>(item.bisPrices ?? {})
   const [preview, setPreview] = useState<SleeveId | undefined>(sleeves[0])
   const [shownSleeve, setShownSleeve] = useState<SleeveId | undefined>(sleeves[0])
   const view = modelVariant(model, preview)
@@ -175,12 +200,13 @@ export function Mockup3DEditor({ item, onClose, onSave }: Props) {
     }
   }, [status, preview])
 
-  // Garis bantu titik cetak: semua, atau hanya yang sedang dipilih. Letaknya dari lengan yang dipratinjau.
+  // Garis bantu titik cetak: semua, atau hanya yang sedang dipilih. Letak bawaan dari lengan yang dipratinjau;
+  // titik yang diatur sendiri (custom) memakai letak & ukurannya.
   const shownZones = useMemo(() => {
     const byId = new Map(zones.map((z) => [z.id, z]))
     return zones3d(view)
       .filter((z) => byId.has(z.id) && (!selectedZone || z.id === selectedZone))
-      .map((z) => ({ ...z, name: byId.get(z.id)!.name, price: byId.get(z.id)!.price }))
+      .map((z) => withSavedZone(z, byId.get(z.id)))
   }, [zones, selectedZone, view])
   const switching = !!preview && shownSleeve !== preview
   useEffect(() => {
@@ -195,6 +221,76 @@ export function Mockup3DEditor({ item, onClose, onSave }: Props) {
 
   const updateZone = (id: string, patch: Partial<PrintZone>) =>
     setZones((prev) => prev.map((z) => (z.id === id ? { ...z, ...patch } : z)))
+
+  /** Ukuran kotak pola satu sisi (cm), dari lengan yang dipratinjau. */
+  const polaRect = (s: ViewSide) => view.info.pola[SIDE_POLA[s]]!.rect_cm
+  /** Letak & ukuran titik dalam cm (pusat dari kiri-atas pola). */
+  const zoneCm = (z: PrintZone) => {
+    const [, , rw, rh] = polaRect(z.side)
+    return { w: (z.width / 100) * rw, h: (z.height / 100) * rh }
+  }
+  /** Ubah ukuran (cm): tetap di dalam pola, label "maks." ikut. */
+  const resizeZone = (z: PrintZone, wCm: number, hCm: number) => {
+    const [, , rw, rh] = polaRect(z.side)
+    const w = clamp(wCm, 1, rw)
+    const h = clamp(hCm, 1, rh)
+    const width = (w / rw) * 100
+    const height = (h / rh) * 100
+    updateZone(z.id, {
+      width,
+      height,
+      x: clamp(z.x, width / 2, 100 - width / 2),
+      y: clamp(z.y, height / 2, 100 - height / 2),
+      maxSizeCm: `${cmStr(w)}×${cmStr(h)} cm`,
+      custom: true,
+    })
+  }
+  /** Kembali ke letak & ukuran dari model 3D. */
+  const resetZone = (id: string) => {
+    const base = zones3d(view).find((z) => z.id === id)
+    if (base) setZones((prev) => prev.map((z) => (z.id === id ? { ...base, name: z.name, price: z.price } : z)))
+  }
+
+  // Seret kotak titik yang dipilih di model 3D (di luar kotak = memutar baju seperti biasa)
+  const drag = useRef<{ id: string; pointerId: number; ox: number; oy: number } | null>(null)
+  const zoneHit = (e: React.PointerEvent, z: PrintZone) => {
+    const hit = kaosRef.current?.pick(e.clientX, e.clientY)
+    if (!hit?.pola || POLA_SIDE[hit.pola] !== z.side) return null
+    const [rx, ry, rw, rh] = polaRect(z.side)
+    return { xCm: hit.xCm, yCm: hit.yCm, rx, ry, rw, rh }
+  }
+  const onPointerDownCapture = (e: React.PointerEvent) => {
+    const k = kaosRef.current
+    const z = zones.find((x) => x.id === selectedZone)
+    if (!k || !z || e.button > 0 || status !== 'ready') return
+    const h = zoneHit(e, z)
+    if (!h) return
+    const cx = h.rx + (z.x / 100) * h.rw
+    const cy = h.ry + (z.y / 100) * h.rh
+    const pad = 1.5
+    if (Math.abs(h.xCm - cx) > (z.width / 200) * h.rw + pad || Math.abs(h.yCm - cy) > (z.height / 200) * h.rh + pad) return
+    drag.current = { id: z.id, pointerId: e.pointerId, ox: h.xCm - cx, oy: h.yCm - cy }
+    k.controls.enabled = false
+    ;(e.currentTarget as HTMLElement).setPointerCapture(e.pointerId)
+  }
+  const onPointerMove = (e: React.PointerEvent) => {
+    const d = drag.current
+    const z = d && zones.find((x) => x.id === d.id)
+    if (!d || !z || e.pointerId !== d.pointerId) return
+    const h = zoneHit(e, z)
+    if (!h) return
+    updateZone(z.id, {
+      x: clamp(((h.xCm - d.ox - h.rx) / h.rw) * 100, z.width / 2, 100 - z.width / 2),
+      y: clamp(((h.yCm - d.oy - h.ry) / h.rh) * 100, z.height / 2, 100 - z.height / 2),
+      maxSizeCm: z.custom ? z.maxSizeCm : `${cmStr(zoneCm(z).w)}×${cmStr(zoneCm(z).h)} cm`,
+      custom: true,
+    })
+  }
+  const onPointerUp = (e: React.PointerEvent) => {
+    if (drag.current?.pointerId !== e.pointerId) return
+    drag.current = null
+    if (kaosRef.current) kaosRef.current.controls.enabled = true
+  }
 
   const pickZone = (z: PrintZone) => {
     setSelectedZone((prev) => (prev === z.id ? null : z.id))
@@ -244,6 +340,7 @@ export function Mockup3DEditor({ item, onClose, onSave }: Props) {
         sleevePrices: sleeves.length ? Object.fromEntries(sleeves.map((s) => [s, Number(sleevePrices[s]) || 0])) : item.sleevePrices,
         reflectivePrice: model.reflective ? Number(reflectivePrice) || 0 : item.reflectivePrice,
         reflectivePiecePrice: model.reflective ? Number(reflectivePiecePrice) || 0 : item.reflectivePiecePrice,
+        bisPrices: model.bis ? { edge: Number(bisPrices.edge) || 0, pockets: Number(bisPrices.pockets) || 0, sleeveRow: Number(bisPrices.sleeveRow) || 0 } : item.bisPrices,
         createdAt: item.createdAt || Date.now(),
       },
       openStudio,
@@ -315,7 +412,13 @@ export function Mockup3DEditor({ item, onClose, onSave }: Props) {
       {/* HP & tablet tegak: model 3D di atas, pengaturan di bawahnya; layar lebar: berdampingan */}
       <div className="relative flex min-h-0 flex-1 flex-col overflow-hidden lg:flex-row">
         {/* Pratinjau 3D */}
-        <main className="relative h-[42%] shrink-0 overflow-hidden bg-background lg:h-auto lg:flex-1">
+        <main
+          className="relative h-[42%] shrink-0 overflow-hidden bg-background lg:h-auto lg:flex-1"
+          onPointerDownCapture={onPointerDownCapture}
+          onPointerMove={onPointerMove}
+          onPointerUp={onPointerUp}
+          onPointerCancel={onPointerUp}
+        >
           <div ref={box} className="absolute inset-0" />
           {status === 'loading' && (
             <div className="pointer-events-none absolute inset-0 grid place-items-center">
@@ -332,9 +435,11 @@ export function Mockup3DEditor({ item, onClose, onSave }: Props) {
           )}
           {status === 'ready' && (
             <div className="pointer-events-none absolute bottom-3 left-1/2 w-max max-w-[calc(100%-1.5rem)] -translate-x-1/2 rounded-2xl border border-border bg-card/90 px-3.5 py-1.5 text-center text-[11px] leading-snug text-balance text-muted-foreground shadow-sm lg:bottom-4">
-              {isTouch
-                ? 'Geser untuk memutar · dua jari untuk menggeser · ketuk titik di daftar untuk melihat letaknya'
-                : 'Seret untuk memutar · klik kanan untuk menggeser · klik titik di daftar untuk melihat letaknya'}
+              {selectedZone
+                ? 'Seret kotak titik untuk memindahkannya · seret di luar kotak untuk memutar baju'
+                : isTouch
+                  ? 'Geser untuk memutar · dua jari untuk menggeser · ketuk titik di daftar untuk mengatur letaknya'
+                  : 'Seret untuk memutar · klik kanan untuk menggeser · klik titik di daftar untuk mengatur letaknya'}
             </div>
           )}
         </main>
@@ -555,6 +660,27 @@ export function Mockup3DEditor({ item, onClose, onSave }: Props) {
             </section>
           )}
 
+          {model.bis && (
+            <section className="space-y-2 border-b border-border p-4">
+              <div>
+                <p className="text-[12px] font-semibold">Harga bis</p>
+                <p className="text-[10px] text-muted-foreground">Ditambahkan ke harga per pcs untuk setiap letak bis yang dipilih pelanggan. Bis lengan dihitung per baris.</p>
+              </div>
+              {(
+                [
+                  ['edge', 'Tepi jas (kerah, lapel, kelim)'],
+                  ['pockets', 'Tepi saku'],
+                  ['sleeveRow', 'Lengan, per baris'],
+                ] as const
+              ).map(([k, label]) => (
+                <div key={k} className="flex items-center justify-between gap-2 rounded-xl border border-border bg-card px-2.5 py-2">
+                  <span className="min-w-0 truncate text-[12px] font-semibold">{label}</span>
+                  <PriceInput value={bisPrices[k] ?? 0} onChange={(v) => setBisPrices((p) => ({ ...p, [k]: v }))} label={`Harga bis ${label}`} />
+                </div>
+              ))}
+            </section>
+          )}
+
           {model.effects && (
             <section className="space-y-2 border-b border-border p-4">
               <div>
@@ -586,7 +712,9 @@ export function Mockup3DEditor({ item, onClose, onSave }: Props) {
           <section className="space-y-2 p-4">
             <div>
               <p className="text-[12px] font-semibold">Titik cetak & harga</p>
-              <p className="text-[10px] text-muted-foreground">Letak & ukuran mengikuti model 3D; ubah nama dan harganya di sini.</p>
+              <p className="text-[10px] text-muted-foreground">
+                Ubah nama dan harga tiap titik. Ketuk satu titik untuk mengatur ukurannya, lalu seret kotaknya di model 3D untuk memindahkan.
+              </p>
             </div>
             {SIDES.map((s) => {
               const list = zones.filter((z) => z.side === s)
@@ -628,8 +756,48 @@ export function Mockup3DEditor({ item, onClose, onSave }: Props) {
                         </div>
                         <p className="mt-1 px-1.5 text-[10px] text-muted-foreground">
                           Maks. {z.maxSizeCm ?? '—'} · {rupiah(z.price)} per pcs
+                          {z.custom && ' · letak diatur sendiri'}
                           {sleeves.length > 1 && !shortIds.has(z.id) && ' · hanya lengan 3/4 & panjang'}
                         </p>
+                        {on && (
+                          <div onClick={(e) => e.stopPropagation()} className="mt-2.5 space-y-2 border-t border-border px-1.5 pt-2.5">
+                            <div className="grid grid-cols-2 gap-2">
+                              {(['w', 'h'] as const).map((dim) => {
+                                const size = zoneCm(z)
+                                return (
+                                  <label key={dim} className="block">
+                                    <span className="mb-0.5 block text-[10px] text-muted-foreground">{dim === 'w' ? 'Lebar' : 'Tinggi'} (cm)</span>
+                                    <input
+                                      type="number"
+                                      min={1}
+                                      step={0.5}
+                                      value={cmNum(size[dim])}
+                                      onChange={(e) => {
+                                        const v = Number(e.target.value)
+                                        if (v > 0) resizeZone(z, dim === 'w' ? v : size.w, dim === 'h' ? v : size.h)
+                                      }}
+                                      className="w-full rounded-lg border border-border bg-background px-2 py-1.5 text-xs font-bold tabular-nums outline-none focus:border-foreground/40"
+                                    />
+                                  </label>
+                                )
+                              })}
+                            </div>
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="flex items-center gap-1.5 text-[10px] text-muted-foreground">
+                                <Move className="size-3" /> Seret kotaknya di model 3D untuk memindahkan
+                              </span>
+                              {z.custom && (
+                                <button
+                                  type="button"
+                                  onClick={() => resetZone(z.id)}
+                                  className="flex shrink-0 cursor-pointer items-center gap-1 rounded-full border border-border px-2 py-1 text-[10px] font-medium hover:border-foreground/35"
+                                >
+                                  <RotateCcw className="size-3" /> Bawaan
+                                </button>
+                              )}
+                            </div>
+                          </div>
+                        )}
                       </div>
                     )
                   })}

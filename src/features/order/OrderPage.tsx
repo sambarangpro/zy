@@ -52,7 +52,7 @@ function OrderForm({ product, design, order, setOrder }: { product: Product; des
   const fabricId = fabrics.some((f) => f.id === order.fabricId) ? order.fabricId! : fabrics[0]!.id
   const fabric = fabrics.find((f) => f.id === fabricId)!
   const sizes = sizesOf(order)
-  const q = quote(product, design.layers, sizes, fabricId, design.reflective)
+  const q = quote(product, design.layers, sizes, fabricId, design)
   const previews = useDesignPreviews(product, design)
   const [print, setPrint] = useState<'spk' | 'invoice' | null>(null)
   const [sending, setSending] = useState(false)
