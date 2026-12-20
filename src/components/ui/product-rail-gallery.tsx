@@ -541,6 +541,9 @@ const HOOK_STOP = 30;
 /** Kekakuan pegas saat baju kembali sesudah dilepas (rendah = lebih pelan & lembut). */
 const SOFT_RETURN = 20;
 
+/** Lama baju diam di tempat dilepas (mis. nyangkut di ujung) sebelum pulang sendiri, ms. */
+const REST_HOLD = 3000;
+
 export function ClothingRailHero({
   items,
   eyebrow,
@@ -697,7 +700,7 @@ export function ClothingRailHero({
         s.vtag[i] = (s.vtag[i] ?? 0) + tagA * sdt;
         s.tag[i] = clamp((s.tag[i] ?? 0) + (s.vtag[i] ?? 0) * sdt, -30, 30);
       }
-      // Saat kembali pelan sesudah dilepas, baju yang masih bertumpuk tidak saling dilempar
+      // Sesudah dilepas (selama diam di ujung maupun saat pulang), baju yang bertumpuk tidak saling dilempar
       // (itu yang membuat sentakan); pegas tiap baju sendiri yang merenggangkannya perlahan.
       for (let pass = 0; pass < (s.soft ? 0 : 2); pass++) {
         for (let i = 0; i < n - 1; i++) {
@@ -917,7 +920,7 @@ export function ClothingRailHero({
     pointer.current = { ...p, id: -1 };
     if (s.drag >= 0) {
       s.drag = -1;
-      s.free = performance.now() + 250;
+      s.free = performance.now() + REST_HOLD;
       s.soft = true;
       kick();
       return;
