@@ -49,6 +49,11 @@ export interface Product {
   reflectivePiecePrice?: number
   /** Kaos: lengan yang dipakai produk ini (diisi productFor). */
   sleeve?: SleeveId
+  /**
+   * Hanya etalase: tampil di rak & pop-up dengan tombol Konsultasi, belum bisa didesain
+   * di Studio (mis. menunggu model 3D-nya).
+   */
+  showcaseOnly?: boolean
   /** Foto gantung (rak) untuk produk foto. */
   rackFront?: string
   rackSide?: string
@@ -64,6 +69,7 @@ export const CATEGORY_LABEL: Record<GarmentType, string> = {
   jaket: 'Jaket',
   hoodie: 'Hoodie & Sweater',
   rompi: 'Rompi',
+  jas: 'Jas & Almamater',
 }
 
 const DEFAULT_DISCOUNTS = { d12: 5000, d50: 10000, d100: 15000 }
@@ -323,6 +329,7 @@ export function productIdOf(m: MockupTemplate): string {
 function categoryOf(m: MockupTemplate): GarmentType {
   const c = `${m.category} ${m.name}`.toLowerCase()
   if (/pdh|pdl|dinas/.test(c)) return 'pdh'
+  if (/almamater|blazer|\bjas\b/.test(c)) return 'jas'
   if (/polo/.test(c)) return 'polo'
   if (/kaos|t-?shirt/.test(c)) return 'kaos'
   if (/rompi|vest/.test(c)) return 'rompi'
@@ -366,6 +373,32 @@ function photoProduct(m: MockupTemplate): Product {
   }
 }
 
+/** Produk etalase saja: rekaman yang punya foto gantungan tapi belum punya foto/model untuk Studio. */
+function showcaseProduct(m: MockupTemplate): Product {
+  const category = categoryOf(m)
+  return {
+    id: `m-${m.id}`,
+    category,
+    name: m.name,
+    description: m.description ?? '',
+    details: [CATEGORY_LABEL[category], 'Desain 3D segera hadir'],
+    basePrice: m.basePrice || 0,
+    source: { type: 'photo', mockup: m },
+    colorSlots: [{ key: 'base', label: 'Seluruh kain', default: m.defaultBaseColor || '#ffffff' }],
+    sides: ['front'],
+    printZones: [],
+    showcaseOnly: true,
+    rackFront: assetUrl(m.hangerFrontImg),
+    rackSide: assetUrl(m.hangerSideImg),
+    rackBack: assetUrl(m.hangerBackImg),
+    discounts: {
+      d12: m.discount12 ?? DEFAULT_DISCOUNTS.d12,
+      d50: m.discount50 ?? DEFAULT_DISCOUNTS.d50,
+      d100: m.discount100 ?? DEFAULT_DISCOUNTS.d100,
+    },
+  }
+}
+
 /**
  * Susun katalog: hanya produk milik toko, yaitu model 3D (kaos, PDH) dan mockup foto dari Dasbor Admin.
  * Ilustrasi contoh bawaan (polo, rompi, jaket, dll.) tidak ditampilkan. Model 3D menggantikan mockup foto
@@ -379,6 +412,8 @@ export function buildCatalog(mockups: MockupTemplate[]): Product[] {
   const usable = (real.length ? real : photoMockups).filter((m) => m.frontImg)
   const replaced = new Set(usable.filter(replacedBy3D).map(categoryOf))
   const photos = usable.filter((m) => !replacedBy3D(m)).map(photoProduct)
+  // Etalase saja (belum bisa didesain): paling ujung rak
+  const showcase = real.filter((m) => !m.frontImg && m.hangerFrontImg && !replacedBy3D(m)).map(showcaseProduct)
   const arts = ART_SEEDS.filter((s) => s.model3d).map((s) =>
     artProduct(s, s.model3d ? models.find((m) => m.model3d === s.model3d) : undefined),
   )
@@ -386,7 +421,7 @@ export function buildCatalog(mockups: MockupTemplate[]): Product[] {
   const centre = arts.filter((p) => p.model3d && replaced.has(p.category))
   const rest = arts.filter((p) => !centre.includes(p))
   const mid = Math.floor(rest.length / 2)
-  return [...rest.slice(0, mid), ...centre, ...photos, ...rest.slice(mid)]
+  return [...rest.slice(0, mid), ...centre, ...photos, ...rest.slice(mid), ...showcase]
 }
 
 /**

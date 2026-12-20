@@ -14,7 +14,7 @@ const TABS: { key: ChartKey; label: string }[] = [
 
 export function chartFor(category?: GarmentType): ChartKey {
   if (category === 'rompi') return 'rompi'
-  if (category === 'pdh' || category === 'kemeja' || category === 'jaket') return 'pdh'
+  if (category === 'pdh' || category === 'kemeja' || category === 'jaket' || category === 'jas') return 'pdh'
   return 'kaos'
 }
 

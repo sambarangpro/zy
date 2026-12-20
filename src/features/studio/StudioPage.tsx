@@ -37,7 +37,9 @@ const FLAG_SVG = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(
 
 export function StudioPage({ productId }: { productId?: string }) {
   const { product: find, catalog, design, ready, setLastProductId } = useApp()
-  const product = find(productId) ?? (ready ? catalog[0] : undefined)
+  // Produk etalase saja belum punya kanvas: buka produk pertama yang bisa didesain
+  const found = find(productId)
+  const product = found && !found.showcaseOnly ? found : ready ? catalog.find((p) => !p.showcaseOnly) : undefined
 
   useEffect(() => {
     if (product) setLastProductId(product.id)

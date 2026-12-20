@@ -97,6 +97,17 @@ export function RackPage() {
           }
           detailAction={(item) => {
             const p = byId.get(item.id)
+            if (p?.showcaseOnly)
+              return (
+                <>
+                  <a href={waLink(`Halo ZY Clothes, saya mau tanya ${p.name}.`)} target="_blank" rel="noreferrer">
+                    <Button size="lg">
+                      <MessageCircle /> Konsultasi
+                    </Button>
+                  </a>
+                  {p.basePrice > 0 && <span className="self-center text-xs text-muted-foreground">mulai {rupiah(p.basePrice)} / pcs</span>}
+                </>
+              )
             return (
               <>
                 <Button size="lg" onClick={() => open(item)} className="group">

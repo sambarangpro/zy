@@ -5,6 +5,7 @@ import { rigFor } from '../lib/garmentRig'
 import { ProjectionPreview } from './ProjectionPreview'
 import { Mockup3DEditor, Mockup3DThumb } from './Mockup3DEditor'
 import { replacementOf } from '@/lib/catalog'
+import { assetUrl } from '@/lib/assets'
 import {
   saveMockup,
   deleteMockup,
@@ -5034,6 +5035,8 @@ export const MockupDashboard: React.FC<MockupDashboardProps> = ({
               const isStored = !is3D || getMockupList().some((m) => m.id === item.id)
               // Mockup foto yang di katalog sudah diganti model 3D (mis. foto PDH → PDH 3D)
               const replaced = replacementOf(item)
+              // Etalase saja: baru punya foto gantungan, belum bisa didesain (model 3D menyusul)
+              const showcase = !is3D && !item.frontImg && !!item.hangerFrontImg
 
               return (
                 <div
@@ -5049,9 +5052,9 @@ export const MockupDashboard: React.FC<MockupDashboardProps> = ({
                     <div className="aspect-4/3 rounded-2xl bg-secondary border border-border overflow-hidden p-2 flex items-center justify-center relative mb-3">
                       {is3D ? (
                         <Mockup3DThumb item={item} className="w-full h-full object-contain group-hover:scale-105 transition-transform" />
-                      ) : item.frontImg ? (
+                      ) : item.frontImg || showcase ? (
                         <img
-                          src={item.frontImg}
+                          src={item.frontImg || assetUrl(item.hangerFrontImg)}
                           alt={item.name}
                           className="w-full h-full object-contain group-hover:scale-105 transition-transform"
                         />
@@ -5074,6 +5077,8 @@ export const MockupDashboard: React.FC<MockupDashboardProps> = ({
                             <Box className="w-3 h-3" />
                             Model 3D · 4 Sisi
                           </>
+                        ) : showcase ? (
+                          'Etalase saja'
                         ) : (
                           `${anglesCount} Sisi Foto`
                         )}
@@ -5116,8 +5121,14 @@ export const MockupDashboard: React.FC<MockupDashboardProps> = ({
                         {item.name}
                       </h4>
                       <p className="text-xs font-semibold text-black pt-1">
-                        {formatRupiah(item.basePrice)}{' '}
-                        <span className="text-[10px] text-muted-foreground font-normal">/ pcs</span>
+                        {showcase && !item.basePrice ? (
+                          'Harga lewat konsultasi'
+                        ) : (
+                          <>
+                            {formatRupiah(item.basePrice)}{' '}
+                            <span className="text-[10px] text-muted-foreground font-normal">/ pcs</span>
+                          </>
+                        )}
                       </p>
                       {item.description && (
                         <p className="text-[11px] text-muted-foreground line-clamp-2 pt-0.5">
@@ -5129,16 +5140,22 @@ export const MockupDashboard: React.FC<MockupDashboardProps> = ({
 
                   {/* Card Action Buttons */}
                   <div className="pt-4 mt-3 border-t border-border flex flex-col gap-2">
-                    <button
-                      onClick={() => {
-                        setActiveMockupId(item.id)
-                        onSelectAndOpenCanvas(item.id)
-                      }}
-                      className="w-full py-2.5 px-3 bg-foreground hover:bg-foreground/85 text-white font-semibold rounded-full text-xs transition-colors flex items-center justify-center gap-1.5 cursor-pointer shadow-xs"
-                    >
-                      <Palette className="w-3.5 h-3.5" />
-                      Buka di Kanvas Desain
-                    </button>
+                    {showcase ? (
+                      <p className="w-full py-2.5 px-3 rounded-full text-xs text-center text-muted-foreground border border-dashed border-border">
+                        Tampil di rak · desain 3D menyusul
+                      </p>
+                    ) : (
+                      <button
+                        onClick={() => {
+                          setActiveMockupId(item.id)
+                          onSelectAndOpenCanvas(item.id)
+                        }}
+                        className="w-full py-2.5 px-3 bg-foreground hover:bg-foreground/85 text-white font-semibold rounded-full text-xs transition-colors flex items-center justify-center gap-1.5 cursor-pointer shadow-xs"
+                      >
+                        <Palette className="w-3.5 h-3.5" />
+                        Buka di Kanvas Desain
+                      </button>
+                    )}
 
                     <div className="flex gap-2">
                       <button
