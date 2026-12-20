@@ -75,7 +75,7 @@ export function Stage({ product, side, colors, layers, selectedId, onSelect, onP
   }, [product])
 
   // Gambar logo & font
-  const assetKey = layers.map((l) => (l.type === 'image' ? l.src.slice(-40) : l.type === 'text' ? `${l.font}${l.weight}` : '')).join('|')
+  const assetKey = layers.map((l) => (l.type === 'image' ? `${l.blend ?? ''}${l.src.slice(-40)}` : l.type === 'text' ? `${l.font}${l.weight}` : '')).join('|')
   useEffect(() => {
     let alive = true
     loadLayerAssets(layers, assets).then((a) => alive && setAssets(a))

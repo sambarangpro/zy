@@ -5,10 +5,10 @@
 // ==========================================================
 import type { PrintZone, ViewSide } from '@/types'
 import type { Product } from '@/lib/catalog'
-import { layerAspect, stitchColorsOf, type Design, type DesignLayer, type StitchColor, type TextLayer } from '@/lib/design'
+import { layerAspect, stitchColorsOf, type Design, type DesignLayer, type ImageBlend, type StitchColor, type TextLayer } from '@/lib/design'
 import { assetUrl } from '@/lib/assets'
 import { layerCm, reflectivePieces, seamInfo, SEAM_SIDES, SIDE_POLA, SIDE_VIEW, YOKE_KEY, type Model3DSpec, type View3D, type Viewer3D } from '@/lib/model3d'
-import { loadLayerAssets, paintLayer, type LayerAssets } from './render'
+import { imageKey, loadLayerAssets, paintLayer, type LayerAssets, type LayerImage } from './render'
 
 export interface ViewerOptions {
   quality?: 'auto' | '2k' | '4k'
@@ -192,7 +192,7 @@ export interface DrawDesignOptions {
 // Sumber gambar untuk drawLayer(): harus objek yang sama selama isinya sama, karena
 // penampil menyimpan hasil hitungan efek (relief bordir) per objek sumber.
 // ---------------------------------------------------------------
-const flipped = new WeakMap<HTMLImageElement, HTMLCanvasElement>()
+const flipped = new WeakMap<LayerImage, HTMLCanvasElement>()
 const textSources = new Map<string, HTMLCanvasElement>()
 
 function textSource(l: TextLayer) {
@@ -215,13 +215,13 @@ function textSource(l: TextLayer) {
 function layerSource(l: DesignLayer, assets: LayerAssets): CanvasImageSource | null {
   if (l.type === 'pita') return null
   if (l.type === 'text') return textSource(l)
-  const img = assets.images.get(l.src)
+  const img = assets.images.get(imageKey(l))
   if (!img || !l.flipX) return img ?? null
   let c = flipped.get(img)
   if (!c) {
     c = document.createElement('canvas')
-    c.width = img.naturalWidth
-    c.height = img.naturalHeight
+    c.width = img instanceof HTMLImageElement ? img.naturalWidth : img.width
+    c.height = img instanceof HTMLImageElement ? img.naturalHeight : img.height
     const g = c.getContext('2d')!
     g.scale(-1, 1)
     g.drawImage(img, -c.width, 0)
@@ -420,9 +420,9 @@ export function render3DSides(product: Product, design: Design, height: number, 
  * Warna-warna gambar untuk bordir (PDH): dipisah per warna, tiap warna diberi tusukan bawaan
  * (garis & huruf yang lebih sempit dari ±7 mm ditarik, bidang lebar diarsir, arah 45°).
  */
-export async function analyzeStitchColors(src: string, widthCm: number): Promise<StitchColor[]> {
-  const [{ analyzeColors }, img] = await Promise.all([import('@/lib/pdh3d'), loadLayerAssets([{ type: 'image', src } as DesignLayer])])
-  const el = img.images.get(src)
+export async function analyzeStitchColors(src: string, widthCm: number, blend?: ImageBlend): Promise<StitchColor[]> {
+  const [{ analyzeColors }, img] = await Promise.all([import('@/lib/pdh3d'), loadLayerAssets([{ type: 'image', src, blend } as DesignLayer])])
+  const el = img.images.get(imageKey({ src, blend }))
   if (!el) return []
   try {
     return analyzeColors(el).map((c) => ({ hex: c.hex, angle: 45, stitch: c.stroke * widthCm * 10 < 7 ? 'tarik' : 'arsir' }))

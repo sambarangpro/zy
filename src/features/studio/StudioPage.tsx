@@ -5,9 +5,9 @@ import { useApp } from '@/app/store'
 import { navigate } from '@/app/router'
 import { Button } from '@/components/ui/button'
 import { CATEGORY_LABEL, productFor, SIDE_LABEL, type Product } from '@/lib/catalog'
-import { finishFamily, isEmbroidery, isPita, layerAspect, techniqueLabel, type Design, type DesignLayer, type DesignReflective, type DesignSeam, type ReflectiveLayer, type Finish, type ImageLayer, type TextLayer } from '@/lib/design'
+import { finishFamily, isEmbroidery, isPita, layerAspect, techniqueLabel, type Design, type DesignLayer, type DesignReflective, type DesignSeam, type ReflectiveLayer, type Finish, type ImageLayer, type ImageBlend, type TextLayer } from '@/lib/design'
 import { garmentPrice, layerPrice, printCostPerPcs, reflectiveCostPerPcs } from '@/lib/pricing'
-import { readImageFile, removeWhiteBackground } from '@/lib/assets'
+import { readImageFile } from '@/lib/assets'
 import { luminance } from '@/features/garment-art/art-data'
 import { modelVariant, polaAspect, polaWidth, REFLECTIVE_OPTIONS, reflectiveOf, reflectiveStackCm, remapLayers, seamInfo, SEAM_LABEL, SEAM_SIDE_VIEW, SEAM_SIDES, SLEEVE_LABEL, sleevesOf, YOKE_KEY, type SeamSide, type SleeveId } from '@/lib/model3d'
 import { rupiah, uid, clamp } from '@/lib/format'
@@ -108,10 +108,10 @@ function Studio({ product: baseProduct, initial }: { product: Product; initial: 
   const findZone = (re: RegExp) => chosenZone ?? sideZones.find((z) => re.test(z.name))
 
   /** Warna bordir gambar (PDH): dipisah per warna, lebar dalam cm menentukan tusukan bawaannya. */
-  const analyzeFor = async (l: ImageLayer, src = l.src) => {
+  const analyzeFor = async (l: ImageLayer) => {
     const model = product.model3d
     if (!model) return undefined
-    const colors = await (await import('./render3d')).analyzeStitchColors(src, l.w * polaWidth(model, l.side))
+    const colors = await (await import('./render3d')).analyzeStitchColors(l.src, l.w * polaWidth(model, l.side), l.blend)
     return colors.length ? colors : undefined
   }
 
@@ -277,17 +277,13 @@ function Studio({ product: baseProduct, initial }: { product: Product; initial: 
       return next
     })
 
-  const removeWhite = async () => {
-    if (!selected || selected.type !== 'image') return
-    setBusy('Membersihkan latar…')
-    try {
-      const src = await removeWhiteBackground(selected.src)
-      // Warna bordir dihitung ulang dari gambar yang sudah bersih
-      const stitchColors = effects && selected.stitchColors?.length ? await analyzeFor(selected, src) : selected.stitchColors
-      patch(selected.id, { src, stitchColors })
-    } finally {
-      setBusy(null)
-    }
+  /** Campuran latar gambar (multiply = putih hilang, screen = hitam hilang); gambar asli tetap utuh. */
+  const setBlend = async (blend?: ImageBlend) => {
+    if (!selected || selected.type !== 'image' || selected.blend === blend) return
+    const next = { ...selected, blend }
+    // Warna bordir dihitung ulang dari gambar yang sudah meresap
+    const stitchColors = effects && selected.stitchColors?.length ? await analyzeFor(next) : selected.stitchColors
+    patch(selected.id, { blend, stitchColors })
   }
 
   // ---------- Warna ----------
@@ -496,7 +492,7 @@ function Studio({ product: baseProduct, initial }: { product: Product; initial: 
             onPatch={(p) => patch(selected.id, p)}
             onRemove={() => remove(selected.id)}
             onDuplicate={() => duplicate(selected.id)}
-            onRemoveWhite={removeWhite}
+            onBlend={setBlend}
             onFinish={effects ? (f) => setFinish(selected, f) : undefined}
             onPlace={onPlace}
           />

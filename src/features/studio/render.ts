@@ -10,11 +10,11 @@
 // ==========================================================
 import type { ColorablePart, GarmentRig, ViewSide } from '@/types'
 import type { Product } from '@/lib/catalog'
-import { layerAspect, TEXT_BOX, type DesignLayer, type TextLayer } from '@/lib/design'
+import { layerAspect, TEXT_BOX, type DesignLayer, type ImageLayer, type TextLayer } from '@/lib/design'
 import { drawWrapped, rigFor, wrapArea, wrapCells } from '@/lib/garmentRig'
 import { garmentSvg, silhouetteSvg, svgDataUrl } from '@/features/garment-art/art-svg'
 import { VB_H, VB_W } from '@/features/garment-art/art-data'
-import { assetUrl, loadImage } from '@/lib/assets'
+import { assetUrl, blendImage, loadImage } from '@/lib/assets'
 
 export interface GarmentBase {
   /** Lebar & tinggi bidang (piksel kerja). */
@@ -237,9 +237,15 @@ function drawText(ctx: CanvasRenderingContext2D, layer: TextLayer, width: number
   return total
 }
 
+/** Gambar logo siap digambar: foto asli, atau hasil campuran latar (multiply/screen). */
+export type LayerImage = HTMLImageElement | HTMLCanvasElement
+
 export interface LayerAssets {
-  images: Map<string, HTMLImageElement>
+  images: Map<string, LayerImage>
 }
+
+/** Kunci gambar lapisan di LayerAssets (gambar yang sama dengan campuran berbeda = kunci berbeda). */
+export const imageKey = (l: Pick<ImageLayer, 'src' | 'blend'>) => (l.blend ? `${l.blend}:${l.src}` : l.src)
 
 /** Muat semua gambar logo yang dipakai lapisan. */
 export async function loadLayerAssets(layers: DesignLayer[], prev?: LayerAssets): Promise<LayerAssets> {
@@ -247,9 +253,10 @@ export async function loadLayerAssets(layers: DesignLayer[], prev?: LayerAssets)
   const fonts = new Set<string>()
   await Promise.all(
     layers.map(async (l) => {
-      if (l.type === 'image' && !images.has(l.src)) {
+      if (l.type === 'image' && !images.has(imageKey(l))) {
         try {
-          images.set(l.src, await loadImage(l.src))
+          const img = await loadImage(l.src)
+          images.set(imageKey(l), (l.blend && blendImage(img, l.blend)) || img)
         } catch {
           /* gambar rusak: lewati */
         }
@@ -267,7 +274,7 @@ export function paintLayer(ctx: CanvasRenderingContext2D, layer: DesignLayer, wi
   ctx.rotate((layer.rotation * Math.PI) / 180)
   if (layer.flipX) ctx.scale(-1, 1)
   if (layer.type === 'image') {
-    const img = assets.images.get(layer.src)
+    const img = assets.images.get(imageKey(layer))
     if (img) {
       const height = width * layer.aspect
       ctx.drawImage(img, -width / 2, -height / 2, width, height)

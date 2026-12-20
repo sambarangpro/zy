@@ -73,9 +73,16 @@ interface LayerBase {
   locked?: boolean
 }
 
+/**
+ * Campuran gambar dengan kain (tanpa mengubah gambar asli):
+ * multiply = latar putih hilang, screen = latar hitam hilang.
+ */
+export type ImageBlend = 'multiply' | 'screen'
+
 export interface ImageLayer extends LayerBase {
   type: 'image'
   src: string
+  blend?: ImageBlend
   /** Rasio tinggi/lebar gambar asli. */
   aspect: number
 }

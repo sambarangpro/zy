@@ -1,3 +1,5 @@
+import type { ImageBlend } from '@/lib/design'
+
 /**
  * Alamat "/showrooms/x.png" di database berarti "folder public/showrooms".
  * Di GitHub Pages situs ada di sub-folder (/zy/), jadi alamat yang diawali "/"
@@ -52,21 +54,50 @@ export async function readImageFile(file: File, maxSide = 1400): Promise<{ src: 
   return { src: canvas.toDataURL('image/png'), width: canvas.width, height: canvas.height }
 }
 
-/** Hapus latar putih/terang dari logo (piksel > 230 jadi transparan, 212–230 dihaluskan). */
-export async function removeWhiteBackground(src: string): Promise<string> {
-  const img = await loadImage(src)
+const blended = { multiply: new WeakMap<HTMLImageElement, HTMLCanvasElement>(), screen: new WeakMap<HTMLImageElement, HTMLCanvasElement>() }
+
+/**
+ * Gambar yang "meresap" ke kain, seperti mode campuran layer:
+ * multiply → putih jadi tembus, screen → hitam jadi tembus. Warna lain ikut menipis
+ * sesuai terangnya (bukan dipotong), jadi tepi & bayangan tetap halus.
+ * Gambar asli tidak diubah; hasil disimpan per gambar. Null bila piksel tak boleh dibaca.
+ */
+export function blendImage(img: HTMLImageElement, mode: ImageBlend): HTMLCanvasElement | null {
+  const done = blended[mode].get(img)
+  if (done) return done
   const canvas = document.createElement('canvas')
   canvas.width = img.naturalWidth
   canvas.height = img.naturalHeight
-  const ctx = canvas.getContext('2d')!
+  const ctx = canvas.getContext('2d', { willReadFrequently: true })!
   ctx.drawImage(img, 0, 0)
-  const data = ctx.getImageData(0, 0, canvas.width, canvas.height)
+  let data: ImageData
+  try {
+    data = ctx.getImageData(0, 0, canvas.width, canvas.height)
+  } catch {
+    return null
+  }
   const px = data.data
   for (let i = 0; i < px.length; i += 4) {
-    const light = Math.min(px[i]!, px[i + 1]!, px[i + 2]!)
-    if (light > 230) px[i + 3] = 0
-    else if (light > 212) px[i + 3] = Math.round(px[i + 3]! * ((230 - light) / 18))
+    const r = px[i]!, g = px[i + 1]!, b = px[i + 2]!
+    if (mode === 'multiply') {
+      // Seberapa jauh dari putih; warna dihitung ulang agar di atas putih tetap sama persis
+      const a = (255 - Math.min(r, g, b)) / 255
+      if (a <= 0) { px[i + 3] = 0; continue }
+      px[i] = 255 - (255 - r) / a
+      px[i + 1] = 255 - (255 - g) / a
+      px[i + 2] = 255 - (255 - b) / a
+      px[i + 3] = px[i + 3]! * a
+    } else {
+      // Seberapa jauh dari hitam; di atas hitam tetap sama persis
+      const a = Math.max(r, g, b) / 255
+      if (a <= 0) { px[i + 3] = 0; continue }
+      px[i] = r / a
+      px[i + 1] = g / a
+      px[i + 2] = b / a
+      px[i + 3] = px[i + 3]! * a
+    }
   }
   ctx.putImageData(data, 0, 0)
-  return canvas.toDataURL('image/png')
+  blended[mode].set(img, canvas)
+  return canvas
 }

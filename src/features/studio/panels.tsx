@@ -13,7 +13,6 @@ import {
   FlipHorizontal2,
   Lock,
   LockOpen,
-  Eraser,
   Trash2,
   Type,
   UserRound,
@@ -39,6 +38,7 @@ import {
   type DesignSeam,
   type ReflectiveLayer,
   type Finish,
+  type ImageBlend,
   type ImageLayer,
   type Stitch,
   type StitchColor,
@@ -698,6 +698,37 @@ function IconBtn({ label, onClick, children, active }: { label: string; onClick:
 // ---------------------------------------------------------------
 const TEXT_COLORS = ['#ffffff', '#0a0a0c', '#c9a227', '#b91c1c', '#1e293b', '#9ca3af']
 
+const BLENDS: { key?: ImageBlend; label: string; hint: string }[] = [
+  { label: 'Biasa', hint: 'Asli' },
+  { key: 'multiply', label: 'Hapus putih', hint: 'Multiply' },
+  { key: 'screen', label: 'Hapus hitam', hint: 'Screen' },
+]
+
+/** Latar gambar: putih/hitam bawaan gambar meresap ke kain (seperti mode campuran layer). */
+function BlendPicker({ layer, onBlend }: { layer: ImageLayer; onBlend: (blend?: ImageBlend) => void }) {
+  return (
+    <div className="space-y-2">
+      <p className="text-xs text-muted-foreground">Latar gambar</p>
+      <div className="grid grid-cols-3 gap-1.5">
+        {BLENDS.map((b) => (
+          <button
+            key={b.key ?? 'normal'}
+            onClick={() => onBlend(b.key)}
+            aria-pressed={layer.blend === b.key}
+            className={cn(
+              'min-h-9 cursor-pointer rounded-2xl border px-2 py-1.5 text-xs leading-tight transition-colors',
+              layer.blend === b.key ? 'border-foreground bg-foreground text-background' : 'border-foreground/12 hover:border-foreground/35',
+            )}
+          >
+            {b.label}
+            <span className="block pt-0.5 text-[0.65rem] opacity-60">{b.hint}</span>
+          </button>
+        ))}
+      </div>
+    </div>
+  )
+}
+
 export function LayerProps({
   layer,
   product,
@@ -706,7 +737,7 @@ export function LayerProps({
   onPatch,
   onRemove,
   onDuplicate,
-  onRemoveWhite,
+  onBlend,
   onFinish,
   onPlace,
 }: {
@@ -717,7 +748,8 @@ export function LayerProps({
   onPatch: (patch: Partial<DesignLayer>) => void
   onRemove: () => void
   onDuplicate: () => void
-  onRemoveWhite: () => void
+  /** Campuran latar gambar (kosong = biasa). */
+  onBlend: (blend?: ImageBlend) => void
   /** PDH 3D: ganti teknik rinci (kosong = tanpa efek). Ada = panel memakai urutan langkah 1–4. */
   onFinish?: (finish?: Finish) => void
   /** Pindahkan desain ke titik cetak. */
@@ -783,7 +815,7 @@ export function LayerProps({
           onCommit={onCommit}
           onPatch={onPatch}
           onFinish={onFinish}
-          onRemoveWhite={onRemoveWhite}
+          onBlend={onBlend}
         />
       ) : (
         <>
@@ -801,11 +833,7 @@ export function LayerProps({
             <Slider label="Ukuran" value={Math.round(layer.w * 100)} min={3} max={100} suffix="%" onChange={(v) => onPreview({ w: v / 100 })} onCommit={onCommit} />
           )}
 
-          {layer.type === 'image' && (
-            <Button variant="outline" size="sm" className="w-full" onClick={onRemoveWhite}>
-              <Eraser /> Hapus latar putih logo
-            </Button>
-          )}
+          {layer.type === 'image' && <BlendPicker layer={layer} onBlend={onBlend} />}
         </>
       )}
 
@@ -990,7 +1018,7 @@ function FinishSteps({
   onCommit,
   onPatch,
   onFinish,
-  onRemoveWhite,
+  onBlend,
 }: {
   layer: DesignLayer
   cmPerUnit: number
@@ -1000,7 +1028,8 @@ function FinishSteps({
   onCommit: () => void
   onPatch: (patch: Partial<DesignLayer>) => void
   onFinish: (finish?: Finish) => void
-  onRemoveWhite: () => void
+  /** Campuran latar gambar (kosong = biasa). */
+  onBlend: (blend?: ImageBlend) => void
 }) {
   const embroidery = isEmbroidery(layer.finish)
   const colors = stitchColorsOf(layer) ?? []
@@ -1033,11 +1062,9 @@ function FinishSteps({
         <StepHead n={1}>{layer.type === 'image' ? 'Gambar' : 'Teks'}</StepHead>
         {layer.type === 'text' ? (
           <TextFields layer={layer} onPreview={onPreview} onCommit={onCommit} onPatch={onPatch} />
-        ) : (
-          <Button variant="outline" size="sm" className="w-full" onClick={onRemoveWhite}>
-            <Eraser /> Hapus latar putih logo
-          </Button>
-        )}
+        ) : layer.type === 'image' ? (
+          <BlendPicker layer={layer} onBlend={onBlend} />
+        ) : null}
       </section>
 
       <section className="space-y-3">
