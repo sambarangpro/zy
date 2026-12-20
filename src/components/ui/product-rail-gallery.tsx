@@ -967,12 +967,12 @@ export function ClothingRailHero({
       >
         <div aria-hidden="true" data-rail className="pointer-events-none absolute inset-x-0 z-0" style={{ top: railY - railR, height: railR * 2 }}>
           <div className="absolute inset-x-0 h-3 rounded-full bg-foreground/10 blur-[5px]" style={{ top: railR * 2 + 1 }} />
+          {/* Batang logam: kilap dari atas ke bawah, tanpa garis tegak */}
           <div className="absolute inset-0 rounded-full" style={{ background: "linear-gradient(to bottom, color-mix(in oklab, var(--color-muted-foreground) 35%, white) 0%, white 18%, color-mix(in oklab, var(--color-muted-foreground) 70%, white) 38%, var(--color-muted-foreground) 62%, color-mix(in oklab, var(--color-muted-foreground) 55%, black) 100%)", boxShadow: "0 1px 0 color-mix(in oklab, var(--color-foreground) 18%, transparent)" }} />
-          <div className="absolute inset-0 rounded-full opacity-40 mix-blend-overlay" style={{ background: "repeating-linear-gradient(90deg, transparent 0 2px, color-mix(in oklab, white 40%, transparent) 2px 3px, transparent 3px 7px)" }} />
+          {/* Pengait ujung dari kayu (senada gantungan baju) */}
           {[0, 1].map((side) => (
-            <div key={side} className="absolute top-1/2 h-7 w-4 -translate-y-1/2 rounded-[3px]" style={{ [side ? "right" : "left"]: 6, background: "linear-gradient(to right, color-mix(in oklab, var(--color-muted-foreground) 60%, white), var(--color-muted-foreground) 55%, color-mix(in oklab, var(--color-muted-foreground) 60%, black))", boxShadow: "0 3px 6px color-mix(in oklab, var(--color-foreground) 18%, transparent)" }}>
-              <span className="absolute left-1/2 top-1 size-1 -translate-x-1/2 rounded-full bg-foreground/35" />
-              <span className="absolute bottom-1 left-1/2 size-1 -translate-x-1/2 rounded-full bg-foreground/35" />
+            <div key={side} className="absolute top-1/2 h-8 w-5 -translate-y-1/2 rounded-[5px]" style={{ [side ? "right" : "left"]: 4, background: "radial-gradient(120% 90% at 35% 25%, #ecd2ab 0%, #d6ae7b 45%, #b98a54 80%, #9c7040 100%)", boxShadow: "inset 0 1px 0 rgb(255 255 255 / 0.35), inset 0 -1px 2px rgb(80 50 20 / 0.25), 0 3px 6px rgb(0 0 0 / 0.18)" }}>
+              <span className="absolute left-1/2 top-1/2 size-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full" style={{ background: "radial-gradient(circle at 35% 30%, #ffffff 0%, #d9dde1 45%, #8e949b 100%)", boxShadow: "0 0 0 1px rgb(90 60 30 / 0.25)" }} />
             </div>
           ))}
         </div>
