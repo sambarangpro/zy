@@ -517,10 +517,12 @@ type Sim = {
   swing: number[]; vswing: number[];
   tag: number[]; vtag: number[];
   drag: number; grab: number; free: number; last: number; raf: number;
+  /** Sedang kembali pelan setelah baju yang diseret dilepas. */
+  soft: boolean;
 };
 
 function emptySim(): Sim {
-  return { x: [], vx: [], tx: [], px: [], turn: [], vturn: [], tturn: [], swing: [], vswing: [], tag: [], vtag: [], drag: -1, grab: 0, free: 0, last: 0, raf: 0 };
+  return { x: [], vx: [], tx: [], px: [], turn: [], vturn: [], tturn: [], swing: [], vswing: [], tag: [], vtag: [], drag: -1, grab: 0, free: 0, last: 0, raf: 0, soft: false };
 }
 
 function footprint(h: number, angle: number, sideW = 0.4) {
@@ -528,6 +530,16 @@ function footprint(h: number, angle: number, sideW = 0.4) {
   const ease = e * e * (3 - 2 * e);
   return h * ASPECT * (sideW + (0.94 - sideW) * ease);
 }
+
+/**
+ * Pengait hanger (di tengah atas tiap baju) paling jauh sampai sini dari tepi batang:
+ * tepat di sisi dalam pengait kayu (left/right 4 px + lebar 20 px) + tebal kawat hanger.
+ * Badan baju boleh menjorok melewati pengait atau keluar bingkai; hanya kaitnya yang nyangkut.
+ */
+const HOOK_STOP = 30;
+
+/** Kekakuan pegas saat baju kembali sesudah dilepas (rendah = lebih pelan & lembut). */
+const SOFT_RETURN = 20;
 
 export function ClothingRailHero({
   items,
@@ -616,6 +628,9 @@ export function ClothingRailHero({
     return feet.map((f) => { const x = cursor + f / 2; cursor += f; return x; });
   }, [items, sideWidths]);
 
+  /** Tujuan akhir tiap baju: kait hanger tetap di batang, di antara kedua pengait kayu. */
+  const settle = React.useCallback((xs: number[], width: number) => xs.map((x) => clamp(x, HOOK_STOP, width - HOOK_STOP)), []);
+
   const paint = React.useCallback((i: number) => {
     const s = sim.current;
     const { h } = live.current.size;
@@ -654,7 +669,7 @@ export function ClothingRailHero({
     const n = live.current.count;
     const dt = s.last ? Math.min(0.034, (now - s.last) / 1000) : 1 / 60;
     s.last = now;
-    const { h, width, carousel } = live.current.size;
+    const { h, width } = live.current.size;
     let busy = false;
     const sub = 2;
     const sdt = dt / sub;
@@ -663,8 +678,10 @@ export function ClothingRailHero({
         const before = s.vx[i] ?? 0;
         if (i !== s.drag) {
           const restoring = now > s.free;
-          const stiff = restoring ? 130 : 0;
-          const damp = restoring ? 2 * Math.sqrt(130) * 0.86 : 3.2;
+          // Setelah dilepas: pegas lunak & teredam penuh, jadi baju meluncur pulang pelan tanpa menyentak.
+          const k = s.soft ? SOFT_RETURN : 130;
+          const stiff = restoring ? k : 0;
+          const damp = restoring ? 2 * Math.sqrt(k) * (s.soft ? 1 : 0.86) : 3.2;
           const ax = -stiff * ((s.x[i] ?? 0) - (s.tx[i] ?? 0)) - damp * before;
           s.vx[i] = before + ax * sdt;
           s.x[i] = (s.x[i] ?? 0) + (s.vx[i] ?? 0) * sdt;
@@ -680,16 +697,21 @@ export function ClothingRailHero({
         s.vtag[i] = (s.vtag[i] ?? 0) + tagA * sdt;
         s.tag[i] = clamp((s.tag[i] ?? 0) + (s.vtag[i] ?? 0) * sdt, -30, 30);
       }
-      for (let pass = 0; pass < 2; pass++) {
+      // Saat kembali pelan sesudah dilepas, baju yang masih bertumpuk tidak saling dilempar
+      // (itu yang membuat sentakan); pegas tiap baju sendiri yang merenggangkannya perlahan.
+      for (let pass = 0; pass < (s.soft ? 0 : 2); pass++) {
         for (let i = 0; i < n - 1; i++) {
           const a = s.x[i] ?? 0;
-          const b = s.x[i + 1] ?? 0;
-          const minGap = (footprint(h, s.turn[i] ?? REST, live.current.sideWidths[i]) + footprint(h, s.turn[i + 1] ?? REST, live.current.sideWidths[i + 1])) / 2 + h * 0.012;
-          const overlap = minGap - (b - a);
+          const b2 = s.x[i + 1] ?? 0;
+          // Saling dorong, tetapi tidak pernah menuntut jarak lebih lebar dari susunan diamnya
+          // (di HP kait yang tertahan di ujung boleh membuat baju sedikit bertumpuk).
+          const full = (footprint(h, s.turn[i] ?? REST, live.current.sideWidths[i]) + footprint(h, s.turn[i + 1] ?? REST, live.current.sideWidths[i + 1])) / 2 + h * 0.012;
+          const minGap = Math.min(full, Math.max(0, (s.tx[i + 1] ?? 0) - (s.tx[i] ?? 0)));
+          const overlap = minGap - (b2 - a);
           if (overlap <= 0) continue;
-          if (i === s.drag) s.x[i + 1] = b + overlap;
+          if (i === s.drag) s.x[i + 1] = b2 + overlap;
           else if (i + 1 === s.drag) s.x[i] = a - overlap;
-          else { s.x[i] = a - overlap / 2; s.x[i + 1] = b + overlap / 2; }
+          else { s.x[i] = a - overlap / 2; s.x[i + 1] = b2 + overlap / 2; }
           const va = s.vx[i] ?? 0;
           const vb = s.vx[i + 1] ?? 0;
           if (va > vb) {
@@ -699,12 +721,11 @@ export function ClothingRailHero({
           }
         }
       }
-      if (!carousel && n > 0) {
-        const edge = h * 0.06;
-        const first = edge + footprint(h, s.turn[0] ?? REST, live.current.sideWidths[0]) / 2;
-        const last = width - edge - footprint(h, s.turn[n - 1] ?? REST, live.current.sideWidths[n - 1]) / 2;
-        if ((s.x[0] ?? 0) < first) { s.x[0] = first; s.vx[0] = Math.abs(s.vx[0] ?? 0) * 0.3; }
-        if ((s.x[n - 1] ?? 0) > last) { s.x[n - 1] = last; s.vx[n - 1] = -Math.abs(s.vx[n - 1] ?? 0) * 0.3; }
+      // Kait hanger nyangkut di pengait ujung: baju yang diseret tetap sampai ke ujung (badannya
+      // boleh menimpa tetangga yang sudah mentok), memantul sedikit lalu diam.
+      for (let i = 0; i < n; i++) {
+        if ((s.x[i] ?? 0) < HOOK_STOP) { s.x[i] = HOOK_STOP; s.vx[i] = Math.abs(s.vx[i] ?? 0) * 0.3; }
+        else if ((s.x[i] ?? 0) > width - HOOK_STOP) { s.x[i] = width - HOOK_STOP; s.vx[i] = -Math.abs(s.vx[i] ?? 0) * 0.3; }
       }
     }
     for (let i = 0; i < n; i++) {
@@ -714,7 +735,7 @@ export function ClothingRailHero({
     if (s.drag >= 0 || now < s.free) busy = true;
     if (busy) s.raf = requestAnimationFrame(step);
     else {
-      s.raf = 0; s.last = 0;
+      s.raf = 0; s.last = 0; s.soft = false;
       for (let i = 0; i < n; i++) { if (now > s.free) s.x[i] = s.tx[i] ?? 0; s.swing[i] = 0; s.vswing[i] = 0; s.tag[i] = 0; s.vtag[i] = 0; paint(i); }
     }
   }, [paint]);
@@ -739,10 +760,11 @@ export function ClothingRailHero({
     if (!size.width) return;
     const s = sim.current;
     const front = size.carousel ? (active ?? live.current.carouselIndex) : active;
-    const xs = targets(size.h, size.width, size.carousel, front);
+    const shift = size.carousel ? pointer.current.swipe : 0;
+    const xs = settle(targets(size.h, size.width, size.carousel, front).map((x) => x + shift), size.width);
     const fresh = s.x.length !== count;
     for (let i = 0; i < count; i++) {
-      s.tx[i] = (xs[i] ?? 0) + (size.carousel ? pointer.current.swipe : 0);
+      s.tx[i] = xs[i] ?? 0;
       s.tturn[i] = i === front ? 0 : REST;
       if (fresh || reduced) {
         s.x[i] = s.tx[i] ?? 0; s.vx[i] = 0; s.px[i] = 0;
@@ -752,7 +774,7 @@ export function ClothingRailHero({
     }
     if (fresh) { s.x.length = count; for (let i = 0; i < count; i++) paint(i); }
     kick();
-  }, [size, active, count, reduced, targets, paint, kick]);
+  }, [size, active, count, reduced, targets, settle, paint, kick]);
 
   const brushed = React.useRef(false);
   React.useEffect(() => {
@@ -842,6 +864,7 @@ export function ClothingRailHero({
         if (stage.isConnected) stage.setPointerCapture(event.pointerId);
         if (!live.current.size.carousel && p.index >= 0) {
           s.drag = p.index;
+          s.soft = false;
           s.grab = (event.clientX - stage.getBoundingClientRect().left) - (s.x[p.index] ?? 0);
         }
       }
@@ -857,8 +880,10 @@ export function ClothingRailHero({
           kick();
         } else if (live.current.size.carousel) {
           p.swipe = dx;
-          const xs = targets(live.current.size.h, live.current.size.width, true, live.current.active ?? live.current.carouselIndex);
-          for (let i = 0; i < live.current.count; i++) s.tx[i] = (xs[i] ?? 0) + dx;
+          const { h: sh, width: sw } = live.current.size;
+          const front = live.current.active ?? live.current.carouselIndex;
+          const xs = settle(targets(sh, sw, true, front).map((x) => x + dx), sw);
+          for (let i = 0; i < live.current.count; i++) s.tx[i] = xs[i] ?? 0;
           kick();
         }
       }
@@ -892,7 +917,8 @@ export function ClothingRailHero({
     pointer.current = { ...p, id: -1 };
     if (s.drag >= 0) {
       s.drag = -1;
-      s.free = performance.now() + 700;
+      s.free = performance.now() + 250;
+      s.soft = true;
       kick();
       return;
     }
