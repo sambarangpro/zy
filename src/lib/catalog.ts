@@ -311,8 +311,8 @@ const replacedBy3D = (m: MockupTemplate) => !!replacementOf(m)
 
 /**
  * Rekaman admin bawaan untuk tiap model 3D (dipakai bila admin belum menyimpan versinya sendiri).
- * Bila model 3D menggantikan mockup foto (mis. PDH), harga, deskripsi, diskon, dan foto
- * gantungannya diambil dari mockup foto itu, jadi katalog & rak tetap sama seperti sebelumnya.
+ * Bila model 3D menggantikan mockup foto (mis. PDH), harga, deskripsi, diskon, foto
+ * gantungan, dan foto katalognya diambil dari mockup foto itu, jadi katalog & rak tetap sama seperti sebelumnya.
  */
 export function builtinMockups(stored: MockupTemplate[] = []): MockupTemplate[] {
   return ART_SEEDS.filter((s) => s.model3d).map((s) => {
@@ -330,6 +330,7 @@ export function builtinMockups(stored: MockupTemplate[] = []): MockupTemplate[] 
       hangerFrontImg: donor?.hangerFrontImg,
       hangerSideImg: donor?.hangerSideImg,
       hangerBackImg: donor?.hangerBackImg,
+      catalogPhotos: donor?.catalogPhotos,
       discount12: donor?.discount12 ?? DEFAULT_DISCOUNTS.d12,
       discount50: donor?.discount50 ?? DEFAULT_DISCOUNTS.d50,
       discount100: donor?.discount100 ?? DEFAULT_DISCOUNTS.d100,

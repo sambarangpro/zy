@@ -46,8 +46,8 @@ export interface ClothingRailHeroProps extends React.ComponentProps<"section"> {
   brand?: React.ReactNode;
   /** Shown under the rail while nothing is turned to the front. */
   caption?: string;
-  /** Call to action rendered under the caption. */
-  action?: React.ReactNode;
+  /** Call to action rendered under the caption; as a function it receives the piece facing the front (or null). */
+  action?: React.ReactNode | ((current: RailGarment | null) => React.ReactNode);
   /** Call to action rendered inside the detail view of the lifted piece. */
   detailAction?: (item: RailGarment, index: number) => React.ReactNode;
   /** Turns the pieces to the front one by one until the visitor interacts. */
@@ -807,9 +807,12 @@ export function ClothingRailHero({
   }, [impulse]);
 
   const stop = React.useCallback(() => setPlaying(false), []);
+  // Putaran otomatis ditahan selama tetikus berada di atas tombol di bawah rak, supaya tombol
+  // milik baju yang sedang di depan (mis. "Lihat katalog") tidak hilang saat hendak ditekan.
+  const [held, setHeld] = React.useState(false);
 
   React.useEffect(() => {
-    if (!playing || reduced || openIndex !== null || count === 0 || !size.width) return;
+    if (!playing || held || reduced || openIndex !== null || count === 0 || !size.width) return;
     const first = window.setTimeout(function advance() {
       const current = live.current.active;
       choose(current === null ? 0 : (current + 1) % live.current.count);
@@ -817,7 +820,7 @@ export function ClothingRailHero({
     }, active === null ? 1100 : interval);
     let timer = first;
     return () => window.clearTimeout(timer);
-  }, [playing, reduced, openIndex, count, interval, size.width, choose, active]);
+  }, [playing, held, reduced, openIndex, count, interval, size.width, choose, active]);
 
   const open = React.useCallback((index: number) => {
     stop();
@@ -1076,12 +1079,18 @@ export function ClothingRailHero({
         </div>
       )}
 
-      <div className="relative z-10 flex flex-col items-center gap-4 px-6 pb-8 pt-4 text-center">
+      <div
+        className="relative z-10 flex flex-col items-center gap-4 px-6 pb-8 pt-4 text-center"
+        onPointerEnter={(event) => { if (event.pointerType === "mouse") setHeld(true); }}
+        onPointerLeave={(event) => { if (event.pointerType === "mouse") setHeld(false); }}
+        onPointerDown={stop}
+        onFocus={stop}
+      >
         <div id={`${uid}-caption`} aria-live="polite" className="min-h-[3.25rem]">
           <p key={current?.id ?? "caption"} className="animate-in fade-in text-sm font-medium [animation-duration:300ms] motion-reduce:animate-none">{current ? current.name : caption}</p>
           {current?.description && <p key={`${current.id}-d`} className="mx-auto mt-1 max-w-[42ch] text-[13px] leading-relaxed text-muted-foreground">{current.description}</p>}
         </div>
-        {action}
+        {typeof action === "function" ? action(current) : action}
       </div>
 
       {openIndex !== null && openItem && (

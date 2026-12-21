@@ -1,5 +1,5 @@
 // ==========================================================
-// BERANDA — logo, rak gantungan baju, lalu tombol Konsultasi. Tanpa header.
+// BERANDA — logo, rak gantungan baju, lalu tombol Konsultasi (+ Lihat katalog baju yang di depan). Tanpa header.
 // ==========================================================
 import { useEffect, useMemo, useState } from 'react'
 import { ArrowRight, Images, MessageCircle } from 'lucide-react'
@@ -68,11 +68,12 @@ export function RackPage() {
   const byId = useMemo(() => new Map(catalog.map((p) => [p.id, p])), [catalog])
   const [catalogOf, setCatalogOf] = useState<Product | null>(null)
 
-  /** Tombol "Lihat katalog" di pop-up, bila produk itu punya foto model & varian. */
+  /** Tombol "Lihat katalog" (di bawah rak & di pop-up), bila produk itu punya foto model & varian. */
   const catalogButton = (p: Product | undefined) =>
     p?.catalogPhotos?.length ? (
       <Button size="lg" variant="outline" onClick={() => setCatalogOf(p)}>
-        <Images /> Lihat katalog
+        <Images /> <span className="sm:hidden">Katalog</span>
+        <span className="hidden sm:inline">Lihat katalog</span>
         <span className="text-xs text-muted-foreground tabular-nums">{p.catalogPhotos.length}</span>
       </Button>
     ) : null
@@ -99,13 +100,18 @@ export function RackPage() {
           labels={LABELS}
           brand={logo}
           caption="Geser rak, sentuh baju untuk melihatnya."
-          action={
-            <a href={waLink()} target="_blank" rel="noreferrer">
-              <Button size="lg">
-                <MessageCircle /> Konsultasi
-              </Button>
-            </a>
-          }
+          action={(current) => (
+            // Konsultasi + katalog baju yang sedang di depan rak, supaya pengunjung baru langsung
+            // melihat foto model & varian tanpa harus tahu bajunya bisa diketuk
+            <div className="flex items-center justify-center gap-3">
+              <a href={waLink()} target="_blank" rel="noreferrer">
+                <Button size="lg">
+                  <MessageCircle /> Konsultasi
+                </Button>
+              </a>
+              {current && catalogButton(byId.get(current.id))}
+            </div>
+          )}
           detailAction={(item) => {
             const p = byId.get(item.id)
             if (p?.showcaseOnly)
