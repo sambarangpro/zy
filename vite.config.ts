@@ -52,6 +52,46 @@ function mockupPersistencePlugin() {
         }
       })
 
+      // Portofolio dari Dasbor Admin -> public/portfolio-db.json + foto di public/portfolio/ (ikut terbit setelah commit).
+      // Foto baru datang sebagai data URL; ditulis jadi file, di data diganti path-nya.
+      server.middlewares.use('/api/portfolio', (req: any, res: any) => {
+        if (req.method !== 'POST') {
+          res.statusCode = 405
+          res.end('Method Not Allowed')
+          return
+        }
+        let body = ''
+        req.on('data', (chunk: any) => {
+          body += chunk
+        })
+        req.on('end', () => {
+          try {
+            const items = JSON.parse(body)
+            if (!Array.isArray(items)) throw new Error('Data portofolio tidak sah')
+            const dir = path.resolve(__dirname, 'public', 'portfolio')
+            fs.mkdirSync(dir, { recursive: true })
+            const safe = (v: string) => String(v).replace(/[^a-z0-9_-]/gi, '').slice(0, 40) || 'item'
+            for (const item of items) {
+              item.photos = (Array.isArray(item.photos) ? item.photos : []).map((src: string, i: number) => {
+                const m = /^data:image\/(webp|jpeg|png);base64,(.+)$/.exec(src)
+                if (!m) return src
+                const ext = m[1] === 'jpeg' ? 'jpg' : m[1]
+                const name = `${safe(item.id)}-${Date.now().toString(36)}-${i}.${ext}`
+                fs.writeFileSync(path.join(dir, name), Buffer.from(m[2], 'base64'))
+                return `/portfolio/${name}`
+              })
+            }
+            fs.writeFileSync(path.resolve(__dirname, 'public', 'portfolio-db.json'), JSON.stringify(items, null, 2) + '\n', 'utf-8')
+            res.setHeader('Content-Type', 'application/json')
+            res.end(JSON.stringify({ success: true, items }))
+          } catch (err: any) {
+            res.statusCode = 400
+            res.setHeader('Content-Type', 'application/json')
+            res.end(JSON.stringify({ error: err.message }))
+          }
+        })
+      })
+
       // Setelan situs (tema) dari Dasbor Admin -> src/config/site.json (ikut terbit setelah commit).
       server.middlewares.use('/api/site', (req: any, res: any) => {
         if (req.method !== 'POST') {
@@ -92,7 +132,7 @@ export default defineConfig({
   },
   server: {
     watch: {
-      ignored: ['**/mockups-db.json', '**/mockups-db.json/**', '**/.user_uploaded/**'],
+      ignored: ['**/mockups-db.json', '**/mockups-db.json/**', '**/.user_uploaded/**', '**/portfolio-db.json'],
     },
   },
   plugins: [

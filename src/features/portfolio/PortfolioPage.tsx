@@ -1,9 +1,11 @@
 import { useEffect, useMemo, useState } from 'react'
-import { ArrowUpRight, Star } from 'lucide-react'
-import { PORTFOLIO_ITEMS } from '@/data/portfolio'
+import { ArrowUpRight, MessageCircle, Star } from 'lucide-react'
 import { useApp } from '@/app/store'
 import { navigate } from '@/app/router'
-import { Chip, Eyebrow } from '@/components/ui/button'
+import { waLink } from '@/app/Shell'
+import { Button, Chip, Eyebrow } from '@/components/ui/button'
+import { assetUrl } from '@/lib/assets'
+import { loadPortfolio } from '@/services/portfolioStorage'
 import { CATEGORY_LABEL, defaultColors, type Product } from '@/lib/catalog'
 import { renderToCanvas } from '@/features/studio/render'
 import type { GarmentType, PortfolioItem } from '@/types'
@@ -57,6 +59,41 @@ function useGarmentShot(product: Product | undefined, item: PortfolioItem) {
   return item.imageUrl ?? src
 }
 
+/** Foto dokumentasi: geser ke samping untuk foto berikutnya (titik di bawah = jumlah foto). */
+function PhotoGallery({ item, tall }: { item: PortfolioItem; tall: boolean }) {
+  const photos = item.photos ?? []
+  const [index, setIndex] = useState(0)
+  return (
+    <div className={`relative bg-foreground/5 ${tall ? 'aspect-[4/5]' : 'aspect-[4/3]'}`}>
+      <div
+        className="no-scrollbar flex size-full snap-x snap-mandatory overflow-x-auto"
+        onScroll={(e) => {
+          const el = e.currentTarget
+          setIndex(Math.round(el.scrollLeft / Math.max(1, el.clientWidth)))
+        }}
+      >
+        {photos.map((src, i) => (
+          <img
+            key={i}
+            src={assetUrl(src)}
+            alt={`${item.title} — foto ${i + 1}`}
+            loading="lazy"
+            className="size-full shrink-0 snap-center object-cover transition-transform duration-700 ease-boutique group-hover:scale-[1.02]"
+          />
+        ))}
+      </div>
+      {item.quantity > 0 && <span className="absolute top-3 left-3 rounded-full bg-background/90 px-2.5 py-1 text-[0.68rem] font-medium backdrop-blur">{item.quantity} pcs</span>}
+      {photos.length > 1 && (
+        <span className="pointer-events-none absolute inset-x-0 bottom-3 flex justify-center gap-1.5">
+          {photos.map((_, i) => (
+            <span key={i} className={`h-1.5 rounded-full bg-white shadow transition-all ${i === index ? 'w-4' : 'w-1.5 opacity-60'}`} />
+          ))}
+        </span>
+      )}
+    </div>
+  )
+}
+
 function GarmentPicture({ product, item, tall }: { product: Product | undefined; item: PortfolioItem; tall: boolean }) {
   const src = useGarmentShot(product, item)
   return (
@@ -71,17 +108,27 @@ function GarmentPicture({ product, item, tall }: { product: Product | undefined;
       ) : (
         <span className="h-[70%] w-[46%] animate-pulse rounded-[2rem] bg-foreground/5" aria-hidden="true" />
       )}
-      <span className="absolute top-3 left-3 rounded-full bg-background/90 px-2.5 py-1 text-[0.68rem] font-medium backdrop-blur">{item.quantity} pcs</span>
+      {item.quantity > 0 && <span className="absolute top-3 left-3 rounded-full bg-background/90 px-2.5 py-1 text-[0.68rem] font-medium backdrop-blur">{item.quantity} pcs</span>}
     </div>
   )
 }
 
 export function PortfolioPage() {
   const { catalog, design, saveDesign, setLastProductId } = useApp()
-  const cats = useMemo(() => [...new Set(PORTFOLIO_ITEMS.map((p) => p.category as GarmentType))], [])
+  // Pesanan asli dari Dasbor Admin (file terbit; di perangkat pemilik: drafnya bila ada)
+  const [all, setAll] = useState<PortfolioItem[] | null>(null)
+  useEffect(() => {
+    let alive = true
+    loadPortfolio().then((r) => alive && setAll(r.items))
+    return () => {
+      alive = false
+    }
+  }, [])
+  const list = useMemo(() => all ?? [], [all])
+  const cats = useMemo(() => [...new Set(list.map((p) => p.category as GarmentType))], [list])
   const [filter, setFilter] = useState<GarmentType | 'semua'>('semua')
-  const items = filter === 'semua' ? PORTFOLIO_ITEMS : PORTFOLIO_ITEMS.filter((p) => p.category === filter)
-  const totalPcs = PORTFOLIO_ITEMS.reduce((n, p) => n + p.quantity, 0)
+  const items = filter === 'semua' ? list : list.filter((p) => p.category === filter)
+  const totalPcs = list.reduce((n, p) => n + (p.quantity || 0), 0)
 
   /** Buka Studio untuk model sejenis; warna proyek dipakai bila desain model itu masih kosong. */
   const productFor = (item: PortfolioItem) => catalog.find((p) => p.category === item.category)
@@ -97,15 +144,47 @@ export function PortfolioPage() {
     navigate({ name: 'studio', productId: product.id })
   }
 
+  if (all === null) return <div className="flex-1" />
+
+  if (!list.length) {
+    return (
+      <div className="mx-auto flex max-w-md flex-1 flex-col items-center justify-center gap-4 px-6 py-24 text-center">
+        <Eyebrow>Portofolio</Eyebrow>
+        <h1 className="font-display text-5xl leading-none">Segera hadir</h1>
+        <p className="text-muted-foreground">Dokumentasi pesanan seragam yang sudah kami kerjakan sedang disusun. Ingin melihat contoh hasil jahitan kami lebih dulu?</p>
+        <div className="flex flex-wrap justify-center gap-2">
+          <a href={waLink('Halo ZY Clothes, boleh lihat contoh hasil pesanan sebelumnya?')} target="_blank" rel="noreferrer">
+            <Button>
+              <MessageCircle /> Minta contoh lewat WhatsApp
+            </Button>
+          </a>
+          <Button variant="outline" onClick={() => navigate({ name: 'rack' })}>
+            Lihat koleksi
+          </Button>
+        </div>
+      </div>
+    )
+  }
+
   return (
     <div className="mx-auto w-full max-w-7xl px-4 pt-8 pb-16 sm:px-6">
       <div className="flex flex-col gap-6 md:flex-row md:items-end md:justify-between">
         <div>
           <Eyebrow>Portofolio</Eyebrow>
           <h1 className="mt-2 font-display text-5xl leading-[0.95] sm:text-6xl">
-            Sudah dipakai
-            <br />
-            <em className="text-foreground/45 not-italic">{totalPcs.toLocaleString('id-ID')}+ orang.</em>
+            {totalPcs > 0 ? (
+              <>
+                Sudah dipakai
+                <br />
+                <em className="text-foreground/45 not-italic">{totalPcs.toLocaleString('id-ID')}+ orang.</em>
+              </>
+            ) : (
+              <>
+                Hasil kerja
+                <br />
+                <em className="text-foreground/45 not-italic">ZY Clothes.</em>
+              </>
+            )}
           </h1>
         </div>
         <div className="no-scrollbar -mx-4 flex gap-2 overflow-x-auto px-4 md:mx-0 md:px-0">
@@ -123,28 +202,34 @@ export function PortfolioPage() {
       <div className="mt-10 columns-1 gap-5 sm:columns-2 lg:columns-3">
         {items.map((item, i) => (
           <article key={item.id} className="group mb-5 break-inside-avoid overflow-hidden rounded-[1.5rem] border border-border bg-card animate-in fade-in slide-in-from-bottom-2 duration-500" style={{ animationDelay: `${i * 60}ms`, animationFillMode: 'both' }}>
-            <GarmentPicture product={productFor(item)} item={item} tall={i % 3 === 1} />
+            {item.photos?.length ? <PhotoGallery item={item} tall={i % 3 === 1} /> : <GarmentPicture product={productFor(item)} item={item} tall={i % 3 === 1} />}
             <div className="p-5">
-              <p className="text-[0.68rem] tracking-[0.18em] text-muted-foreground uppercase">{item.client}</p>
+              {item.client && <p className="text-[0.68rem] tracking-[0.18em] text-muted-foreground uppercase">{item.client}</p>}
               <h2 className="mt-1.5 font-display text-2xl leading-tight">{item.title}</h2>
               <p className="mt-2 text-sm leading-relaxed text-muted-foreground">{item.description}</p>
-              <dl className="mt-4 grid grid-cols-2 gap-3 border-t border-border pt-4 text-xs">
-                <div>
-                  <dt className="text-muted-foreground">Bahan</dt>
-                  <dd className="mt-0.5">{item.fabric}</dd>
-                </div>
-                <div>
-                  <dt className="text-muted-foreground">Teknik</dt>
-                  <dd className="mt-0.5">{item.technique}</dd>
-                </div>
-              </dl>
+              {(item.fabric || item.technique) && (
+                <dl className="mt-4 grid grid-cols-2 gap-3 border-t border-border pt-4 text-xs">
+                  {item.fabric && (
+                    <div>
+                      <dt className="text-muted-foreground">Bahan</dt>
+                      <dd className="mt-0.5">{item.fabric}</dd>
+                    </div>
+                  )}
+                  {item.technique && (
+                    <div>
+                      <dt className="text-muted-foreground">Teknik</dt>
+                      <dd className="mt-0.5">{item.technique}</dd>
+                    </div>
+                  )}
+                </dl>
+              )}
               <div className="mt-4 flex items-center justify-between">
                 <span className="flex items-center gap-1.5">
                   {[item.colors.body, item.colors.collar, item.colors.accent].map((c, j) => (
                     <span key={j} className="size-4 rounded-full border border-foreground/15" style={{ background: c }} />
                   ))}
                   <span className="ml-2 flex text-foreground/70">
-                    {Array.from({ length: item.rating }).map((_, j) => (
+                    {Array.from({ length: item.rating ?? 0 }).map((_, j) => (
                       <Star key={j} className="size-3 fill-current" />
                     ))}
                   </span>

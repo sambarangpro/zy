@@ -9,6 +9,7 @@ import { productIdOf } from '@/lib/catalog'
 import { ZyMark } from '@/components/brand/ZyLogo'
 import { THEMES, currentTheme, saveTheme, type SiteTheme } from '@/lib/theme'
 import { cn } from '@/lib/utils'
+import { PortfolioAdmin } from './PortfolioAdmin'
 
 /** Pilihan tema situs: hitam putih atau oranye. Disimpan ke file yang ikut terbit. */
 function ThemePicker() {
@@ -142,6 +143,7 @@ export function AdminPage() {
       </div>
 
       <ThemePicker />
+      <PortfolioAdmin />
 
       <div className="zy-legacy mt-10">
         <MockupDashboard

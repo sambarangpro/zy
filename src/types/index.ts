@@ -206,6 +206,7 @@ export interface OrderData {
 export interface PortfolioItem {
   id: string
   title: string
+  /** Nama klien; kosong = tidak disebut. */
   client: string
   category: GarmentType | string
   fabric: string
@@ -213,7 +214,9 @@ export interface PortfolioItem {
   quantity: number
   /** Foto hasil produksi (opsional, tanpa orang). Kosong = digambar otomatis dari warnanya. */
   imageUrl?: string
-  rating: number
+  /** Foto dokumentasi pesanan (foto pertama = sampul). Path "/portfolio/…" atau data URL (belum terbit). */
+  photos?: string[]
+  rating?: number
   description: string
   colors: GarmentColorParts
 }
