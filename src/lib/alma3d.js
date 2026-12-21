@@ -364,7 +364,9 @@ float kGrain = 0.0; vec2 kGrainN = vec2( 0.0 );
 	uniform sampler2D uFxA; uniform sampler2D uFxB; uniform float uFxOn; uniform float uFxMm;
 	float fxK = 0.0, fxFlat = 0.0, fxRough = 0.6, fxSpec = 0.0, fxAniso = 0.0, fxThread = 0.0, fxAO = 0.0;
 	vec2 fxN = vec2( 0.0 ), fxDir = vec2( 1.0, 0.0 );
-	float fxHash( float n ) { return fract( sin( n * 12.9898 ) * 43758.5453 ); }
+	// acak tanpa sin(): sin() dari angka besar di GPU iPad/HP menghasilkan pola garis-garis (Hoskins, hash without sine)
+	float fxHash( float p ) { p = fract( p * 0.1031 ); p *= p + 33.33; p *= p + p; return fract( p ); }
+	float fxHash2( vec2 p ) { vec3 p3 = fract( vec3( p.xyx ) * 0.1031 ); p3 += dot( p3, p3.yzx + 33.33 ); return fract( ( p3.x + p3.y ) * p3.z ); }
 	// pita reflektif: uRefBadan x = atas tumpukan dada, y = bawah tumpukan pinggang, z = tengah pita bahu (|x|), w = batas bawah pita bahu (cm, koordinat model)
 	// uRefLengan x = bawah tumpukan 1, y = tengah tumpukan 2 (cm dari ujung lengan, di pola). uRefLebar: pita, tepi, ada tepi bawah, ada tepi atas
 	uniform float uRefPart; uniform float uRefOn; uniform float uRefNight; uniform vec4 uRefBadan; uniform vec4 uRefLengan; uniform vec4 uRefLebar;
@@ -544,7 +546,7 @@ float kGrain = 0.0; vec2 kGrainN = vec2( 0.0 );
 		refTape = k.x; refTepi = k.y;
 		float ref = refTape + refTepi;
 		vec2 bp = floor( vNormalMapUv * uFxMm * 4.0 );                                       // butiran kaca ±0,25 mm
-		vec3 cPita = vec3( 0.50, 0.505, 0.51 ) * ( 0.93 + 0.14 * fxHash( bp.x * 7.13 + bp.y * 131.7 ) );
+		vec3 cPita = vec3( 0.50, 0.505, 0.51 ) * ( 0.93 + 0.14 * fxHash2( bp ) );
 		diffuseColor.rgb = mix( diffuseColor.rgb, cPita, refTape );
 		diffuseColor.rgb = mix( diffuseColor.rgb, uRefTepiCol * ( 1.0 + 0.25 * kGrain ), refTepi );
 		diffuseColor.rgb *= ( 1.0 - 0.35 * k.z ) * ( 1.0 - 0.3 * k.w );
