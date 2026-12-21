@@ -7,6 +7,7 @@ import { loadImage } from '@/lib/assets'
 
 const RAIL_RATIO = 200 / 310
 const MAX_FIT_H = 960
+const GARMENT_FILL = 0.85
 const fittedCache = new Map<string, Promise<(string | undefined)[]>>()
 
 export interface HookSpot {
@@ -14,6 +15,11 @@ export interface HookSpot {
   x: number
   /** Baris teratas pengait (px asli); bagian kosong di atasnya dipotong. */
   top: number
+  /** Batas baju (px asli): baris terbawah dan kolom terkiri/terkanan yang berisi. Ruang kosong
+   *  di luar batas ini tidak ikut dihitung, jadi foto bermargin lebar tidak tampil lebih kecil. */
+  bottom: number
+  left: number
+  right: number
 }
 
 /**
@@ -23,16 +29,16 @@ export interface HookSpot {
 export function findHook(img: HTMLImageElement): HookSpot {
   const w = img.naturalWidth
   const h = img.naturalHeight
-  const fallback = { x: w / 2, top: 0 }
+  const fallback = { x: w / 2, top: 0, bottom: h, left: 0, right: w }
   try {
     const band = Math.max(8, Math.round(h * 0.25))
     const canvas = document.createElement('canvas')
     canvas.width = w
-    canvas.height = band
+    canvas.height = h
     const ctx = canvas.getContext('2d', { willReadFrequently: true })
     if (!ctx) return fallback
     ctx.drawImage(img, 0, 0)
-    const data = ctx.getImageData(0, 0, w, band).data
+    const data = ctx.getImageData(0, 0, w, h).data
     const solid = (x: number, y: number) => data[(y * w + x) * 4 + 3] > 160
     if (solid(0, 0) && solid(w - 1, 0)) return fallback
 
@@ -75,7 +81,21 @@ export function findHook(img: HTMLImageElement): HookSpot {
         }
       }
     }
-    return { x, top }
+
+    // Batas baju di seluruh foto
+    // (tiap 2 piksel: cukup teliti, dan tetap ringan untuk banyak foto di HP)
+    let bottom = top
+    let left = w
+    let right = 0
+    for (let y = top; y < h; y += 2)
+      for (let xx = 0; xx < w; xx += 2)
+        if (solid(xx, y)) {
+          bottom = Math.min(h, y + 2)
+          if (xx < left) left = xx
+          if (xx + 2 > right) right = Math.min(w, xx + 2)
+        }
+    if (right <= left) return { ...fallback, x, top }
+    return { x, top, bottom, left: Math.min(left, x), right: Math.max(right, x) }
   } catch {
     // Foto lintas domain tidak bisa dibaca pikselnya
     return fallback
@@ -93,8 +113,11 @@ export function fitPhotoSet(srcs: (string | undefined)[]) {
       const real = imgs.flatMap((img, i) => (img && spots[i] ? [{ img, spot: spots[i] }] : []))
       if (!real.length) return srcs
       // Lebar cukup untuk tiap foto setelah pengaitnya ditaruh di tengah
-      const needW = Math.max(...real.map(({ img, spot }) => 2 * Math.max(spot.x, img.naturalWidth - spot.x)))
-      const h = Math.max(...real.map(({ img, spot }) => img.naturalHeight - spot.top), needW / RAIL_RATIO)
+      const needW = Math.max(...real.map(({ spot }) => 2 * Math.max(spot.x - spot.left, spot.right - spot.x)))
+      // Tinggi baju (gantungan s.d. ujung bawah) = 85% kanvas untuk semua baju, sama seperti foto rak
+      // standar 800×1240. Baju ramping (rompi) tidak ikut diperbesar; kanvas hanya dilebarkan bila
+      // baju terlalu lebar untuk muat.
+      const h = Math.max(...real.map(({ spot }) => (spot.bottom - spot.top) / GARMENT_FILL), needW / RAIL_RATIO)
       const canvasW = h * RAIL_RATIO
       const k = Math.min(1, MAX_FIT_H / h)
       return await Promise.all(

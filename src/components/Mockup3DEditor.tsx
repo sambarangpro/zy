@@ -14,6 +14,7 @@ import { isTouch } from '@/lib/utils'
 import { FINISHES, FINISH_LABEL, type Finish } from '@/lib/design'
 import { applyColors, createViewer, drawDesign3D, turnTo } from '@/features/studio/render3d'
 import { CatalogPhotosEditor } from './CatalogPhotosEditor'
+import { normalizeHangerPhoto } from '@/lib/photo'
 
 interface Props {
   item: MockupTemplate
@@ -85,34 +86,6 @@ export function Mockup3DThumb({ item, className }: { item: MockupTemplate; class
     )
   }
   return <img src={src} alt={item.name} className={className} />
-}
-
-/** Baca foto gantungan, perkecil ke maks. 1200 px, simpan sebagai WebP transparan (puluhan KB, bukan MB)
- *  supaya file data situs tetap ringan di HP. Browser yang tak bisa menulis WebP tetap dapat PNG. */
-function readHangerPhoto(file: File): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader()
-    reader.onerror = () => reject(new Error('Gagal membaca file'))
-    reader.onload = () => {
-      const raw = reader.result as string
-      const img = new Image()
-      img.onerror = () => reject(new Error('File bukan gambar'))
-      img.onload = () => {
-        const MAX = 1200
-        const k = Math.min(1, MAX / Math.max(img.naturalWidth, img.naturalHeight))
-        const c = document.createElement('canvas')
-        c.width = Math.round(img.naturalWidth * k)
-        c.height = Math.round(img.naturalHeight * k)
-        const ctx = c.getContext('2d')
-        if (!ctx) return resolve(raw)
-        ctx.drawImage(img, 0, 0, c.width, c.height)
-        const webp = c.toDataURL('image/webp', 0.9)
-        resolve(webp.startsWith('data:image/webp') ? webp : c.toDataURL('image/png'))
-      }
-      img.src = raw
-    }
-    reader.readAsDataURL(file)
-  })
 }
 
 const field =
@@ -310,7 +283,7 @@ export function Mockup3DEditor({ item, onClose, onSave }: Props) {
     const file = e.target.files?.[0]
     e.target.value = ''
     if (!file) return
-    readHangerPhoto(file).then(
+    normalizeHangerPhoto(file).then(
       (url) => {
         const set = { front: setHangerFront, side: setHangerSide, back: setHangerBack }[hangerTarget.current]
         set(url)

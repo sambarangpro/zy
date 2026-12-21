@@ -5,6 +5,7 @@ import { rigFor } from '../lib/garmentRig'
 import { ProjectionPreview } from './ProjectionPreview'
 import { Mockup3DEditor, Mockup3DThumb } from './Mockup3DEditor'
 import { CatalogPhotosEditor } from './CatalogPhotosEditor'
+import { normalizeHangerPhoto } from '@/lib/photo'
 import { replacementOf } from '@/lib/catalog'
 import { assetUrl } from '@/lib/assets'
 import {
@@ -2007,44 +2008,14 @@ export const MockupDashboard: React.FC<MockupDashboardProps> = ({
 
   const handleHangerFileUploaded = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0]
-    if (!file) return
-
-    const reader = new FileReader()
-    reader.onload = (event) => {
-      const rawDataUrl = event.target?.result as string
-      const img = new Image()
-      img.onload = () => {
-        const MAX_DIM = 1600
-        let w = img.naturalWidth || img.width
-        let h = img.naturalHeight || img.height
-        if (w > MAX_DIM || h > MAX_DIM) {
-          if (w > h) {
-            h = Math.round((h * MAX_DIM) / w)
-            w = MAX_DIM
-          } else {
-            w = Math.round((w * MAX_DIM) / h)
-            h = MAX_DIM
-          }
-        }
-        const off = document.createElement('canvas')
-        off.width = w
-        off.height = h
-        const offCtx = off.getContext('2d')
-        let finalDataUrl = rawDataUrl
-        if (offCtx) {
-          offCtx.drawImage(img, 0, 0, w, h)
-          finalDataUrl = off.toDataURL('image/png')
-        }
-        const key = hangerUploadTarget === 'front' ? 'hangerFrontImg' : 'hangerSideImg'
-        setEditFormData((prev) => ({
-          ...prev,
-          [key]: finalDataUrl,
-        }))
-      }
-      img.src = rawDataUrl
-    }
-    reader.readAsDataURL(file)
     e.target.value = ''
+    if (!file) return
+    const key = hangerUploadTarget === 'front' ? 'hangerFrontImg' : 'hangerSideImg'
+    // dirapikan ke bingkai standar rak, jadi besarnya sama dengan baju lain
+    normalizeHangerPhoto(file).then(
+      (url) => setEditFormData((prev) => ({ ...prev, [key]: url })),
+      (err: Error) => alert(err.message),
+    )
   }
 
   const removeHangerPhoto = (target: 'front' | 'side') => {
