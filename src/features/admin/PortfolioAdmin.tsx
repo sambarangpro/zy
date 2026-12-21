@@ -9,7 +9,8 @@ import { Button } from '@/components/ui/button'
 import { CATEGORY_LABEL } from '@/lib/catalog'
 import { assetUrl } from '@/lib/assets'
 import { cn } from '@/lib/utils'
-import { compressPhoto, discardPortfolioDraft, downloadPortfolio, loadPortfolio, savePortfolio } from '@/services/portfolioStorage'
+import { compressPhoto } from '@/lib/photo'
+import { discardPortfolioDraft, downloadPortfolio, loadPortfolio, savePortfolio } from '@/services/portfolioStorage'
 
 const MAX_PHOTOS = 6
 const field = 'w-full rounded-xl border border-border bg-card px-3 py-2 text-sm outline-none transition-colors focus:border-foreground/40'

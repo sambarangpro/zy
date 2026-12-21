@@ -4,6 +4,7 @@ import { PRINT_ZONES } from '../data/garments'
 import { rigFor } from '../lib/garmentRig'
 import { ProjectionPreview } from './ProjectionPreview'
 import { Mockup3DEditor, Mockup3DThumb } from './Mockup3DEditor'
+import { CatalogPhotosEditor } from './CatalogPhotosEditor'
 import { replacementOf } from '@/lib/catalog'
 import { assetUrl } from '@/lib/assets'
 import {
@@ -354,6 +355,8 @@ interface MockupDashboardProps {
   initialEditTarget?: { partId?: string; side?: ViewSide } | null
   onClearInitialEditTarget?: () => void
 }
+
+const CATEGORY_OPTIONS = ['Kemeja PDH/PDL', 'Kemeja Formal', 'Kaos / T-Shirt', 'Polo Shirt', 'Jaket / Hoodie', 'Rompi K3', 'Jas / Blazer']
 
 export const MockupDashboard: React.FC<MockupDashboardProps> = ({
   mockups,
@@ -1881,7 +1884,9 @@ export const MockupDashboard: React.FC<MockupDashboardProps> = ({
       return
     }
 
-    if (!editFormData.frontImg) {
+    // Produk etalase (baru foto gantungan, desain 3D menyusul) boleh disimpan tanpa foto Studio
+    const showcaseOnly = !editFormData.frontImg && !!editFormData.hangerFrontImg
+    if (!editFormData.frontImg && !showcaseOnly) {
       alert('Mohon upload minimal foto Tampak Depan untuk mockup ini!')
       return
     }
@@ -1890,10 +1895,13 @@ export const MockupDashboard: React.FC<MockupDashboardProps> = ({
     const validColorParts = currentColorParts.filter((p) => p.maskImg && p.maskImg.length > 50)
 
     const newMockup: MockupTemplate = {
+      // Bawa semua isian lain rekaman ini (foto gantungan belakang, katalog, dll.) agar tidak hilang saat disimpan
+      ...editFormData,
       id: editFormData.id || 'mockup_' + Date.now(),
       name: editFormData.name.trim(),
       category: editFormData.category || 'Kaos',
-      basePrice: Number(editFormData.basePrice) || 85000,
+      // Etalase tanpa harga = "Harga lewat konsultasi"; jangan diisi harga bawaan
+      basePrice: showcaseOnly ? Number(editFormData.basePrice) || 0 : Number(editFormData.basePrice) || 85000,
       description: editFormData.description || '',
       frontImg: editFormData.frontImg,
       backImg: editFormData.backImg,
@@ -1901,10 +1909,12 @@ export const MockupDashboard: React.FC<MockupDashboardProps> = ({
       rightImg: editFormData.rightImg,
       hangerFrontImg: editFormData.hangerFrontImg,
       hangerSideImg: editFormData.hangerSideImg,
+      hangerBackImg: editFormData.hangerBackImg,
+      catalogPhotos: editFormData.catalogPhotos?.length ? editFormData.catalogPhotos : undefined,
       enableClippingMask: editFormData.enableClippingMask ?? true,
       defaultBaseColor: editFormData.defaultBaseColor || '#ffffff',
-      colorParts: validColorParts,
-      printZones: ensureAllSleeveZones(printZones.length > 0 ? printZones : (editFormData.printZones || [...PRINT_ZONES])),
+      colorParts: showcaseOnly ? [] : validColorParts,
+      printZones: showcaseOnly ? [] : ensureAllSleeveZones(printZones.length > 0 ? printZones : (editFormData.printZones || [...PRINT_ZONES])),
       discount12: Number(editFormData.discount12) || 5000,
       discount50: Number(editFormData.discount50) || 10000,
       discount100: Number(editFormData.discount100) || 15000,
@@ -1914,6 +1924,12 @@ export const MockupDashboard: React.FC<MockupDashboardProps> = ({
     const updated = saveMockup(newMockup)
     colorPartsRef.current = validColorParts
     onMockupsChange(updated)
+    if (showcaseOnly) {
+      // Belum bisa didesain (3D menyusul): tetap di Dasbor, jangan buka Studio
+      alert(`"${newMockup.name}" tersimpan. Tampil di rak beranda.`)
+      setIsEditing(false)
+      return
+    }
     // Automatically set this newly created/updated mockup as active and open Studio Canvas
     onSelectAndOpenCanvas(newMockup.id)
     if (!openCanvasAfter) {
@@ -4668,6 +4684,10 @@ export const MockupDashboard: React.FC<MockupDashboardProps> = ({
                         }
                         className="w-full px-3 py-2 rounded-2xl border border-border focus:border-foreground/30 focus:ring-1 focus:ring-foreground/40 font-medium bg-white"
                       >
+                        {/* Kategori lama di luar daftar (mis. "Kemeja", "Rompi") tetap tampil apa adanya */}
+                        {editFormData.category && !CATEGORY_OPTIONS.includes(editFormData.category) && (
+                          <option value={editFormData.category}>{editFormData.category}</option>
+                        )}
                         <option value="Kemeja PDH/PDL">Kemeja PDH/PDL</option>
                         <option value="Kemeja Formal">Kemeja Formal</option>
                         <option value="Kaos / T-Shirt">Kaos / T-Shirt</option>
@@ -4875,6 +4895,13 @@ export const MockupDashboard: React.FC<MockupDashboardProps> = ({
                     <p className="text-[10px] text-muted-foreground italic">
                       * Foto ini digunakan khusus untuk Rak Gantungan Showroom 3D. Jika kosong, sistem otomatis memakai foto dari Studio Canvas.
                     </p>
+                  </div>
+
+                  <div className="overflow-hidden rounded-2xl border border-border bg-white">
+                    <CatalogPhotosEditor
+                      value={editFormData.catalogPhotos ?? []}
+                      onChange={(catalogPhotos) => setEditFormData((prev) => ({ ...prev, catalogPhotos }))}
+                    />
                   </div>
 
                   {/* Toggle Clipping Mask */}

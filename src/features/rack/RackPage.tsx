@@ -2,7 +2,7 @@
 // BERANDA — logo, rak gantungan baju, lalu tombol Konsultasi. Tanpa header.
 // ==========================================================
 import { useEffect, useMemo, useState } from 'react'
-import { ArrowRight, MessageCircle } from 'lucide-react'
+import { ArrowRight, Images, MessageCircle } from 'lucide-react'
 import ClothingRailHero, { type GarmentKind as RailKind, type RailGarment } from '@/components/ui/product-rail-gallery'
 import { useApp } from '@/app/store'
 import { navigate } from '@/app/router'
@@ -14,6 +14,7 @@ import { rupiah } from '@/lib/format'
 import { loadImage } from '@/lib/assets'
 import { fitPhotoSet } from './fitPhotos'
 import { garmentSvg, svgDataUrl } from '@/features/garment-art/art-svg'
+import { CatalogViewer } from './CatalogViewer'
 
 const LABELS = { front: 'Depan', back: 'Belakang', close: 'Tutup', show: 'Tampilkan' }
 
@@ -65,6 +66,16 @@ export function RackPage() {
   }, [catalog, ready, colorKey])
 
   const byId = useMemo(() => new Map(catalog.map((p) => [p.id, p])), [catalog])
+  const [catalogOf, setCatalogOf] = useState<Product | null>(null)
+
+  /** Tombol "Lihat katalog" di pop-up, bila produk itu punya foto model & varian. */
+  const catalogButton = (p: Product | undefined) =>
+    p?.catalogPhotos?.length ? (
+      <Button size="lg" variant="outline" onClick={() => setCatalogOf(p)}>
+        <Images /> Lihat katalog
+        <span className="text-xs text-muted-foreground tabular-nums">{p.catalogPhotos.length}</span>
+      </Button>
+    ) : null
 
   const open = (item: RailGarment) => {
     setLastProductId(item.id)
@@ -105,6 +116,7 @@ export function RackPage() {
                       <MessageCircle /> Konsultasi
                     </Button>
                   </a>
+                  {catalogButton(p)}
                   {p.basePrice > 0 && <span className="self-center text-xs text-muted-foreground">mulai {rupiah(p.basePrice)} / pcs</span>}
                 </>
               )
@@ -114,6 +126,7 @@ export function RackPage() {
                   {p && design(p).updatedAt > 0 ? 'Lanjutkan desain' : 'Desain seragam ini'}
                   <ArrowRight className="transition-transform duration-300 group-hover:translate-x-1" />
                 </Button>
+                {catalogButton(p)}
                 {p && <span className="self-center text-xs text-muted-foreground">mulai {rupiah(p.basePrice)} / pcs</span>}
               </>
             )
@@ -124,6 +137,7 @@ export function RackPage() {
           {logo}
         </div>
       )}
+      {catalogOf?.catalogPhotos && <CatalogViewer name={catalogOf.name} photos={catalogOf.catalogPhotos} onClose={() => setCatalogOf(null)} />}
     </div>
   )
 }

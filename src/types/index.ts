@@ -99,6 +99,12 @@ export interface PrintZone {
 }
 
 /** Jas almamater: tambahan harga bis per pcs, diisi di Dasbor Admin. Kosong = Rp 0. */
+/** Satu foto katalog produk: model/varian lain, dengan keterangan singkat. */
+export interface CatalogPhoto {
+  src: string
+  caption?: string
+}
+
 export interface BisPrices {
   /** Tepi jas (kerah, lapel, tepi depan & kelim). */
   edge?: number
@@ -176,6 +182,8 @@ export interface MockupTemplate {
   reflectivePiecePrice?: number
   /** Jas almamater: tambahan harga bis per letak per pcs. */
   bisPrices?: BisPrices
+  /** Katalog model & varian (pop-up rak → "Lihat katalog"). Path "/catalog/…" atau data URL (belum terbit). */
+  catalogPhotos?: CatalogPhoto[]
   createdAt: number
 }
 

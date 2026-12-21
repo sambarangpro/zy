@@ -7,12 +7,13 @@
 // ==========================================================
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Box, Eye, Move, RotateCcw, Save, Upload, X } from 'lucide-react'
-import type { BisPrices, MockupTemplate, PrintZone, ViewSide } from '@/types'
+import type { BisPrices, CatalogPhoto, MockupTemplate, PrintZone, ViewSide } from '@/types'
 import { MODELS_3D, modelVariant, POLA_SIDE, SIDE_POLA, SIDE_VIEW, SLEEVE_LABEL, sleevesOf, zones3d, type Model3DKey, type SleeveId, type Viewer3D } from '@/lib/model3d'
 import { SIDE_LABEL, withSavedZone, zonesOf3D } from '@/lib/catalog'
 import { isTouch } from '@/lib/utils'
 import { FINISHES, FINISH_LABEL, type Finish } from '@/lib/design'
 import { applyColors, createViewer, drawDesign3D, turnTo } from '@/features/studio/render3d'
+import { CatalogPhotosEditor } from './CatalogPhotosEditor'
 
 interface Props {
   item: MockupTemplate
@@ -147,6 +148,8 @@ export function Mockup3DEditor({ item, onClose, onSave }: Props) {
   const [hangerFront, setHangerFront] = useState(item.hangerFrontImg)
   const [hangerSide, setHangerSide] = useState(item.hangerSideImg)
   const [hangerBack, setHangerBack] = useState(item.hangerBackImg)
+  // Katalog model & varian (pop-up rak → "Lihat katalog")
+  const [catalogPhotos, setCatalogPhotos] = useState<CatalogPhoto[]>(item.catalogPhotos ?? [])
   const hangerInput = useRef<HTMLInputElement>(null)
   const hangerTarget = useRef<'front' | 'side' | 'back'>('front')
   const [selectedZone, setSelectedZone] = useState<string | null>(null)
@@ -332,6 +335,7 @@ export function Mockup3DEditor({ item, onClose, onSave }: Props) {
         hangerFrontImg: hangerFront,
         hangerSideImg: hangerSide,
         hangerBackImg: hangerBack,
+        catalogPhotos: catalogPhotos.length ? catalogPhotos : undefined,
         discount12: Number(d12) || 0,
         discount50: Number(d50) || 0,
         discount100: Number(d100) || 0,
@@ -585,6 +589,8 @@ export function Mockup3DEditor({ item, onClose, onSave }: Props) {
               ))}
             </div>
           </section>
+
+          <CatalogPhotosEditor value={catalogPhotos} onChange={setCatalogPhotos} />
 
           {sleeves.length > 1 && (
             <section className="space-y-2 border-b border-border p-4">

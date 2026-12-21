@@ -2,6 +2,7 @@ import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
 import fs from 'fs'
+import crypto from 'crypto'
 import path from 'path'
 import { fileURLToPath } from 'url'
 
@@ -35,9 +36,28 @@ function mockupPersistencePlugin() {
           req.on('end', () => {
             try {
               const parsed = JSON.parse(body)
-              fs.writeFileSync(DB_FILE, body, 'utf-8')
+              // Foto katalog model & varian yang baru diunggah (data URL) -> file di public/catalog/
+              let changed = false
+              for (const m of Array.isArray(parsed) ? parsed : []) {
+                if (!Array.isArray(m?.catalogPhotos)) continue
+                m.catalogPhotos = m.catalogPhotos.map((p: any) => {
+                  const hit = /^data:image\/(webp|jpeg|png);base64,(.+)$/.exec(p?.src ?? '')
+                  if (!hit) return p
+                  const dir = path.resolve(__dirname, 'public', 'catalog')
+                  fs.mkdirSync(dir, { recursive: true })
+                  const id = String(m.id).replace(/[^a-z0-9_-]/gi, '').slice(0, 40) || 'produk'
+                  // Nama dari isi foto: simpan ulang foto yang sama tidak membuat file kembar
+                  const hash = crypto.createHash('md5').update(hit[2]).digest('hex').slice(0, 10)
+                  const name = `${id}-${hash}.${hit[1] === 'jpeg' ? 'jpg' : hit[1]}`
+                  fs.writeFileSync(path.join(dir, name), Buffer.from(hit[2], 'base64'))
+                  changed = true
+                  return { ...p, src: `/catalog/${name}` }
+                })
+              }
+              const out = changed ? JSON.stringify(parsed) : body
+              fs.writeFileSync(DB_FILE, out, 'utf-8')
               const publicDb = path.resolve(__dirname, 'public', 'mockups-db.json')
-              fs.writeFileSync(publicDb, body, 'utf-8')
+              fs.writeFileSync(publicDb, out, 'utf-8')
               res.setHeader('Content-Type', 'application/json')
               res.end(JSON.stringify({ success: true, count: Array.isArray(parsed) ? parsed.length : 1 }))
             } catch (err: any) {

@@ -5,7 +5,7 @@
 // Model 3D (kaos) juga tampil di Dasbor Admin sebagai mockup bawaan: nama, harga,
 // diskon, dan harga titik cetaknya diambil dari rekaman admin bila sudah disimpan.
 // ==========================================================
-import type { BisPrices, GarmentType, MockupTemplate, PrintZone, ViewSide } from '@/types'
+import type { BisPrices, CatalogPhoto, GarmentType, MockupTemplate, PrintZone, ViewSide } from '@/types'
 import type { Finish } from '@/lib/design'
 import type { GarmentKind } from '@/features/garment-art/art-data'
 import { FABRICS, PRINT_ZONES } from '@/data/garments'
@@ -60,6 +60,8 @@ export interface Product {
   rackFront?: string
   rackSide?: string
   rackBack?: string
+  /** Foto katalog model & varian (sudah lewat assetUrl). */
+  catalogPhotos?: CatalogPhoto[]
   discounts: { d12: number; d50: number; d100: number }
 }
 
@@ -282,6 +284,7 @@ function artProduct(seed: ArtSeed, record?: MockupTemplate): Product {
     rackFront: assetUrl(record?.hangerFrontImg),
     rackSide: assetUrl(record?.hangerSideImg),
     rackBack: assetUrl(record?.hangerBackImg),
+    catalogPhotos: catalogPhotosOf(record),
     discounts: record
       ? {
           d12: record.discount12 ?? DEFAULT_DISCOUNTS.d12,
@@ -346,6 +349,12 @@ export function productIdOf(m: MockupTemplate): string {
   return m.model3d ? m.id : (replacementOf(m)?.productId ?? `m-${m.id}`)
 }
 
+/** Foto katalog rekaman ini, path-nya siap dipakai (situs di sub-folder). */
+function catalogPhotosOf(m?: MockupTemplate): CatalogPhoto[] | undefined {
+  const list = m?.catalogPhotos?.filter((p) => p.src).map((p) => ({ ...p, src: assetUrl(p.src)! }))
+  return list?.length ? list : undefined
+}
+
 function categoryOf(m: MockupTemplate): GarmentType {
   const c = `${m.category} ${m.name}`.toLowerCase()
   if (/pdh|pdl|dinas/.test(c)) return 'pdh'
@@ -385,6 +394,7 @@ function photoProduct(m: MockupTemplate): Product {
     rackFront: assetUrl(m.hangerFrontImg),
     rackSide: assetUrl(m.hangerSideImg),
     rackBack: assetUrl(m.hangerBackImg),
+    catalogPhotos: catalogPhotosOf(m),
     discounts: {
       d12: m.discount12 ?? DEFAULT_DISCOUNTS.d12,
       d50: m.discount50 ?? DEFAULT_DISCOUNTS.d50,
@@ -411,6 +421,7 @@ function showcaseProduct(m: MockupTemplate): Product {
     rackFront: assetUrl(m.hangerFrontImg),
     rackSide: assetUrl(m.hangerSideImg),
     rackBack: assetUrl(m.hangerBackImg),
+    catalogPhotos: catalogPhotosOf(m),
     discounts: {
       d12: m.discount12 ?? DEFAULT_DISCOUNTS.d12,
       d50: m.discount50 ?? DEFAULT_DISCOUNTS.d50,
