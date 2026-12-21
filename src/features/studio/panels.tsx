@@ -46,6 +46,7 @@ import {
   type TextLayer,
   type Technique,
   type ThreadSize,
+  textBoxMetrics,
   textBoxScale,
 } from '@/lib/design'
 import { BIS_OPTIONS, bisSleeveMaxCm, DEFAULT_BIS, polaAspect, polaWidth, REFLECTIVE_OPTIONS, type SeamSide } from '@/lib/model3d'
@@ -963,7 +964,7 @@ export function LayerProps({
             {tech('bordir')}
           </div>
 
-          {layer.type === 'text' && <TextFields layer={layer} onPreview={onPreview} onCommit={onCommit} onPatch={onPatch} />}
+          {layer.type === 'text' && <TextFields layer={layer} cmPerUnit={cmPerUnit} onPreview={onPreview} onCommit={onCommit} onPatch={onPatch} />}
 
           {cmPerUnit ? (
             // Model 3D: ukuran dalam cm sesungguhnya (1,0 = selebar pola sisi itu)
@@ -1200,7 +1201,7 @@ function FinishSteps({
       <section className="space-y-3">
         <StepHead n={1}>{layer.type === 'image' ? 'Gambar' : 'Teks'}</StepHead>
         {layer.type === 'text' ? (
-          <TextFields layer={layer} onPreview={onPreview} onCommit={onCommit} onPatch={onPatch} />
+          <TextFields layer={layer} cmPerUnit={cmPerUnit} onPreview={onPreview} onCommit={onCommit} onPatch={onPatch} />
         ) : layer.type === 'image' ? (
           <BlendPicker layer={layer} onBlend={onBlend} />
         ) : null}
@@ -1320,11 +1321,13 @@ function ColorPick({ label, value, onPreview, onCommit }: { label: string; value
 
 function TextFields({
   layer,
+  cmPerUnit,
   onPreview,
   onCommit,
   onPatch,
 }: {
   layer: TextLayer
+  cmPerUnit: number
   onPreview: (patch: Partial<TextLayer>) => void
   onCommit: () => void
   onPatch: (patch: Partial<TextLayer>) => void
@@ -1399,6 +1402,58 @@ function TextFields({
           <span className={cn('absolute top-0.5 left-0.5 size-5 rounded-full bg-background shadow transition-transform', layer.box && 'translate-x-5')} />
         </button>
       </div>
+      {layer.box && <TextBoxSliders layer={layer} cmPerUnit={cmPerUnit} onPreview={onPreview} onCommit={onCommit} />}
+    </div>
+  )
+}
+
+/** Lebar, tinggi, & lengkung sudut kotak papan nama. Ukuran huruf tetap: lebar lapisan ikut kotaknya. */
+function TextBoxSliders({
+  layer,
+  cmPerUnit,
+  onPreview,
+  onCommit,
+}: {
+  layer: TextLayer
+  cmPerUnit: number
+  onPreview: (patch: Partial<TextLayer>) => void
+  onCommit: () => void
+}) {
+  const m = textBoxMetrics(layer)
+  // Tinggi huruf dalam satuan lapisan (pecahan lebar pola/foto)
+  const letter = layer.w / (m.tw + 2 * m.padX)
+  const cm = (units: number) => `${(units * letter * cmPerUnit).toFixed(1).replace('.', ',')} cm`
+  const widthOf = (padX: number) => m.tw + 2 * padX
+  const heightOf = (padY: number) => m.lines * 1.18 + 2 * padY
+  return (
+    <div className="space-y-3 rounded-2xl border border-border bg-card px-3 py-3">
+      <Slider
+        label="Lebar kotak"
+        value={Math.round(m.padX * 100)}
+        min={10}
+        max={300}
+        format={(v) => (cmPerUnit ? cm(widthOf(v / 100)) : `${Math.round((widthOf(v / 100) / m.tw) * 100)}%`)}
+        onChange={(v) => onPreview({ boxPadX: v / 100, w: letter * widthOf(v / 100) })}
+        onCommit={onCommit}
+      />
+      <Slider
+        label="Tinggi kotak"
+        value={Math.round(m.padY * 100)}
+        min={5}
+        max={200}
+        format={(v) => (cmPerUnit ? cm(heightOf(v / 100)) : `${Math.round((heightOf(v / 100) / (m.lines * 1.18)) * 100)}%`)}
+        onChange={(v) => onPreview({ boxPadY: v / 100 })}
+        onCommit={onCommit}
+      />
+      <Slider
+        label="Sudut (lengkung)"
+        value={Math.round(m.round * 100)}
+        min={0}
+        max={100}
+        format={(v) => (v === 0 ? 'Siku' : v === 100 ? 'Bulat penuh' : `${v}%`)}
+        onChange={(v) => onPreview({ boxRound: v / 100 })}
+        onCommit={onCommit}
+      />
     </div>
   )
 }

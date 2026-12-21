@@ -96,6 +96,11 @@ export interface TextLayer extends LayerBase {
   letterSpacing: number
   /** Kotak luar persegi panjang (papan nama), warnanya sama dengan teks. */
   box?: boolean
+  /** Ruang kiri-kanan & atas-bawah kotak (satuan tinggi huruf); kosong = TEXT_BOX. */
+  boxPadX?: number
+  boxPadY?: number
+  /** Kelengkungan sudut kotak: 0 = siku, 1 = ujung bulat penuh; kosong = TEXT_BOX.radius. */
+  boxRound?: number
 }
 
 /** Kotak luar teks, dalam satuan ukuran huruf (1 = tinggi huruf 100 px → 100). */
@@ -192,16 +197,28 @@ function textWidth100(layer: Pick<TextLayer, 'text' | 'font' | 'weight' | 'lette
   measureCanvas.font = `${layer.weight} 100px "${layer.font}"`
   return Math.max(...layer.text.split('\n').map((l) => measureCanvas.measureText(l).width + Math.max(0, l.length - 1) * layer.letterSpacing * 100), 1)
 }
-export function textAspect(layer: Pick<TextLayer, 'text' | 'font' | 'weight' | 'letterSpacing' | 'box'>) {
-  if (!measureCanvas) return 0.3
+type TextMeasure = Pick<TextLayer, 'text' | 'font' | 'weight' | 'letterSpacing' | 'box' | 'boxPadX' | 'boxPadY' | 'boxRound'>
+
+/** Ukuran kotak papan nama dalam satuan tinggi huruf: lebar teks, jumlah baris, ruang, & jari-jari sudut. */
+export function textBoxMetrics(layer: TextMeasure) {
+  const tw = textWidth100(layer) / 100
   const lines = layer.text.split('\n').length
-  const b = layer.box ? TEXT_BOX : null
-  return (lines * 118 + (b ? 2 * b.padY * 100 : 0)) / (textWidth100(layer) + (b ? 2 * b.padX * 100 : 0))
+  const padX = layer.boxPadX ?? TEXT_BOX.padX
+  const padY = layer.boxPadY ?? TEXT_BOX.padY
+  const half = Math.max(0.01, Math.min(tw + 2 * padX, lines * 1.18 + 2 * padY) - TEXT_BOX.stroke) / 2
+  const round = layer.boxRound ?? Math.min(1, TEXT_BOX.radius / half)
+  return { tw, lines, padX, padY, round, radius: round * half }
+}
+export function textAspect(layer: TextMeasure) {
+  if (!measureCanvas) return 0.3
+  if (!layer.box) return (layer.text.split('\n').length * 118) / textWidth100(layer)
+  const m = textBoxMetrics(layer)
+  return (m.lines * 1.18 + 2 * m.padY) / (m.tw + 2 * m.padX)
 }
 /** Lebar teks berkotak ÷ lebar teks tanpa kotak (ukuran huruf tetap saat kotak dinyalakan). */
-export function textBoxScale(layer: Pick<TextLayer, 'text' | 'font' | 'weight' | 'letterSpacing'>) {
-  const w = textWidth100(layer)
-  return (w + 2 * TEXT_BOX.padX * 100) / w
+export function textBoxScale(layer: TextMeasure) {
+  const m = textBoxMetrics(layer)
+  return (m.tw + 2 * m.padX) / m.tw
 }
 
 export function layerAspect(layer: DesignLayer) {
