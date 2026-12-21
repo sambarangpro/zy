@@ -384,8 +384,8 @@ float kGrain = 0.0; vec2 kGrainN = vec2( 0.0 );
 	varying vec3 vRefPos;
 	float refTape = 0.0, refTepi = 0.0;
 	// t: cm dari tepi bawah tumpukan (tepi bawah + pita + tepi atas); hasil: pita, tepi stabilo, garis jahitan, garis bayangan tepi
-	vec4 refKelas( float t, float along ) {
-		float eB = uRefLebar.y * uRefLebar.z, eT = uRefLebar.y * uRefLebar.w, w = uRefLebar.x, H = eB + w + eT, fw = max( fwidth( t ), 1e-4 ) * 0.7;
+	vec4 refKelas( float t, float along, float fwT ) {
+		float eB = uRefLebar.y * uRefLebar.z, eT = uRefLebar.y * uRefLebar.w, w = uRefLebar.x, H = eB + w + eT, fw = clamp( fwT, 1e-4, 1.0 ) * 0.7;
 		float dalam = smoothstep( - fw, fw, t ) * ( 1.0 - smoothstep( H - fw, H + fw, t ) );
 		float pita = smoothstep( eB - fw, eB + fw, t ) * ( 1.0 - smoothstep( eB + w - fw, eB + w + fw, t ) );
 		float d1 = min( abs( t - ( eB + 0.15 ) ), abs( t - ( eB + w - 0.15 ) ) );
@@ -397,12 +397,12 @@ float kGrain = 0.0; vec2 kGrainN = vec2( 0.0 );
 	}
 	// pita potongan: uRefPot = tengah x, y (cm atlas), setengah panjang, 1 = tegak; uRefPotR = batas pola (x0, y0, x1, y1)
 	uniform vec4 uRefPot[ 16 ]; uniform vec4 uRefPotR[ 16 ]; uniform float uRefN;
-	vec4 refPotong( vec2 uc, vec4 P, vec4 R ) {
+	vec4 refPotong( vec2 uc, vec2 fwUc, vec4 P, vec4 R ) {
 		float H = uRefLebar.y * uRefLebar.z + uRefLebar.x + uRefLebar.y * uRefLebar.w;
 		float along = mix( uc.x - P.x, uc.y - P.y, P.w ), t = mix( ( P.y + 0.5 * H ) - uc.y, uc.x - ( P.x - 0.5 * H ), P.w );
-		float a = P.z - abs( along ), fa = max( fwidth( along ), 1e-4 ) * 0.7;
+		float a = P.z - abs( along ), fa = clamp( mix( fwUc.x, fwUc.y, P.w ), 1e-4, 1.0 ) * 0.7;
 		float diPola = step( R.x, uc.x ) * step( uc.x, R.z ) * step( R.y, uc.y ) * step( uc.y, R.w );
-		vec4 k = refKelas( t, along ) * smoothstep( - fa, fa, a ) * diPola;
+		vec4 k = refKelas( t, along, mix( fwUc.y, fwUc.x, P.w ) ) * smoothstep( - fa, fa, a ) * diPola;
 		float ada = step( 0.001, k.x + k.y );
 		float ujung = ( 1.0 - smoothstep( 0.022, 0.04, abs( a - 0.3 ) ) ) * step( 0.5, fract( t / 0.3 ) ) * clamp( 0.05 / fa - 0.4, 0.0, 1.0 );      // jahitan melintang di ujung
 		k.z = max( k.z, ujung * ada ); k.w = max( k.w, ( 1.0 - smoothstep( 0.0, 0.07, a ) ) * ada );
@@ -530,16 +530,19 @@ float kGrain = 0.0; vec2 kGrainN = vec2( 0.0 );
 	}
 	diffuseColor.rgb = mix( diffuseColor.rgb, dz.rgb * ( 1.0 + 0.35 * kGrain * ( 1.0 - fxFlat * step( 0.001, fxK ) ) ), inkA );
 	diffuseColor.rgb *= 1.0 - 0.8 * fxAO;
+	// turunan layar (lebar 1 piksel dalam cm) dihitung di sini, di luar if & perulangan: di GPU iPad/iPhone (Metal) turunan di dalam
+	// perulangan rusak di sambungan segitiga, sehingga tepi stabilo bocor membentuk jaring segitiga di kain sekitar pita
+	vec2 refFwUc = fwidth( vNormalMapUv * uFxMm * 0.1 ); vec3 refFwPc = fwidth( vRefPos * 100.0 );
 	if ( ( uRefOn > 0.5 || uRefN > 0.5 ) && uRefPart > 0.5 ) {	// pita reflektif + tepi stabilo, dijahit di atas kain dan desain
 		float Scm = uFxMm * 0.1, eB = uRefLebar.y * uRefLebar.z, H = eB + uRefLebar.x + uRefLebar.y * uRefLebar.w;
 		vec2 uc = vNormalMapUv * Scm; vec3 pc = vRefPos * 100.0;
 		vec4 k = vec4( 0.0 );
 		if ( uRefOn < 0.5 || uRefPart > 3.5 ) {
 		} else if ( uRefPart < 1.5 ) {
-			k = max( refKelas( pc.y - ( uRefBadan.x - H ), uc.x ), refKelas( pc.y - uRefBadan.y, uc.x ) );
+			k = max( refKelas( pc.y - ( uRefBadan.x - H ), uc.x, refFwPc.y ), refKelas( pc.y - uRefBadan.y, uc.x, refFwPc.y ) );
 			if ( uRefBadan.z > 0.0 ) {
-				float batas = pc.z > 0.0 ? uRefBadan.w : uRefLengan.z, ke = pc.y - batas, fe = max( fwidth( ke ), 1e-4 ) * 0.7;
-				vec4 kb = refKelas( abs( pc.x ) - ( uRefBadan.z - 0.5 * H ), pc.y ) * smoothstep( - fe, fe, ke );
+				float batas = pc.z > 0.0 ? uRefBadan.w : uRefLengan.z, ke = pc.y - batas, fe = clamp( refFwPc.y, 1e-4, 1.0 ) * 0.7;
+				vec4 kb = refKelas( abs( pc.x ) - ( uRefBadan.z - 0.5 * H ), pc.y, refFwPc.x ) * smoothstep( - fe, fe, ke );
 				float ujung = ( 1.0 - smoothstep( 0.022, 0.04, abs( ke - 0.3 ) ) ) * step( 0.001, kb.x + kb.y ) * ( 1.0 - smoothstep( 0.0, 1.0, uRefLengan.w ) );
 				kb.z = max( kb.z, ujung * step( 0.5, fract( pc.x / 0.3 ) ) * clamp( 0.05 / fe - 0.4, 0.0, 1.0 ) ); kb.w = max( kb.w, ( 1.0 - smoothstep( 0.0, 0.07, ke ) ) * ( 1.0 - uRefLengan.w ) * step( 0.001, kb.x + kb.y ) );
 				k = max( k, kb );
@@ -547,11 +550,11 @@ float kGrain = 0.0; vec2 kGrainN = vec2( 0.0 );
 		} else {
 			bool kiri = uRefPart < 2.5;
 			float d = refHem( uc.x, kiri ? 0.0 : 32.0, kiri ? uRefHemU.x : uRefHemU.z, kiri ? uRefHemU.y : uRefHemU.w ) - uc.y;
-			k = max( refKelas( d - uRefLengan.x, uc.x ), refKelas( d - ( uRefLengan.y - 0.5 * H ), uc.x ) );
+			k = max( refKelas( d - uRefLengan.x, uc.x, length( refFwUc ) ), refKelas( d - ( uRefLengan.y - 0.5 * H ), uc.x, length( refFwUc ) ) );
 		}
 		for ( int i = 0; i < 16; i ++ ) {	// pita potongan
 			if ( float( i ) >= uRefN ) break;
-			k = max( k, refPotong( uc, uRefPot[ i ], uRefPotR[ i ] ) );
+			k = max( k, refPotong( uc, refFwUc, uRefPot[ i ], uRefPotR[ i ] ) );
 		}
 		refTape = k.x; refTepi = k.y;
 		float ref = refTape + refTepi;
