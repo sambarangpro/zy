@@ -1,10 +1,11 @@
-import { useMemo, useState } from 'react'
-import { Check, ExternalLink, Images, Lock, LockOpen, Palette, Ruler, Tag } from 'lucide-react'
+import { useEffect, useMemo, useState } from 'react'
+import { Check, CloudCheck, CloudOff, ExternalLink, Images, Lock, LockOpen, Palette, Ruler, Tag, UploadCloud } from 'lucide-react'
 import { useApp } from '@/app/store'
 import { navigate } from '@/app/router'
 import { Button, Eyebrow } from '@/components/ui/button'
 import { MockupDashboard } from '@/components/MockupDashboard'
-import { setActiveMockupId } from '@/services/mockupStorage'
+import { catalogSource, pushMockupsToCloud, setActiveMockupId, unsyncedMockupIds } from '@/services/mockupStorage'
+import { adminSignIn, adminSignOut, CLOUD_SAVE_EVENT, isCloudAdmin, type CloudSaveEvent } from '@/lib/cloud'
 import { productIdOf } from '@/lib/catalog'
 import { ZyMark } from '@/components/brand/ZyLogo'
 import { THEMES, currentTheme, saveTheme, type SiteTheme } from '@/lib/theme'
@@ -24,9 +25,11 @@ function ThemePicker() {
     const where = await saveTheme(next)
     setBusy(false)
     setNote(
-      where === 'file'
-        ? 'Tersimpan. Commit & push supaya semua pengunjung melihat tema ini.'
-        : 'Hanya tersimpan di browser ini. Ubah lewat pratinjau di komputer toko, lalu commit & push, supaya semua pengunjung melihatnya.',
+      where === 'cloud'
+        ? 'Tersimpan. Semua perangkat dan pengunjung langsung memakai tema ini.'
+        : where === 'file'
+          ? 'Tersimpan ke file situs. Commit & push supaya semua pengunjung melihat tema ini.'
+          : 'Gagal menyimpan. Pastikan sudah masuk sebagai admin dan tersambung ke internet.',
     )
   }
 
@@ -76,8 +79,116 @@ function ThemePicker() {
   )
 }
 
+/** Masuk admin dengan akun database (email + kata sandi milik pemilik toko). */
+function AdminLogin({ onDone }: { onDone: () => void }) {
+  const [email, setEmail] = useState('')
+  const [password, setPassword] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+
+  const submit = async (e: React.FormEvent) => {
+    e.preventDefault()
+    if (!email.trim() || !password) return setError('Isi email dan kata sandi.')
+    setBusy(true)
+    setError(null)
+    const err = await adminSignIn(email, password)
+    setBusy(false)
+    if (err) setError(err)
+    else onDone()
+  }
+
+  const field = 'w-full rounded-xl border border-border bg-card px-3 py-2.5 text-sm outline-none focus:border-foreground/40'
+  return (
+    <form onSubmit={submit} className="mt-2 flex w-full flex-col gap-3 text-left">
+      <label className="block">
+        <span className="mb-1 block text-xs font-semibold">Email</span>
+        <input type="email" autoComplete="username" value={email} onChange={(e) => setEmail(e.target.value)} className={field} />
+      </label>
+      <label className="block">
+        <span className="mb-1 block text-xs font-semibold">Kata sandi</span>
+        <input type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} className={field} />
+      </label>
+      {error && <p className="text-xs text-destructive">{error}</p>}
+      <Button size="lg" type="submit" disabled={busy}>
+        <LockOpen /> {busy ? 'Memeriksa…' : 'Masuk'}
+      </Button>
+    </form>
+  )
+}
+
+/** Keadaan simpan ke database: tersambung, gagal, atau ada perubahan lama di perangkat ini. */
+function CloudStatus() {
+  const [last, setLast] = useState<CloudSaveEvent | null>(null)
+  const [pending, setPending] = useState(unsyncedMockupIds.length)
+  const [inCloud, setInCloud] = useState(catalogSource === 'cloud')
+  const [busy, setBusy] = useState(false)
+  useEffect(() => {
+    const on = (e: Event) => setLast((e as CustomEvent<CloudSaveEvent>).detail)
+    window.addEventListener(CLOUD_SAVE_EVENT, on)
+    return () => window.removeEventListener(CLOUD_SAVE_EVENT, on)
+  }, [])
+
+  const push = async () => {
+    setBusy(true)
+    try {
+      await pushMockupsToCloud()
+      setPending(0)
+      setInCloud(true)
+      setLast({ key: 'mockups', ok: true })
+    } catch (e) {
+      setLast({ key: 'mockups', ok: false, message: (e as Error).message })
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <div className="mt-6 space-y-2">
+      <p className="flex items-center gap-2 text-xs text-muted-foreground">
+        <CloudCheck className="size-4" />
+        Tersambung ke database: perubahan langsung terlihat di semua perangkat.
+      </p>
+      {!inCloud && pending === 0 && (
+        <div className="flex flex-wrap items-center gap-2 rounded-2xl border border-dashed border-foreground/25 bg-card px-3 py-2.5 text-xs">
+          <span className="min-w-0 flex-1">
+            Katalog belum dipindahkan ke database. Kirim dari perangkat yang isinya paling lengkap; perangkat lain lalu ikut.
+          </span>
+          <Button size="sm" variant="outline" disabled={busy} onClick={push}>
+            <UploadCloud /> {busy ? 'Mengirim…' : 'Kirim katalog ke database'}
+          </Button>
+        </div>
+      )}
+      {last && !last.ok && (
+        <p className="flex items-center gap-2 rounded-2xl border border-destructive/40 bg-destructive/5 px-3 py-2 text-xs text-destructive">
+          <CloudOff className="size-4 shrink-0" /> {last.message ?? 'Gagal menyimpan ke database.'}
+        </p>
+      )}
+      {pending > 0 && (
+        <div className="flex flex-wrap items-center gap-2 rounded-2xl border border-dashed border-foreground/25 bg-card px-3 py-2.5 text-xs">
+          <span className="min-w-0 flex-1">
+            Perangkat ini menyimpan {pending} perubahan katalog lama yang belum ada di database, jadi belum terlihat di perangkat lain.
+          </span>
+          <Button size="sm" variant="outline" disabled={busy} onClick={push}>
+            <UploadCloud /> {busy ? 'Mengirim…' : 'Kirim ke database'}
+          </Button>
+        </div>
+      )}
+    </div>
+  )
+}
+
 export function AdminPage() {
   const { admin, setAdmin, mockups, setMockups, catalog } = useApp()
+  // Mode admin lama (tanpa login) atau sesi habis: kembali ke layar masuk. Pratinjau komputer dikecualikan.
+  useEffect(() => {
+    if (!admin || import.meta.env.DEV) return
+    let alive = true
+    isCloudAdmin().then((ok) => alive && !ok && setAdmin(false))
+    return () => {
+      alive = false
+    }
+  }, [admin, setAdmin])
+
   const stats = useMemo(() => {
     const real = mockups.filter((m) => !m.id.startsWith('demo_') && !m.model3d)
     return {
@@ -90,13 +201,16 @@ export function AdminPage() {
 
   if (!admin) {
     return (
-      <div className="mx-auto flex max-w-md flex-1 flex-col items-center justify-center gap-4 px-6 py-24 text-center">
+      <div className="mx-auto flex w-full max-w-sm flex-1 flex-col items-center justify-center gap-4 px-6 py-24 text-center">
         <Eyebrow>Admin</Eyebrow>
         <h1 className="font-display text-5xl leading-none">Khusus pemilik toko</h1>
-        <p className="text-muted-foreground">Halaman ini untuk mengatur foto mockup, titik cetak, dan harga.</p>
-        <Button size="lg" onClick={() => setAdmin(true)}>
-          <LockOpen /> Masuk mode admin
-        </Button>
+        <p className="text-muted-foreground">Masuk dengan akun admin. Perubahan langsung tersimpan untuk semua perangkat.</p>
+        <AdminLogin onDone={() => setAdmin(true)} />
+        {import.meta.env.DEV && (
+          <button type="button" onClick={() => setAdmin(true)} className="cursor-pointer text-xs text-muted-foreground underline underline-offset-4">
+            Pratinjau tanpa masuk (simpan ke file di komputer ini)
+          </button>
+        )}
       </div>
     )
   }
@@ -118,6 +232,7 @@ export function AdminPage() {
           <Button
             variant="ghost"
             onClick={() => {
+              void adminSignOut()
               setAdmin(false)
               navigate({ name: 'rack' })
             }}
@@ -141,6 +256,8 @@ export function AdminPage() {
           </div>
         ))}
       </div>
+
+      <CloudStatus />
 
       <ThemePicker />
       <PortfolioAdmin />

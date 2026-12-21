@@ -1,13 +1,14 @@
 // ==========================================================
 // Portofolio (dokumentasi pesanan asli) — diisi dari Dasbor Admin.
 //
-// Yang dilihat pengunjung: public/portfolio-db.json + foto di public/portfolio/ (ikut terbit
-// setelah commit & push). Di pratinjau komputer pemilik, Simpan langsung menulis kedua tempat
-// itu lewat /api/portfolio. Di situs live (tanpa server), Simpan hanya menyimpan "draf" di
-// perangkat itu (IndexedDB, foto ikut di dalamnya); draf bisa diunduh sebagai satu file untuk
-// diterbitkan, atau dibuang.
+// Yang dilihat pengunjung: database online (lib/cloud.ts); cadangannya public/portfolio-db.json
+// + foto di public/portfolio/ (ikut terbit setelah commit & push). Di pratinjau komputer pemilik, Simpan langsung menulis kedua tempat
+// itu lewat /api/portfolio. Admin yang sudah masuk menyimpan ke database. Bila tidak keduanya,
+// Simpan hanya menyimpan "draf" di perangkat itu (IndexedDB, foto ikut di dalamnya); draf bisa
+// dikirim ke database setelah masuk admin, atau dibuang.
 // ==========================================================
 import type { PortfolioItem } from '@/types'
+import { cloudValue, isCloudAdmin, saveCloud } from '@/lib/cloud'
 
 const DB = 'zy_portfolio'
 const STORE = 'kv'
@@ -40,8 +41,10 @@ async function readDraft(): Promise<PortfolioItem[] | null> {
   }
 }
 
-/** Portofolio yang sudah terbit (sama untuk semua pengunjung). */
+/** Portofolio yang sudah terbit (sama untuk semua pengunjung): database online, cadangannya file. */
 export async function loadPublishedPortfolio(): Promise<PortfolioItem[]> {
+  const cloud = await cloudValue<PortfolioItem[]>('portfolio')
+  if (Array.isArray(cloud)) return cloud
   try {
     const res = await fetch('./portfolio-db.json', { cache: 'no-cache' })
     if (!res.ok) return []
@@ -63,7 +66,13 @@ export async function loadPortfolio(): Promise<{ items: PortfolioItem[]; draft: 
  * Simpan. 'file' = tertulis ke file situs (pratinjau komputer pemilik; tinggal commit & push),
  * 'device' = hanya draf di perangkat ini.
  */
-export async function savePortfolio(items: PortfolioItem[]): Promise<{ where: 'file' | 'device'; items: PortfolioItem[] }> {
+export async function savePortfolio(items: PortfolioItem[]): Promise<{ where: 'cloud' | 'file' | 'device'; items: PortfolioItem[] }> {
+  // Admin yang sudah masuk: langsung ke database, semua perangkat ikut berubah
+  if (await isCloudAdmin()) {
+    const stored = await saveCloud('portfolio', items)
+    await discardPortfolioDraft()
+    return { where: 'cloud', items: stored }
+  }
   try {
     const res = await fetch('/api/portfolio', {
       method: 'POST',
@@ -90,13 +99,3 @@ export async function discardPortfolioDraft() {
   }
 }
 
-/** Unduh draf (beserta fotonya) sebagai satu file untuk dikirim & diterbitkan. */
-export function downloadPortfolio(items: PortfolioItem[]) {
-  const blob = new Blob([JSON.stringify(items)], { type: 'application/json' })
-  const a = document.createElement('a')
-  a.href = URL.createObjectURL(blob)
-  const d = new Date()
-  a.download = `portofolio-zy-${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, '0')}${String(d.getDate()).padStart(2, '0')}.json`
-  a.click()
-  setTimeout(() => URL.revokeObjectURL(a.href), 1000)
-}

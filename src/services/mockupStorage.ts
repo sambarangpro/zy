@@ -1,5 +1,6 @@
 import type { MockupTemplate } from '../types'
 import { PRINT_ZONES } from '../data/garments'
+import { announceCloudSave, cloudValue, isCloudAdmin, saveCloud } from '@/lib/cloud'
 
 const STORAGE_KEY = 'zy_custom_mockup_templates'
 const ACTIVE_MOCKUP_KEY = 'zy_active_mockup_id'
@@ -81,8 +82,31 @@ export function getMockupList(): MockupTemplate[] {
   return []
 }
 
-// ASYNC PERSISTENCE TO DISK (Vite dev server middleware writes to mockups-db.json)
+/** Dari mana katalog terakhir dimuat: database online, atau file terbit (cadangan). */
+export let catalogSource: 'cloud' | 'file' = 'file'
+/** Id model yang isinya di perangkat ini beda dengan database (perubahan lama yang belum terkirim). */
+export let unsyncedMockupIds: string[] = []
+
+/** Admin: kirim seluruh katalog di perangkat ini ke database (mis. perubahan lama yang tertinggal). */
+export async function pushMockupsToCloud(): Promise<void> {
+  const list = memoryMockupCache.length > 0 ? memoryMockupCache : getMockupList()
+  await saveCloud('mockups', list)
+  unsyncedMockupIds = []
+}
+
+// ASYNC PERSISTENCE: database online (admin yang sudah masuk) + file di pratinjau komputer
 async function saveToDiskAsync(mockups: MockupTemplate[]): Promise<void> {
+  if (await isCloudAdmin()) {
+    try {
+      await saveCloud('mockups', mockups)
+      unsyncedMockupIds = []
+      announceCloudSave({ key: 'mockups', ok: true })
+    } catch (e) {
+      announceCloudSave({ key: 'mockups', ok: false, message: (e as Error).message })
+    }
+  } else if (catalogSource === 'cloud' && !import.meta.env.DEV) {
+    announceCloudSave({ key: 'mockups', ok: false, message: 'Belum masuk sebagai admin: perubahan hanya tersimpan di perangkat ini.' })
+  }
   try {
     await fetch('/api/mockups', {
       method: 'POST',
@@ -121,7 +145,11 @@ export async function syncMockupsWithDisk(): Promise<MockupTemplate[]> {
   const idbList = await idbGetAllMockups()
   let diskList: MockupTemplate[] = []
 
-  try {
+  // Database online lebih dulu; file terbit hanya cadangan
+  const cloudList = await cloudValue<MockupTemplate[]>('mockups')
+  catalogSource = Array.isArray(cloudList) ? 'cloud' : 'file'
+  if (Array.isArray(cloudList)) diskList = cloudList
+  else try {
     let res = await fetch('/api/mockups')
     if (!res.ok) {
       res = await fetch('./mockups-db.json', { cache: 'no-cache' })
@@ -191,20 +219,31 @@ export async function syncMockupsWithDisk(): Promise<MockupTemplate[]> {
       if (seenSigs[m.id] !== diskSigs[m.id]) freshFromDisk.add(m.id)
     }
   })
+  /** Pernah ada di sumber tapi kini tidak = sudah dihapus admin; salinan lama di perangkat ikut dibuang. */
+  const deletedAtSource = (id: string) => !map.has(id) && !!seenSigs[id] && diskList.length > 0
+  const unsynced = new Set<string>()
+  const noteUnsynced = (m: MockupTemplate) => {
+    const src = diskList.find((d) => d.id === m.id)
+    if (!src || recordSig(src) !== recordSig(m)) unsynced.add(m.id)
+  }
   // 2. Ingest idbList
   idbList.forEach((m) => {
+    if (m && m.id && deletedAtSource(m.id)) return
     if (m && m.id && !freshFromDisk.has(m.id)) {
+      noteUnsynced(m)
       const existing = map.get(m.id)
       map.set(m.id, existing ? mergeTwo(existing, m) : m)
     }
   })
   // 3. Ingest localList
   localList.forEach((m) => {
+    if (m && m.id && deletedAtSource(m.id)) return
     if (m && m.id && !freshFromDisk.has(m.id)) {
       const existing = map.get(m.id)
       map.set(m.id, existing ? mergeTwo(existing, m) : m)
     }
   })
+  unsyncedMockupIds = catalogSource === 'cloud' ? [...unsynced] : []
   if (diskList.length > 0) {
     try {
       localStorage.setItem(DISK_SIG_KEY, JSON.stringify(diskSigs))

@@ -4,6 +4,8 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import type { MockupTemplate } from '@/types'
 import { getMockupList, syncMockupsWithDisk } from '@/services/mockupStorage'
+import { loadCloud } from '@/lib/cloud'
+import { syncThemeFromCloud } from '@/lib/theme'
 import { buildCatalog, defaultColors, withBuiltinMockups, type Product } from '@/lib/catalog'
 import type { Design } from '@/lib/design'
 import type { Size } from '@/lib/pricing'
@@ -85,6 +87,25 @@ export function AppProvider({ children }: { children: ReactNode }) {
     return () => {
       alive = false
     }
+  }, [])
+
+  // Kembali ke situs (pindah tab/aplikasi): ambil ulang isian database, jadi perubahan dari
+  // perangkat lain ikut tampil tanpa memuat ulang halaman.
+  useEffect(() => {
+    let last = Date.now()
+    const refresh = () => {
+      if (document.visibilityState !== 'visible' || Date.now() - last < 30_000) return
+      last = Date.now()
+      loadCloud(true).then((data) => {
+        if (!data) return
+        void syncThemeFromCloud()
+        syncMockupsWithDisk()
+          .then((list) => list.length && setMockups(list))
+          .catch(() => {})
+      })
+    }
+    document.addEventListener('visibilitychange', refresh)
+    return () => document.removeEventListener('visibilitychange', refresh)
   }, [])
 
   // Simpan desain (ditunda sedikit agar tidak menulis di setiap gerakan)

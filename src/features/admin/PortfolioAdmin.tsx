@@ -3,14 +3,14 @@
 // Lihat services/portfolioStorage.ts untuk tempat simpannya (file situs atau draf perangkat).
 // ==========================================================
 import { useEffect, useRef, useState } from 'react'
-import { ArrowDown, ArrowUp, Download, ImagePlus, Pencil, Plus, Trash2, Undo2, X } from 'lucide-react'
+import { ArrowDown, ArrowUp, ImagePlus, Pencil, Plus, Trash2, Undo2, UploadCloud, X } from 'lucide-react'
 import type { GarmentType, PortfolioItem } from '@/types'
 import { Button } from '@/components/ui/button'
 import { CATEGORY_LABEL } from '@/lib/catalog'
 import { assetUrl } from '@/lib/assets'
 import { cn } from '@/lib/utils'
 import { compressPhoto } from '@/lib/photo'
-import { discardPortfolioDraft, downloadPortfolio, loadPortfolio, savePortfolio } from '@/services/portfolioStorage'
+import { discardPortfolioDraft, loadPortfolio, savePortfolio } from '@/services/portfolioStorage'
 
 const MAX_PHOTOS = 6
 const field = 'w-full rounded-xl border border-border bg-card px-3 py-2 text-sm outline-none transition-colors focus:border-foreground/40'
@@ -54,13 +54,15 @@ export function PortfolioAdmin() {
       setItems(r.items)
       setDraft(r.where === 'device')
       setNote(
-        r.where === 'file'
-          ? 'Tersimpan ke file situs. Commit & push supaya semua pengunjung melihatnya.'
-          : 'Tersimpan di perangkat ini saja. Tekan "Unduh untuk dikirim", lalu kirim filenya ke Claude supaya diterbitkan untuk semua pengunjung.',
+        r.where === 'cloud'
+          ? 'Tersimpan ke database. Semua perangkat dan pengunjung langsung melihatnya.'
+          : r.where === 'file'
+            ? 'Tersimpan ke file situs. Commit & push supaya semua pengunjung melihatnya.'
+            : 'Tersimpan di perangkat ini saja (belum masuk sebagai admin database). Masuk lagi di Admin, lalu tekan "Kirim ke database".',
       )
       return true
-    } catch {
-      setNote('Gagal menyimpan. Coba lagi.')
+    } catch (e) {
+      setNote(`Gagal menyimpan: ${(e as Error).message}`)
       return false
     } finally {
       setBusy(null)
@@ -113,9 +115,9 @@ export function PortfolioAdmin() {
 
       {draft && (
         <div className="mt-4 flex flex-wrap items-center gap-2 rounded-2xl border border-dashed border-foreground/25 bg-card px-3 py-2.5 text-xs">
-          <span className="min-w-0 flex-1">Ada perubahan yang baru tersimpan di perangkat ini dan belum terbit untuk pengunjung.</span>
-          <Button size="sm" variant="outline" onClick={() => items && downloadPortfolio(items)}>
-            <Download /> Unduh untuk dikirim
+          <span className="min-w-0 flex-1">Ada portofolio yang baru tersimpan di perangkat ini dan belum masuk database, jadi belum terlihat di perangkat lain.</span>
+          <Button size="sm" variant="outline" disabled={!!busy} onClick={() => items && void persist(items)}>
+            <UploadCloud /> Kirim ke database
           </Button>
           <Button size="sm" variant="ghost" onClick={discard}>
             <Undo2 /> Buang

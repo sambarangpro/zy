@@ -1,8 +1,9 @@
 // ==========================================================
-// Tema situs — dipilih di Dasbor Admin, disimpan di src/config/site.json
-// (ikut terbit), jadi semua pengunjung melihat tema yang sama.
+// Tema situs — dipilih di Dasbor Admin, disimpan di database online (lib/cloud.ts), jadi semua
+// perangkat & pengunjung melihat tema yang sama. Cadangannya src/config/site.json (ikut terbit).
 // ==========================================================
 import site from '@/config/site.json'
+import { cloudValue, isCloudAdmin, saveCloud } from '@/lib/cloud'
 
 export type SiteTheme = 'monokrom' | 'oranye'
 
@@ -14,8 +15,10 @@ export const THEMES: { id: SiteTheme; label: string; hint: string; swatches: str
 /** Oranye brand ZY. */
 export const BRAND_ORANGE = '#f26522'
 
-/** Cadangan di browser ini saja, dipakai bila file tak bisa ditulis (mis. di situs online). */
-const LOCAL_KEY = 'zy_theme_local'
+/** Tema terakhir dari database, disimpan di perangkat agar langsung benar saat halaman dibuka. */
+const CLOUD_CACHE_KEY = 'zy_theme_cloud'
+/** Dulu: tema pilihan per browser. Inilah yang membuat iPad & desktop berbeda; kini dibuang. */
+const OLD_LOCAL_KEY = 'zy_theme_local'
 
 const isTheme = (v: unknown): v is SiteTheme => THEMES.some((t) => t.id === v)
 
@@ -23,14 +26,37 @@ export function publishedTheme(): SiteTheme {
   return isTheme(site.theme) ? site.theme : 'monokrom'
 }
 
+const store = {
+  get(key: string) {
+    try {
+      return localStorage.getItem(key)
+    } catch {
+      return null
+    }
+  },
+  set(key: string, value: string | null) {
+    try {
+      if (value === null) localStorage.removeItem(key)
+      else localStorage.setItem(key, value)
+    } catch {
+      // localStorage tidak tersedia
+    }
+  },
+}
+
 export function currentTheme(): SiteTheme {
-  try {
-    const local = localStorage.getItem(LOCAL_KEY)
-    if (isTheme(local)) return local
-  } catch {
-    // localStorage tidak tersedia
-  }
-  return publishedTheme()
+  store.set(OLD_LOCAL_KEY, null)
+  const cached = store.get(CLOUD_CACHE_KEY)
+  return isTheme(cached) ? cached : publishedTheme()
+}
+
+/** Ambil tema dari database lalu pasang (dipanggil sekali saat situs dibuka). */
+export async function syncThemeFromCloud(): Promise<SiteTheme | undefined> {
+  const site = await cloudValue<{ theme?: unknown }>('site')
+  if (!isTheme(site?.theme)) return undefined
+  store.set(CLOUD_CACHE_KEY, site.theme)
+  if (document.documentElement.dataset.theme !== site.theme) applyTheme(site.theme)
+  return site.theme
 }
 
 let plainIcon: string | null = null
@@ -56,33 +82,31 @@ export function applyTheme(theme: SiteTheme) {
 }
 
 /**
- * Simpan pilihan tema. Di pratinjau komputer pemilik, file site.json ditulis langsung
- * ('file': ikut terbit setelah commit & push). Di situs online file tak bisa ditulis,
- * jadi tema hanya berlaku di browser ini ('browser').
+ * Simpan pilihan tema untuk semua pengunjung.
+ * 'cloud' = tersimpan di database (admin yang sudah masuk): semua perangkat langsung ikut.
+ * 'file'  = pratinjau komputer pemilik: src/config/site.json ditulis (ikut terbit setelah commit).
+ * 'failed' = tidak tersimpan di mana pun.
  */
-export async function saveTheme(theme: SiteTheme): Promise<'file' | 'browser'> {
+export async function saveTheme(theme: SiteTheme): Promise<'cloud' | 'file' | 'failed'> {
   applyTheme(theme)
+  if (await isCloudAdmin()) {
+    try {
+      await saveCloud('site', { theme })
+      store.set(CLOUD_CACHE_KEY, theme)
+      return 'cloud'
+    } catch {
+      // coba file pratinjau di bawah
+    }
+  }
   try {
     const res = await fetch('/api/site', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ ...site, theme }),
     })
-    if (res.ok) {
-      try {
-        localStorage.removeItem(LOCAL_KEY)
-      } catch {
-        // abaikan
-      }
-      return 'file'
-    }
+    if (res.ok) return 'file'
   } catch {
-    // jatuh ke penyimpanan browser
+    // tidak ada server pratinjau
   }
-  try {
-    localStorage.setItem(LOCAL_KEY, theme)
-  } catch {
-    // abaikan
-  }
-  return 'browser'
+  return 'failed'
 }
