@@ -15,6 +15,7 @@ import { FINISHES, FINISH_LABEL, type Finish } from '@/lib/design'
 import { applyColors, createViewer, drawDesign3D, turnTo } from '@/features/studio/render3d'
 import { CatalogPhotosEditor } from './CatalogPhotosEditor'
 import { normalizeHangerPhoto } from '@/lib/photo'
+import { alignZone, drawZoneAids, zoneFromOffsetCm, zoneOffsetCm } from './zoneAids'
 
 interface Props {
   item: MockupTemplate
@@ -178,22 +179,27 @@ export function Mockup3DEditor({ item, onClose, onSave }: Props) {
 
   // Garis bantu titik cetak: semua, atau hanya yang sedang dipilih. Letak bawaan dari lengan yang dipratinjau;
   // titik yang diatur sendiri (custom) memakai letak & ukurannya.
-  const shownZones = useMemo(() => {
+  const viewZones = useMemo(() => {
     const byId = new Map(zones.map((z) => [z.id, z]))
     return zones3d(view)
-      .filter((z) => byId.has(z.id) && (!selectedZone || z.id === selectedZone))
+      .filter((z) => byId.has(z.id))
       .map((z) => withSavedZone(z, byId.get(z.id)))
-  }, [zones, selectedZone, view])
+  }, [zones, view])
+  const shownZones = useMemo(() => viewZones.filter((z) => !selectedZone || z.id === selectedZone), [viewZones, selectedZone])
+  // Titik terpilih: penggaris cm + garis oranye bila sejajar dengan titik lain
+  const selZone = selectedZone ? viewZones.find((z) => z.id === selectedZone) : undefined
+  const aids = useMemo(() => (selZone ? alignZone(view, selZone, viewZones, selZone.x, selZone.y, false).guides : null), [view, selZone, viewZones])
   const switching = !!preview && shownSleeve !== preview
   useEffect(() => {
     const k = kaosRef.current
     if (!k || status !== 'ready' || switching) return
     const id = requestAnimationFrame(() => {
       drawDesign3D(k.designCtx, k.designCanvas.width, view, [], { images: new Map() }, { mask: k.maskImage, zones: shownZones })
+      if (selZone && aids) drawZoneAids(k.designCtx, k.designCanvas.width, view, selZone, aids)
       k.updateDesign()
     })
     return () => cancelAnimationFrame(id)
-  }, [status, switching, view, shownZones])
+  }, [status, switching, view, shownZones, selZone, aids])
 
   const updateZone = (id: string, patch: Partial<PrintZone>) =>
     setZones((prev) => prev.map((z) => (z.id === id ? { ...z, ...patch } : z)))
@@ -255,10 +261,28 @@ export function Mockup3DEditor({ item, onClose, onSave }: Props) {
     if (!d || !z || e.pointerId !== d.pointerId) return
     const h = zoneHit(e, z)
     if (!h) return
+    // Ukuran yang tampil (lengan pratinjau); menempel ke titik lain yang hampir sejajar (tahan Alt = bebas)
+    const shown = viewZones.find((x) => x.id === z.id) ?? z
+    const a = alignZone(view, shown, viewZones, ((h.xCm - d.ox - h.rx) / h.rw) * 100, ((h.yCm - d.oy - h.ry) / h.rh) * 100, !e.altKey)
     updateZone(z.id, {
-      x: clamp(((h.xCm - d.ox - h.rx) / h.rw) * 100, z.width / 2, 100 - z.width / 2),
-      y: clamp(((h.yCm - d.oy - h.ry) / h.rh) * 100, z.height / 2, 100 - z.height / 2),
-      maxSizeCm: z.custom ? z.maxSizeCm : `${cmStr(zoneCm(z).w)}×${cmStr(zoneCm(z).h)} cm`,
+      x: clamp(a.x, shown.width / 2, 100 - shown.width / 2),
+      y: clamp(a.y, shown.height / 2, 100 - shown.height / 2),
+      width: shown.width,
+      height: shown.height,
+      maxSizeCm: shown.custom ? shown.maxSizeCm : `${cmStr(zoneCm(shown).w)}×${cmStr(zoneCm(shown).h)} cm`,
+      custom: true,
+    })
+  }
+  /** Pindahkan titik ke jarak tertentu (cm) dari garis tengah & titik leher/bahu. */
+  const placeZone = (z: PrintZone, dx: number, dy: number) => {
+    const shown = viewZones.find((x) => x.id === z.id) ?? z
+    const p = zoneFromOffsetCm(view, shown, dx, dy)
+    updateZone(z.id, {
+      x: clamp(p.x, shown.width / 2, 100 - shown.width / 2),
+      y: clamp(p.y, shown.height / 2, 100 - shown.height / 2),
+      width: shown.width,
+      height: shown.height,
+      maxSizeCm: shown.custom ? shown.maxSizeCm : `${cmStr(zoneCm(shown).w)}×${cmStr(zoneCm(shown).h)} cm`,
       custom: true,
     })
   }
@@ -761,6 +785,46 @@ export function Mockup3DEditor({ item, onClose, onSave }: Props) {
                                 )
                               })}
                             </div>
+                            {(() => {
+                              const shown = viewZones.find((x) => x.id === z.id)
+                              if (!shown) return null
+                              const off = zoneOffsetCm(view, shown)
+                              const sleeve = z.side === 'left' || z.side === 'right'
+                              return (
+                                <div className="grid grid-cols-2 gap-2">
+                                  <label className="block">
+                                    <span className="mb-0.5 block text-[10px] text-muted-foreground">Ke garis tengah (cm)</span>
+                                    <input
+                                      type="number"
+                                      min={0}
+                                      step={0.5}
+                                      value={cmNum(Math.abs(off.dx))}
+                                      onChange={(e) => {
+                                        const v = Number(e.target.value)
+                                        if (v >= 0) placeZone(z, off.dx < 0 ? -v : v, off.dy)
+                                      }}
+                                      className="w-full rounded-lg border border-border bg-background px-2 py-1.5 text-xs font-bold tabular-nums outline-none focus:border-foreground/40"
+                                    />
+                                  </label>
+                                  <label className="block">
+                                    <span className="mb-0.5 block text-[10px] text-muted-foreground">Turun dari {sleeve ? 'bahu' : 'leher'} (cm)</span>
+                                    <input
+                                      type="number"
+                                      step={0.5}
+                                      value={cmNum(off.dy)}
+                                      onChange={(e) => {
+                                        const v = Number(e.target.value)
+                                        if (Number.isFinite(v)) placeZone(z, off.dx, v)
+                                      }}
+                                      className="w-full rounded-lg border border-border bg-background px-2 py-1.5 text-xs font-bold tabular-nums outline-none focus:border-foreground/40"
+                                    />
+                                  </label>
+                                </div>
+                              )
+                            })()}
+                            <p className="text-[10px] leading-snug text-muted-foreground">
+                              Penggaris cm muncul di baju (0 = garis tengah & {z.side === 'left' || z.side === 'right' ? 'bahu' : 'leher'}). Saat diseret, titik menempel ke titik lain yang sejajar atau simetris; garis oranye menandakan sudah sejajar.
+                            </p>
                             <div className="flex items-center justify-between gap-2">
                               <span className="flex items-center gap-1.5 text-[10px] text-muted-foreground">
                                 <Move className="size-3" /> Seret kotaknya di model 3D untuk memindahkan
