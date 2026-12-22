@@ -15,10 +15,7 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  build-and-deploy:
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
+  build:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
@@ -41,6 +38,35 @@ jobs:
         with:
           path: './dist'
 
+  # Dipisah dari build & dicoba sampai 3 kali: GitHub kadang belum "melihat" berkas yang baru diunggah
+  # (No artifacts named "github-pages", github.com/actions/deploy-pages/issues/451).
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.coba1.outputs.page_url || steps.coba2.outputs.page_url || steps.coba3.outputs.page_url }}
+    steps:
       - name: Deploy to GitHub Pages
-        id: deployment
+        id: coba1
+        continue-on-error: true
+        uses: actions/deploy-pages@v4
+
+      - name: Tunggu sebelum percobaan ke-2
+        if: steps.coba1.outcome == 'failure'
+        run: sleep 20
+
+      - name: Deploy to GitHub Pages (percobaan ke-2)
+        id: coba2
+        if: steps.coba1.outcome == 'failure'
+        continue-on-error: true
+        uses: actions/deploy-pages@v4
+
+      - name: Tunggu sebelum percobaan ke-3
+        if: steps.coba2.outcome == 'failure'
+        run: sleep 60
+
+      - name: Deploy to GitHub Pages (percobaan ke-3)
+        id: coba3
+        if: steps.coba2.outcome == 'failure'
         uses: actions/deploy-pages@v4
