@@ -20,7 +20,7 @@ import {
   Plus,
   Upload,
 } from 'lucide-react'
-import type { BisPrices, PrintZone, ViewSide } from '@/types'
+import type { BisPrices, ColorPrices, PrintZone, ViewSide } from '@/types'
 import { SWATCHES, swatchOf } from '@/lib/colorGroups'
 import { SIDE_LABEL, type ColorSlot, type Product } from '@/lib/catalog'
 import {
@@ -94,8 +94,11 @@ export function ColorPanel({
   follow,
   extraParts = [],
   initialSlot,
+  surcharge,
 }: {
   slots: ColorSlot[]
+  /** Tambahan harga kain lebih dari satu warna (dari Dasbor Admin) dan yang berlaku untuk desain ini. */
+  surcharge?: ColorPrices & { now: { label: string; price: number } }
   colors: Record<string, string>
   onPreview: (key: string, hex: string) => void
   onCommit: () => void
@@ -126,6 +129,19 @@ export function ColorPanel({
   return (
     <div>
       <PanelTitle hint="Warna diambil dari katalog kain pabrik, jadi hasil jahitan sesuai dengan yang Anda lihat.">Warna kain</PanelTitle>
+      {!!surcharge && Math.max(surcharge.two ?? 0, surcharge.more ?? 0) > 0 && (
+        <p className="-mt-2 mb-5 text-xs leading-relaxed text-muted-foreground">
+          {surcharge.now.price > 0 ? (
+            <>
+              {surcharge.now.label}: <span className="font-medium text-foreground">+{rupiah(surcharge.now.price)} / pcs</span>
+            </>
+          ) : (
+            <>
+              Tambahan harga per pcs: {surcharge.two ? `2 warna +${rupiah(surcharge.two)}, ` : ''}3 warna atau lebih +{rupiah(Math.max(surcharge.two ?? 0, surcharge.more ?? 0))}.
+            </>
+          )}
+        </p>
+      )}
       {parts.length > 1 && (
         <>
           <Label>Bagian</Label>

@@ -6,7 +6,7 @@ import { navigate } from '@/app/router'
 import { Button } from '@/components/ui/button'
 import { CATEGORY_LABEL, productFor, SIDE_LABEL, type Product } from '@/lib/catalog'
 import { finishFamily, isEmbroidery, isPita, layerAspect, techniqueLabel, type Design, type DesignBis, type DesignLayer, type DesignReflective, type DesignSeam, type ReflectiveLayer, type Finish, type ImageLayer, type ImageBlend, type TextLayer } from '@/lib/design'
-import { garmentPrice, layerPrice, printCostPerPcs, trimCostPerPcs } from '@/lib/pricing'
+import { fabricColors, garmentPrice, layerPrice, printCostPerPcs, trimCostPerPcs } from '@/lib/pricing'
 import { readImageFile } from '@/lib/assets'
 import { luminance } from '@/features/garment-art/art-data'
 import { bisOf, modelVariant, polaAspect, polaWidth, REFLECTIVE_OPTIONS, reflectiveOf, reflectiveStackCm, remapLayers, seamInfo, SEAM_LABEL, SEAM_SIDE_VIEW, SEAM_SIDES, SLEEVE_LABEL, sleevesOf, YOKE_KEY, type SeamSide, type SleeveId } from '@/lib/model3d'
@@ -401,6 +401,7 @@ function Studio({ product: baseProduct, initial }: { product: Product; initial: 
 
   // ---------- Harga ----------
   const garment = garmentPrice(product) + trimCostPerPcs(product, d)
+  const fabric = fabricColors(product, d)
   const print = printCostPerPcs(d.layers, product)
   const perPcs = garment + print
 
@@ -427,6 +428,7 @@ function Studio({ product: baseProduct, initial }: { product: Product; initial: 
             key={colorPick}
             initialSlot={colorPick}
             slots={product.colorSlots}
+            surcharge={product.colorPrices && { ...product.colorPrices, now: fabric }}
             colors={{ ...d.colors, ...yokeColors }}
             extraParts={seamsOn.map((g) => ({ key: g.colorKey, label: `${g.label} atas` }))}
             onPreview={(k, hex) => setColor(k, hex, true)}
@@ -719,7 +721,7 @@ function Studio({ product: baseProduct, initial }: { product: Product; initial: 
             </div>
           )}
         </div>
-        <PriceSummary product={product} layers={d.layers} garment={garment} perPcs={perPcs} onOrder={goOrder} onExport={exportPng} />
+        <PriceSummary product={product} layers={d.layers} garment={garment} fabric={fabric} perPcs={perPcs} onOrder={goOrder} onExport={exportPng} />
       </aside>
 
       {/* ===== Bawah (HP & tablet) ===== */}
@@ -769,7 +771,7 @@ function Studio({ product: baseProduct, initial }: { product: Product; initial: 
   )
 }
 
-function PriceSummary({ product, layers, garment, perPcs, onOrder, onExport }: { product: Product; layers: DesignLayer[]; garment: number; perPcs: number; onOrder: () => void; onExport: () => void }) {
+function PriceSummary({ product, layers, garment, fabric, perPcs, onOrder, onExport }: { product: Product; layers: DesignLayer[]; garment: number; fabric: { label: string; price: number }; perPcs: number; onOrder: () => void; onExport: () => void }) {
   const visible = layers.filter((l) => !l.hidden)
   return (
     <div className="border-t border-border bg-card/60 p-4 xl:p-5">
@@ -777,8 +779,14 @@ function PriceSummary({ product, layers, garment, perPcs, onOrder, onExport }: {
       <div className="mt-3 space-y-1.5 text-sm">
         <div className="flex justify-between gap-3">
           <span className="text-muted-foreground">Kain & jahit</span>
-          <span className="tabular-nums">{rupiah(garment)}</span>
+          <span className="tabular-nums">{rupiah(garment - fabric.price)}</span>
         </div>
+        {fabric.price > 0 && (
+          <div className="flex justify-between gap-3">
+            <span className="text-muted-foreground">{fabric.label}</span>
+            <span className="tabular-nums">+{rupiah(fabric.price)}</span>
+          </div>
+        )}
         {visible.map((l) => {
           const p = layerPrice(l, product)
           return (

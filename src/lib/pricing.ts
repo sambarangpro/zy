@@ -4,8 +4,9 @@
 import type { FabricOption, PrintZone } from '@/types'
 import { FABRICS } from '@/data/garments'
 import type { Product } from '@/lib/catalog'
-import type { DesignBis, DesignLayer, DesignReflective } from '@/lib/design'
-import { bisOf, reflectivePlacements } from '@/lib/model3d'
+import type { Design, DesignBis, DesignLayer, DesignReflective } from '@/lib/design'
+import { colorGroups } from '@/lib/colorGroups'
+import { bisOf, NON_FABRIC_SLOTS, reflectivePlacements } from '@/lib/model3d'
 
 export const SIZES = ['S', 'M', 'L', 'XL', 'XXL', '3XL', 'Custom'] as const
 export type Size = (typeof SIZES)[number]
@@ -100,9 +101,25 @@ export function bisCostPerPcs(product: Product, bis?: Partial<DesignBis>) {
   return (b.on ? (p.edge ?? 0) : 0) + (b.pockets ? (p.pockets ?? 0) : 0) + b.sleeveRows * (p.sleeveRow ?? 0)
 }
 
-/** Tambahan kain yang dijahit ke baju (pita reflektif melingkar + bis), masuk harga baju per pcs. */
-export function trimCostPerPcs(product: Product, design: { reflective?: DesignReflective; bis?: Partial<DesignBis> }) {
-  return reflectiveCostPerPcs(product, design.reflective) + bisCostPerPcs(product, design.bis)
+/** Tambahan harga menurut jumlah warna kain (3 warna tidak pernah lebih murah dari 2 warna). */
+export function colorPriceFor(product: Product, count: number) {
+  const { two = 0, more = 0 } = product.colorPrices ?? {}
+  return count >= 3 ? Math.max(two, more) : count === 2 ? two : 0
+}
+
+/** Jumlah warna kain desain ini (kancing & furing tidak dihitung) dan tambahan harganya per pcs. */
+export function fabricColors(product: Product, design: Pick<Design, 'colors' | 'seams'>) {
+  const fabric = { ...product, colorSlots: product.colorSlots.filter((s) => !NON_FABRIC_SLOTS.includes(s.key)) }
+  const count = colorGroups(fabric, design).length
+  return { count, label: count >= 3 ? 'Kain 3 warna atau lebih' : `Kain ${count} warna`, price: colorPriceFor(product, count) }
+}
+
+/** Bagian desain yang memengaruhi harga baju (di luar sablon/bordir). */
+export type GarmentDesign = Pick<Design, 'colors' | 'seams'> & { reflective?: DesignReflective; bis?: Partial<DesignBis> }
+
+/** Tambahan pada baju (warna kain, pita reflektif melingkar, bis), masuk harga baju per pcs. */
+export function trimCostPerPcs(product: Product, design: GarmentDesign) {
+  return fabricColors(product, design).price + reflectiveCostPerPcs(product, design.reflective) + bisCostPerPcs(product, design.bis)
 }
 
 export function printCostPerPcs(layers: DesignLayer[], product: Product) {
@@ -119,6 +136,8 @@ export function discountTier(product: Product, qty: number) {
 export interface Quote {
   qty: number
   garment: number
+  /** Bagian dari `garment`: tambahan kain lebih dari satu warna. */
+  colors: { count: number; label: string; price: number }
   print: number
   unit: number
   surcharge: number
@@ -134,12 +153,12 @@ export function quote(
   product: Product,
   layers: DesignLayer[],
   sizes: Partial<Record<Size, number>>,
-  fabricId?: string,
-  trims: { reflective?: DesignReflective; bis?: Partial<DesignBis> } = {},
+  fabricId: string | undefined,
+  design: GarmentDesign,
 ): Quote {
   const qty = SIZES.reduce((n, s) => n + (sizes[s] ?? 0), 0)
-  // Pita reflektif & bis dijahit ke baju, jadi masuk harga baju per pcs
-  const garment = garmentPrice(product, fabricId) + trimCostPerPcs(product, trims)
+  // Warna kain, pita reflektif & bis masuk harga baju per pcs
+  const garment = garmentPrice(product, fabricId) + trimCostPerPcs(product, design)
   const print = printCostPerPcs(layers, product)
   const unit = garment + print
   const surcharge = SIZES.reduce((n, s) => n + (sizes[s] ?? 0) * SIZE_SURCHARGE[s], 0)
@@ -150,6 +169,7 @@ export function quote(
   return {
     qty,
     garment,
+    colors: fabricColors(product, design),
     print,
     unit,
     surcharge,

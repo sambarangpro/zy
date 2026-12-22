@@ -6,16 +6,16 @@
 // Pratinjau 3D-nya memakai penampil yang sama dengan Studio pelanggan.
 // ==========================================================
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Box, Eye, Move, RotateCcw, Save, Upload, X } from 'lucide-react'
-import type { BisPrices, CatalogPhoto, MockupTemplate, PrintZone, ViewSide } from '@/types'
-import { MODELS_3D, modelVariant, POLA_SIDE, SIDE_POLA, SIDE_VIEW, SLEEVE_LABEL, sleevesOf, zones3d, type Model3DKey, type SleeveId, type Viewer3D } from '@/lib/model3d'
-import { SIDE_LABEL, withSavedZone, zonesOf3D } from '@/lib/catalog'
+import { Box, Eye, Move, Plus, RotateCcw, Save, Trash2, Upload, X } from 'lucide-react'
+import type { BisPrices, CatalogPhoto, ColorPrices, MockupTemplate, PrintZone, ViewSide } from '@/types'
+import { MODELS_3D, modelVariant, NON_FABRIC_SLOTS, POLA_SIDE, SIDE_POLA, SIDE_VIEW, SLEEVE_LABEL, sleevesOf, zoneOnSleeve, zones3d, type Model3DKey, type SleeveId, type Viewer3D } from '@/lib/model3d'
+import { SIDE_LABEL, zonesOf3D, zonesOnSleeve } from '@/lib/catalog'
 import { isTouch } from '@/lib/utils'
 import { FINISHES, FINISH_LABEL, type Finish } from '@/lib/design'
 import { applyColors, createViewer, drawDesign3D, turnTo } from '@/features/studio/render3d'
 import { CatalogPhotosEditor } from './CatalogPhotosEditor'
 import { normalizeHangerPhoto } from '@/lib/photo'
-import { alignZone, drawZoneAids, zoneFromOffsetCm, zoneOffsetCm } from './zoneAids'
+import { alignZone, drawZoneAids, zoneFrame, zoneFromOffsetCm, zoneOffsetCm } from './zoneAids'
 
 interface Props {
   item: MockupTemplate
@@ -114,10 +114,16 @@ export function Mockup3DEditor({ item, onClose, onSave }: Props) {
   const [reflectivePiecePrice, setReflectivePiecePrice] = useState(item.reflectivePiecePrice ?? 0)
   // Jas: tambahan harga bis per letak
   const [bisPrices, setBisPrices] = useState<BisPrices>(item.bisPrices ?? {})
+  // Tambahan harga kain lebih dari satu warna
+  const [colorPrices, setColorPrices] = useState<ColorPrices>(item.colorPrices ?? {})
   const [preview, setPreview] = useState<SleeveId | undefined>(sleeves[0])
   const [shownSleeve, setShownSleeve] = useState<SleeveId | undefined>(sleeves[0])
   const view = modelVariant(model, preview)
-  const shortIds = useMemo(() => new Set(zones3d(modelVariant(model, sleeves[0])).map((z) => z.id)), [model, sleeves])
+  /** Titik yang tidak ada di lengan bawaan (lengan pendek). */
+  const longOnly = (z: PrintZone) => {
+    const short = modelVariant(model, sleeves[0])
+    return z.added ? !zoneOnSleeve(z, short) : !zones3d(short).some((x) => x.id === z.id)
+  }
   // Foto gantungan untuk rak beranda (menggantikan ilustrasi bawaan)
   const [hangerFront, setHangerFront] = useState(item.hangerFrontImg)
   const [hangerSide, setHangerSide] = useState(item.hangerSideImg)
@@ -179,12 +185,9 @@ export function Mockup3DEditor({ item, onClose, onSave }: Props) {
 
   // Garis bantu titik cetak: semua, atau hanya yang sedang dipilih. Letak bawaan dari lengan yang dipratinjau;
   // titik yang diatur sendiri (custom) memakai letak & ukurannya.
-  const viewZones = useMemo(() => {
-    const byId = new Map(zones.map((z) => [z.id, z]))
-    return zones3d(view)
-      .filter((z) => byId.has(z.id))
-      .map((z) => withSavedZone(z, byId.get(z.id)))
-  }, [zones, view])
+  const viewZones = useMemo(() => zonesOnSleeve(view, zones), [zones, view])
+  /** Titik dengan letak & ukuran di lengan yang dipratinjau. */
+  const shownOf = (z: PrintZone) => viewZones.find((x) => x.id === z.id) ?? z
   const shownZones = useMemo(() => viewZones.filter((z) => !selectedZone || z.id === selectedZone), [viewZones, selectedZone])
   // Titik terpilih: penggaris cm + garis oranye bila sejajar dengan titik lain
   const selZone = selectedZone ? viewZones.find((z) => z.id === selectedZone) : undefined
@@ -218,11 +221,13 @@ export function Mockup3DEditor({ item, onClose, onSave }: Props) {
     const h = clamp(hCm, 1, rh)
     const width = (w / rw) * 100
     const height = (h / rh) * 100
+    const shown = shownOf(z)
     updateZone(z.id, {
       width,
       height,
-      x: clamp(z.x, width / 2, 100 - width / 2),
-      y: clamp(z.y, height / 2, 100 - height / 2),
+      x: clamp(shown.x, width / 2, 100 - width / 2),
+      y: clamp(shown.y, height / 2, 100 - height / 2),
+      sleeve: preview,
       maxSizeCm: `${cmStr(w)}×${cmStr(h)} cm`,
       custom: true,
     })
@@ -231,6 +236,44 @@ export function Mockup3DEditor({ item, onClose, onSave }: Props) {
   const resetZone = (id: string) => {
     const base = zones3d(view).find((z) => z.id === id)
     if (base) setZones((prev) => prev.map((z) => (z.id === id ? { ...base, name: z.name, price: z.price } : z)))
+  }
+
+  /** Titik baru di garis tengah sisi ini, tidak tepat di atas titik lain; langsung terpilih agar bisa digeser. */
+  const addZone = (s: ViewSide) => {
+    const f = zoneFrame(view, s)
+    const arm = s === 'left' || s === 'right'
+    const cm = Math.min(arm ? 8 : 10, f.rw, f.rh)
+    const width = (cm / f.rw) * 100
+    const height = (cm / f.rh) * 100
+    const others = viewZones.filter((z) => z.side === s).map((z) => ({ x: (z.x / 100) * f.rw, y: (z.y / 100) * f.rh }))
+    const x = f.ox - f.rx
+    const free = (y: number) => others.every((o) => Math.hypot(o.x - x, o.y - y) >= 4)
+    const start = f.oy - f.ry + (arm ? 11 : 15)
+    let y = start
+    while (!free(y) && y + 5 + cm / 2 <= f.rh) y += 5
+    if (!free(y)) y = start
+    const z: PrintZone = {
+      id: `adm_${Date.now().toString(36)}`,
+      name: 'Titik baru',
+      side: s,
+      price: 10000,
+      x: clamp((x / f.rw) * 100, width / 2, 100 - width / 2),
+      y: clamp((y / f.rh) * 100, height / 2, 100 - height / 2),
+      width,
+      height,
+      maxSizeCm: `${cmStr(cm)}×${cmStr(cm)} cm`,
+      enableAutoClipping: true,
+      custom: true,
+      added: true,
+      sleeve: preview,
+    }
+    setZones((prev) => [...prev, z])
+    setSelectedZone(z.id)
+    setSide(s)
+  }
+  const removeZone = (id: string) => {
+    setZones((prev) => prev.filter((z) => z.id !== id))
+    setSelectedZone(null)
   }
 
   // Seret kotak titik yang dipilih di model 3D (di luar kotak = memutar baju seperti biasa)
@@ -243,7 +286,7 @@ export function Mockup3DEditor({ item, onClose, onSave }: Props) {
   }
   const onPointerDownCapture = (e: React.PointerEvent) => {
     const k = kaosRef.current
-    const z = zones.find((x) => x.id === selectedZone)
+    const z = selZone
     if (!k || !z || e.button > 0 || status !== 'ready') return
     const h = zoneHit(e, z)
     if (!h) return
@@ -262,7 +305,7 @@ export function Mockup3DEditor({ item, onClose, onSave }: Props) {
     const h = zoneHit(e, z)
     if (!h) return
     // Ukuran yang tampil (lengan pratinjau); menempel ke titik lain yang hampir sejajar (tahan Alt = bebas)
-    const shown = viewZones.find((x) => x.id === z.id) ?? z
+    const shown = shownOf(z)
     const a = alignZone(view, shown, viewZones, ((h.xCm - d.ox - h.rx) / h.rw) * 100, ((h.yCm - d.oy - h.ry) / h.rh) * 100, !e.altKey)
     updateZone(z.id, {
       x: clamp(a.x, shown.width / 2, 100 - shown.width / 2),
@@ -270,12 +313,13 @@ export function Mockup3DEditor({ item, onClose, onSave }: Props) {
       width: shown.width,
       height: shown.height,
       maxSizeCm: shown.custom ? shown.maxSizeCm : `${cmStr(zoneCm(shown).w)}×${cmStr(zoneCm(shown).h)} cm`,
+      sleeve: preview,
       custom: true,
     })
   }
   /** Pindahkan titik ke jarak tertentu (cm) dari garis tengah & titik leher/bahu. */
   const placeZone = (z: PrintZone, dx: number, dy: number) => {
-    const shown = viewZones.find((x) => x.id === z.id) ?? z
+    const shown = shownOf(z)
     const p = zoneFromOffsetCm(view, shown, dx, dy)
     updateZone(z.id, {
       x: clamp(p.x, shown.width / 2, 100 - shown.width / 2),
@@ -283,6 +327,7 @@ export function Mockup3DEditor({ item, onClose, onSave }: Props) {
       width: shown.width,
       height: shown.height,
       maxSizeCm: shown.custom ? shown.maxSizeCm : `${cmStr(zoneCm(shown).w)}×${cmStr(zoneCm(shown).h)} cm`,
+      sleeve: preview,
       custom: true,
     })
   }
@@ -295,8 +340,8 @@ export function Mockup3DEditor({ item, onClose, onSave }: Props) {
   const pickZone = (z: PrintZone) => {
     setSelectedZone((prev) => (prev === z.id ? null : z.id))
     setSide(z.side)
-    // Titik lengan bawah tidak ada di lengan pendek: pratinjau pindah ke lengan panjang
-    if (preview && !zones3d(view).some((x) => x.id === z.id)) setPreview(sleeves[sleeves.length - 1])
+    // Titik lengan bawah tidak ada di lengan pendek: pratinjau pindah ke lengan yang memuatnya
+    if (preview && !viewZones.some((x) => x.id === z.id)) setPreview(sleeves.find((s) => s === z.sleeve) ?? sleeves[sleeves.length - 1])
   }
 
   const pickHanger = (target: 'front' | 'side' | 'back') => {
@@ -336,12 +381,13 @@ export function Mockup3DEditor({ item, onClose, onSave }: Props) {
         discount12: Number(d12) || 0,
         discount50: Number(d50) || 0,
         discount100: Number(d100) || 0,
-        printZones: zones.map((z) => ({ ...z, name: z.name.trim() || z.id, price: Number(z.price) || 0 })),
+        printZones: zones.map((z) => ({ ...z, name: z.name.trim() || (z.added ? 'Titik tambahan' : z.id), price: Number(z.price) || 0 })),
         finishPrices: model.effects ? Object.fromEntries(FINISHES.map((f) => [f, Number(finishPrices[f]) || 0])) : item.finishPrices,
         sleevePrices: sleeves.length ? Object.fromEntries(sleeves.map((s) => [s, Number(sleevePrices[s]) || 0])) : item.sleevePrices,
         reflectivePrice: model.reflective ? Number(reflectivePrice) || 0 : item.reflectivePrice,
         reflectivePiecePrice: model.reflective ? Number(reflectivePiecePrice) || 0 : item.reflectivePiecePrice,
         bisPrices: model.bis ? { edge: Number(bisPrices.edge) || 0, pockets: Number(bisPrices.pockets) || 0, sleeveRow: Number(bisPrices.sleeveRow) || 0 } : item.bisPrices,
+        colorPrices: { two: Number(colorPrices.two) || 0, more: Number(colorPrices.more) || 0 },
         createdAt: item.createdAt || Date.now(),
       },
       openStudio,
@@ -539,6 +585,37 @@ export function Mockup3DEditor({ item, onClose, onSave }: Props) {
                 ))}
               </div>
             </div>
+
+            <div className="space-y-2 rounded-xl border border-border bg-secondary p-3">
+              <div>
+                <span className="block text-[11px] font-semibold">Tambahan harga kain lebih dari 1 warna</span>
+                <span className="block text-[10px] text-muted-foreground">
+                  Per pcs, bila pelanggan memakai warna kain berbeda (mis. badan & lengan).
+                  {model.slots.some((s) => NON_FABRIC_SLOTS.includes(s.key)) &&
+                    ` ${model.slots.filter((s) => NON_FABRIC_SLOTS.includes(s.key)).map((s) => s.label).join(' & ')} tidak dihitung.`}
+                </span>
+              </div>
+              <div className="grid grid-cols-2 gap-2">
+                {(
+                  [
+                    ['two', '2 warna'],
+                    ['more', '3 warna atau lebih'],
+                  ] as const
+                ).map(([k, label]) => (
+                  <label key={k} className="block">
+                    <span className="mb-0.5 block text-[10px] text-muted-foreground">{label} (+Rp)</span>
+                    <input
+                      type="number"
+                      min={0}
+                      step={1000}
+                      value={colorPrices[k] ?? 0}
+                      onChange={(e) => setColorPrices((p) => ({ ...p, [k]: Number(e.target.value) }))}
+                      className="w-full rounded-lg border border-border bg-card px-2 py-1.5 text-xs font-bold tabular-nums outline-none focus:border-foreground/40"
+                    />
+                  </label>
+                ))}
+              </div>
+            </div>
           </section>
 
           <section className="space-y-2.5 border-b border-border p-4">
@@ -716,15 +793,24 @@ export function Mockup3DEditor({ item, onClose, onSave }: Props) {
             <div>
               <p className="text-[12px] font-semibold">Titik cetak & harga</p>
               <p className="text-[10px] text-muted-foreground">
-                Ubah nama dan harga tiap titik. Ketuk satu titik untuk mengatur ukurannya, lalu seret kotaknya di model 3D untuk memindahkan.
+                Ubah nama dan harga tiap titik. Ketuk satu titik untuk mengatur ukurannya, lalu seret kotaknya di model 3D untuk memindahkan. Ketuk Tambah untuk membuat titik baru di sisi itu.
               </p>
             </div>
             {SIDES.map((s) => {
               const list = zones.filter((z) => z.side === s)
-              if (!list.length) return null
               return (
                 <div key={s} className="space-y-1.5">
-                  <p className="pt-1.5 text-[10px] font-medium tracking-[0.18em] text-muted-foreground uppercase">{SIDE_LABEL[s]}</p>
+                  <div className="flex items-end justify-between gap-2 pt-1.5">
+                    <p className="text-[10px] font-medium tracking-[0.18em] text-muted-foreground uppercase">{SIDE_LABEL[s]}</p>
+                    <button
+                      type="button"
+                      onClick={() => addZone(s)}
+                      aria-label={`Tambah titik di sisi ${SIDE_LABEL[s]}`}
+                      className="flex shrink-0 cursor-pointer items-center gap-1 rounded-full border border-border bg-card px-2.5 py-1 text-[10px] font-medium hover:border-foreground/35"
+                    >
+                      <Plus className="size-3" /> Tambah
+                    </button>
+                  </div>
                   {list.map((z) => {
                     const on = selectedZone === z.id
                     return (
@@ -759,14 +845,19 @@ export function Mockup3DEditor({ item, onClose, onSave }: Props) {
                         </div>
                         <p className="mt-1 px-1.5 text-[10px] text-muted-foreground">
                           Maks. {z.maxSizeCm ?? '—'} · {rupiah(z.price)} per pcs
-                          {z.custom && ' · letak diatur sendiri'}
-                          {sleeves.length > 1 && !shortIds.has(z.id) && ' · hanya lengan 3/4 & panjang'}
+                          {z.added ? ' · titik tambahan' : z.custom && ' · letak diatur sendiri'}
+                          {sleeves.length > 1 && longOnly(z) && ' · hanya lengan 3/4 & panjang'}
                         </p>
-                        {on && (
+                        {on && !viewZones.some((x) => x.id === z.id) && (
+                          <p className="mt-2.5 border-t border-border px-1.5 pt-2.5 text-[10px] text-muted-foreground">
+                            Titik ini tidak ada di lengan yang sedang dipratinjau. Pilih lengan yang lebih panjang untuk mengaturnya.
+                          </p>
+                        )}
+                        {on && viewZones.some((x) => x.id === z.id) && (
                           <div onClick={(e) => e.stopPropagation()} className="mt-2.5 space-y-2 border-t border-border px-1.5 pt-2.5">
                             <div className="grid grid-cols-2 gap-2">
                               {(['w', 'h'] as const).map((dim) => {
-                                const size = zoneCm(z)
+                                const size = zoneCm(shownOf(z))
                                 return (
                                   <label key={dim} className="block">
                                     <span className="mb-0.5 block text-[10px] text-muted-foreground">{dim === 'w' ? 'Lebar' : 'Tinggi'} (cm)</span>
@@ -829,7 +920,16 @@ export function Mockup3DEditor({ item, onClose, onSave }: Props) {
                               <span className="flex items-center gap-1.5 text-[10px] text-muted-foreground">
                                 <Move className="size-3" /> Seret kotaknya di model 3D untuk memindahkan
                               </span>
-                              {z.custom && (
+                              {z.added && (
+                                <button
+                                  type="button"
+                                  onClick={() => removeZone(z.id)}
+                                  className="flex shrink-0 cursor-pointer items-center gap-1 rounded-full border border-border px-2 py-1 text-[10px] font-medium hover:border-foreground/35"
+                                >
+                                  <Trash2 className="size-3" /> Hapus titik
+                                </button>
+                              )}
+                              {z.custom && !z.added && (
                                 <button
                                   type="button"
                                   onClick={() => resetZone(z.id)}

@@ -410,6 +410,7 @@ function buildMessage({ product, design, order, sizes, q, fabricName, number }: 
   lines.push(`Bahan: ${fabricName}`)
   lines.push('Warna:')
   for (const g of colorGroups(product, design)) lines.push(`• ${colorName(g)}: ${g.parts.join(', ')}`)
+  if (q.colors.price) lines.push(`${q.colors.label}: +${rupiah(q.colors.price)}/pcs`)
   for (const g of activeSeams(product.model3d, design)) lines.push(`Garis ${g.label.toLowerCase()}: ${g.text}`)
   const pita = reflectiveText(design.reflective, design.layers)
   if (pita) lines.push(pita)

@@ -475,6 +475,37 @@ export function remapLayers<T extends DesignLayer>(from: Model3DSpec, to: Model3
   })
 }
 
+/** Bagian berwarna yang bukan kain baju (tidak dihitung sebagai warna kain tambahan). */
+export const NON_FABRIC_SLOTS = ['buttons', 'lining']
+
+/**
+ * Titik yang letaknya diatur di satu lengan (z.sleeve), dipakai di lengan `to`: jarak dari titik leher / bahu
+ * dan ukurannya tetap dalam cm. null = tidak ada tempatnya di lengan itu (mis. lengan bawah di lengan pendek).
+ */
+export function zoneOnSleeve(z: PrintZone, to: Model3DSpec): PrintZone | null {
+  const from = modelVariant(to, z.sleeve)
+  const a = from.info.pola[SIDE_POLA[z.side]]
+  const b = to.info.pola[SIDE_POLA[z.side]]
+  if (!z.sleeve || from.info === to.info || !a || !b) return z
+  const [ax, ay, aw, ah] = a.rect_cm
+  const [bx, by, bw, bh] = b.rect_cm
+  const [a0, a1] = anchor(a)
+  const [b0, b1] = anchor(b)
+  const x = ((ax + (z.x / 100) * aw + (b0 - a0) - bx) / bw) * 100
+  const y = ((ay + (z.y / 100) * ah + (b1 - a1) - by) / bh) * 100
+  if (x < 0 || x > 100 || y < 0 || y > 100) return null
+  const width = Math.min((z.width * aw) / bw, 100)
+  const height = Math.min((z.height * ah) / bh, 100)
+  return {
+    ...z,
+    x: Math.min(Math.max(x, width / 2), 100 - width / 2),
+    y: Math.min(Math.max(y, height / 2), 100 - height / 2),
+    width,
+    height,
+    sleeve: to.sleeve,
+  }
+}
+
 /** Titik cetak semua lengan (harga di Dasbor Admin): lengan pertama + titik yang hanya ada di lengan lain. */
 export function allZones3d(model: Model3DSpec): PrintZone[] {
   const zones = zones3d(modelVariant(model))

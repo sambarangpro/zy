@@ -96,6 +96,18 @@ export interface PrintZone {
   enableAutoClipping?: boolean // aktifkan clipping mask otomatis mengikuti siluet kain baju
   /** Model 3D: letak & ukuran diatur sendiri di Dasbor Admin (tanpa ini letak & ukuran selalu dari modelnya). */
   custom?: boolean
+  /** Model 3D: titik buatan Admin (tidak ada di modelnya), jadi bisa dihapus. */
+  added?: boolean
+  /** Model 3D: lengan yang dipratinjau saat letaknya diatur; di lengan lain jaraknya dalam cm tetap sama. */
+  sleeve?: string
+}
+
+/** Model 3D: tambahan harga per pcs bila kain memakai lebih dari satu warna, diisi di Dasbor Admin. */
+export interface ColorPrices {
+  /** Kain 2 warna. */
+  two?: number
+  /** Kain 3 warna atau lebih. */
+  more?: number
 }
 
 /** Jas almamater: tambahan harga bis per pcs, diisi di Dasbor Admin. Kosong = Rp 0. */
@@ -182,6 +194,8 @@ export interface MockupTemplate {
   reflectivePiecePrice?: number
   /** Jas almamater: tambahan harga bis per letak per pcs. */
   bisPrices?: BisPrices
+  /** Model 3D: tambahan harga kain lebih dari satu warna per pcs. Kosong = Rp 0. */
+  colorPrices?: ColorPrices
   /** Katalog model & varian (pop-up rak → "Lihat katalog"). Path "/catalog/…" atau data URL (belum terbit). */
   catalogPhotos?: CatalogPhoto[]
   createdAt: number

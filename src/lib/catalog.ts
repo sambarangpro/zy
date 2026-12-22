@@ -5,12 +5,12 @@
 // Model 3D (kaos) juga tampil di Dasbor Admin sebagai mockup bawaan: nama, harga,
 // diskon, dan harga titik cetaknya diambil dari rekaman admin bila sudah disimpan.
 // ==========================================================
-import type { BisPrices, CatalogPhoto, GarmentType, MockupTemplate, PrintZone, ViewSide } from '@/types'
+import type { BisPrices, CatalogPhoto, ColorPrices, GarmentType, MockupTemplate, PrintZone, ViewSide } from '@/types'
 import type { Finish } from '@/lib/design'
 import type { GarmentKind } from '@/features/garment-art/art-data'
 import { FABRICS, PRINT_ZONES } from '@/data/garments'
 import { assetUrl } from '@/lib/assets'
-import { allZones3d, MODELS_3D, modelVariant, RAGLAN_GREY, sideScale3d, SLEEVE_LABEL, sleevesOf, zones3d, type Model3DKey, type Model3DSpec, type SleeveId } from '@/lib/model3d'
+import { allZones3d, MODELS_3D, modelVariant, RAGLAN_GREY, sideScale3d, SLEEVE_LABEL, sleevesOf, zoneOnSleeve, zones3d, type Model3DKey, type Model3DSpec, type SleeveId } from '@/lib/model3d'
 
 export type ProductSource =
   | { type: 'art'; kind: GarmentKind }
@@ -49,6 +49,8 @@ export interface Product {
   reflectivePiecePrice?: number
   /** Jas almamater: tambahan harga bis per letak per pcs (diisi di Dasbor Admin). */
   bisPrices?: BisPrices
+  /** Model 3D: tambahan harga kain lebih dari satu warna per pcs (diisi di Dasbor Admin). */
+  colorPrices?: ColorPrices
   /** Kaos: lengan yang dipakai produk ini (diisi productFor). */
   sleeve?: SleeveId
   /**
@@ -251,10 +253,21 @@ const ART_SEEDS: ArtSeed[] = [
 export function withSavedZone(z: PrintZone, saved?: PrintZone): PrintZone {
   if (!saved) return z
   const named = { ...z, name: saved.name || z.name, price: saved.price }
-  return saved.custom ? { ...named, x: saved.x, y: saved.y, width: saved.width, height: saved.height, maxSizeCm: saved.maxSizeCm, custom: true } : named
+  return saved.custom ? { ...named, x: saved.x, y: saved.y, width: saved.width, height: saved.height, maxSizeCm: saved.maxSizeCm, custom: true, sleeve: saved.sleeve } : named
 }
+/** Semua titik satu produk 3D (semua lengan): titik dari modelnya, lalu titik tambahan Admin. */
 export function zonesOf3D(key: Model3DKey, record?: MockupTemplate): PrintZone[] {
-  return allZones3d(MODELS_3D[key]).map((z) => withSavedZone(z, record?.printZones?.find((p) => p.id === z.id)))
+  const saved = record?.printZones ?? []
+  return [...allZones3d(MODELS_3D[key]).map((z) => withSavedZone(z, saved.find((p) => p.id === z.id))), ...saved.filter((p) => p.added)]
+}
+/** Titik yang ada di lengan ini saja, dengan letak untuk lengan ini. Dipakai Studio, pesanan, dan editor Admin. */
+export function zonesOnSleeve(model: Model3DSpec, all: PrintZone[]): PrintZone[] {
+  const base = zones3d(model).map((z) => {
+    const saved = all.find((p) => p.id === z.id)
+    // Letak yang diatur sendiri tapi tidak muat di lengan ini → letak bawaan, nama & harga tetap
+    return withSavedZone(z, saved?.custom ? (zoneOnSleeve(saved, model) ?? { ...saved, custom: false }) : saved)
+  })
+  return [...base, ...all.filter((z) => z.added).flatMap((z) => zoneOnSleeve(z, model) ?? [])]
 }
 
 function artProduct(seed: ArtSeed, record?: MockupTemplate): Product {
@@ -280,6 +293,7 @@ function artProduct(seed: ArtSeed, record?: MockupTemplate): Product {
     reflectivePrice: model?.reflective ? record?.reflectivePrice : undefined,
     reflectivePiecePrice: model?.reflective ? record?.reflectivePiecePrice : undefined,
     bisPrices: model?.bis ? record?.bisPrices : undefined,
+    colorPrices: model ? record?.colorPrices : undefined,
     // Foto gantungan dari admin menggantikan ilustrasi di rak
     rackFront: assetUrl(record?.hangerFrontImg),
     rackSide: assetUrl(record?.hangerSideImg),
@@ -482,7 +496,7 @@ export function productFor(product: Product, sleeve?: string): Product {
       const parts = model.parts[s.key]
       return !model.info.bagian || !parts || parts.some((p) => model.info.bagian!.some((b) => b.id === p))
     }),
-    printZones: zones3d(model).map((z) => withSavedZone(z, product.printZones.find((p) => p.id === z.id))),
+    printZones: zonesOnSleeve(model, product.printZones),
   }
   byProduct.set(id, out)
   return out
