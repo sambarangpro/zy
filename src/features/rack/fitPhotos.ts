@@ -148,8 +148,10 @@ export function fitPhotoSet(srcs: (string | undefined)[]) {
           if (!ctx) return srcs[idx]
           ctx.imageSmoothingQuality = 'high'
           ctx.drawImage(img, canvas.width / 2 - spot.x * k, -spot.top * k, img.naturalWidth * k, img.naturalHeight * k)
-          const blob = await new Promise<Blob | null>((r) => canvas.toBlob(r, 'image/png'))
-          return blob ? URL.createObjectURL(blob) : srcs[idx]
+          // Bukan canvas.toBlob(): browser menundanya sampai "senggang", kadang hampir 7 detik, dan rak ikut
+          // menunggu. toDataURL() langsung selesai (±40 ms per foto).
+          const blob = await (await fetch(canvas.toDataURL('image/png'))).blob()
+          return URL.createObjectURL(blob)
         }),
       )
     } catch {
