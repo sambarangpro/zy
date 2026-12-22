@@ -662,7 +662,14 @@ export function ClothingRailHero({
     const sh = shades.current[i];
     if (sh) sh.style.setProperty("--shade", (1 - lambert(angle)).toFixed(3));
     const shadow = shadows.current[i];
-    if (shadow) shadow.style.transform = `translate3d(${(w * 0.05).toFixed(1)}px, ${(h * 0.035).toFixed(1)}px, 0) scaleX(${Math.max(0.12, Math.abs(Math.cos((angle * Math.PI) / 180))).toFixed(3)})`;
+    if (shadow) {
+      shadow.style.transform = `translate3d(${(w * 0.05).toFixed(1)}px, ${(h * 0.035).toFixed(1)}px, 0) scaleX(${Math.max(0.12, Math.abs(Math.cos((angle * Math.PI) / 180))).toFixed(3)})`;
+      // Baju yang bertumpuk di ujung batang (HP): hanya yang terdepan yang berbayang, supaya bayangannya
+      // tidak berlapis-lapis menjadi hitam.
+      const next = i + 1 < live.current.count ? s.x[i + 1] : undefined;
+      const wrap = shadow.parentElement;
+      if (wrap) wrap.style.opacity = next === undefined ? "1" : clamp(Math.abs(next - (s.x[i] ?? 0)) / (h * 0.05), 0, 1).toFixed(3);
+    }
     const tag = tags.current[i];
     if (tag) tag.style.transform = `rotate(${(-12 + (s.tag[i] ?? 0)).toFixed(2)}deg)`;
   }, []);
