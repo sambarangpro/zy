@@ -5,6 +5,7 @@ import fs from 'fs'
 import crypto from 'crypto'
 import path from 'path'
 import { fileURLToPath } from 'url'
+import { CLOUD_KEY, CLOUD_URL } from './src/config/cloud.ts'
 
 const __filename = fileURLToPath(import.meta.url)
 const __dirname = path.dirname(__filename)
@@ -142,6 +143,48 @@ function mockupPersistencePlugin() {
   }
 }
 
+/**
+ * Saat situs diterbitkan: tulis ulang file cadangan (mockups-db.json, portfolio-db.json) dari database, supaya
+ * pengunjung yang tidak bisa menjangkau database tetap melihat produk & harga yang benar. Bila database tidak
+ * terjangkau saat menerbitkan, file yang ada di repo dipakai apa adanya.
+ */
+function cloudBackupPlugin() {
+  let root = __dirname
+  let outDir = 'dist'
+  return {
+    name: 'cloud-backup',
+    apply: 'build' as const,
+    configResolved(config: { root: string; build: { outDir: string } }) {
+      root = config.root
+      outDir = path.resolve(config.root, config.build.outDir)
+    },
+    async closeBundle() {
+      try {
+        const res = await fetch(`${CLOUD_URL}/rest/v1/site_data?select=key,value&key=in.("mockups","portfolio")`, {
+          headers: { apikey: CLOUD_KEY },
+          signal: AbortSignal.timeout(10_000),
+        })
+        if (!res.ok) throw new Error(`database menjawab ${res.status}`)
+        const rows = (await res.json()) as { key: string; value: unknown }[]
+        for (const { key, value } of rows) {
+          if (!Array.isArray(value) || !value.length || !value.every((v) => v && typeof v.id === 'string')) continue
+          if (key === 'mockups')
+            for (const m of value)
+              for (const [field, side] of [['hangerFrontImg', 'front'], ['hangerSideImg', 'side'], ['hangerBackImg', 'back']]) {
+                // Foto unggahan ada di Supabase juga; pakai foto bawaan produk itu bila ada, agar rak tetap berisi
+                const own = `/showrooms/${m.id}_${side}_hanger.webp`
+                if (String(m[field] ?? '').startsWith(CLOUD_URL) && fs.existsSync(path.join(root, 'public', own))) m[field] = own
+              }
+          fs.writeFileSync(path.join(outDir, `${key}-db.json`), JSON.stringify(value), 'utf-8')
+          console.log(`cadangan ${key}-db.json: ${value.length} isian dari database`)
+        }
+      } catch (err) {
+        console.warn(`Data cadangan tidak diperbarui, memakai file di repo (${(err as Error).message})`)
+      }
+    },
+  }
+}
+
 // https://vite.dev/config/
 export default defineConfig({
   base: './',
@@ -159,5 +202,6 @@ export default defineConfig({
     react(),
     tailwindcss(),
     mockupPersistencePlugin(),
+    cloudBackupPlugin(),
   ],
 })

@@ -1,14 +1,14 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Check, CloudCheck, CloudOff, ExternalLink, Images, Lock, LockOpen, Palette, Ruler, Tag, UploadCloud } from 'lucide-react'
+import { Check, CloudCheck, CloudOff, ExternalLink, Images, Lock, LockOpen, Palette, RefreshCw, Ruler, Tag, UploadCloud } from 'lucide-react'
 import { useApp } from '@/app/store'
 import { navigate } from '@/app/router'
 import { Button, Eyebrow } from '@/components/ui/button'
 import { MockupDashboard } from '@/components/MockupDashboard'
 import { catalogSource, pushMockupsToCloud, setActiveMockupId, unsyncedMockupIds } from '@/services/mockupStorage'
-import { adminSignIn, adminSignOut, CLOUD_SAVE_EVENT, isCloudAdmin, type CloudSaveEvent } from '@/lib/cloud'
+import { adminSignIn, adminSignOut, CLOUD_LATE_EVENT, CLOUD_SAVE_EVENT, isCloudAdmin, retryCloud, type CloudSaveEvent } from '@/lib/cloud'
 import { productIdOf } from '@/lib/catalog'
 import { ZyMark } from '@/components/brand/ZyLogo'
-import { THEMES, currentTheme, saveTheme, type SiteTheme } from '@/lib/theme'
+import { syncThemeFromCloud, THEMES, currentTheme, saveTheme, type SiteTheme } from '@/lib/theme'
 import { cn } from '@/lib/utils'
 import { PortfolioAdmin } from './PortfolioAdmin'
 
@@ -17,6 +17,13 @@ function ThemePicker() {
   const [theme, setTheme] = useState<SiteTheme>(currentTheme)
   const [note, setNote] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
+  // Pilihan mengikuti tema dari database, juga bila datangnya menyusul
+  useEffect(() => {
+    const load = () => void syncThemeFromCloud().then((t) => t && setTheme(t))
+    load()
+    window.addEventListener(CLOUD_LATE_EVENT, load)
+    return () => window.removeEventListener(CLOUD_LATE_EVENT, load)
+  }, [])
 
   const choose = async (next: SiteTheme) => {
     if (busy || next === theme) return
@@ -118,10 +125,12 @@ function AdminLogin({ onDone }: { onDone: () => void }) {
 
 /** Keadaan simpan ke database: tersambung, gagal, atau ada perubahan lama di perangkat ini. */
 function CloudStatus() {
+  const { ready } = useApp()
   const [last, setLast] = useState<CloudSaveEvent | null>(null)
-  const [pending, setPending] = useState(unsyncedMockupIds.length)
-  const [inCloud, setInCloud] = useState(catalogSource === 'cloud')
   const [busy, setBusy] = useState(false)
+  // Dibaca tiap gambar ulang: berubah saat katalog dimuat ulang dari database
+  const pending = unsyncedMockupIds.length
+  const offline = catalogSource === 'offline'
   useEffect(() => {
     const on = (e: Event) => setLast((e as CustomEvent<CloudSaveEvent>).detail)
     window.addEventListener(CLOUD_SAVE_EVENT, on)
@@ -132,8 +141,6 @@ function CloudStatus() {
     setBusy(true)
     try {
       await pushMockupsToCloud()
-      setPending(0)
-      setInCloud(true)
       setLast({ key: 'mockups', ok: true })
     } catch (e) {
       setLast({ key: 'mockups', ok: false, message: (e as Error).message })
@@ -142,13 +149,38 @@ function CloudStatus() {
     }
   }
 
+  const retry = async () => {
+    setBusy(true)
+    const ok = await retryCloud()
+    setBusy(false)
+    if (!ok) setLast({ key: 'mockups', ok: false, message: 'Database masih belum bisa dihubungi. Periksa sambungan internet.' })
+    else setLast(null)
+  }
+
+  if (!ready) return null
+  if (offline)
+    return (
+      <div className="mt-6 space-y-2">
+        <div className="flex flex-wrap items-center gap-2 rounded-2xl border border-destructive/40 bg-destructive/5 px-3 py-2.5 text-xs">
+          <CloudOff className="size-4 shrink-0 text-destructive" />
+          <span className="min-w-0 flex-1">
+            Database belum terbaca. Yang tampil adalah data cadangan, mungkin bukan yang terbaru. Sambungkan dulu sebelum mengubah apa pun.
+          </span>
+          <Button size="sm" variant="outline" disabled={busy} onClick={retry}>
+            <RefreshCw /> {busy ? 'Menghubungi…' : 'Coba lagi'}
+          </Button>
+        </div>
+        {last && !last.ok && <p className="px-3 text-xs text-destructive">{last.message}</p>}
+      </div>
+    )
+
   return (
     <div className="mt-6 space-y-2">
       <p className="flex items-center gap-2 text-xs text-muted-foreground">
         <CloudCheck className="size-4" />
         Tersambung ke database: perubahan langsung terlihat di semua perangkat.
       </p>
-      {!inCloud && pending === 0 && (
+      {catalogSource === 'file' && pending === 0 && (
         <div className="flex flex-wrap items-center gap-2 rounded-2xl border border-dashed border-foreground/25 bg-card px-3 py-2.5 text-xs">
           <span className="min-w-0 flex-1">
             Katalog belum dipindahkan ke database. Kirim dari perangkat yang isinya paling lengkap; perangkat lain lalu ikut.

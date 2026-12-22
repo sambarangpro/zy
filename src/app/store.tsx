@@ -4,7 +4,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import type { MockupTemplate } from '@/types'
 import { getMockupList, syncMockupsWithDisk } from '@/services/mockupStorage'
-import { loadCloud } from '@/lib/cloud'
+import { CLOUD_LATE_EVENT, loadCloud } from '@/lib/cloud'
 import { syncThemeFromCloud } from '@/lib/theme'
 import { buildCatalog, defaultColors, withBuiltinMockups, type Product } from '@/lib/catalog'
 import type { Design } from '@/lib/design'
@@ -93,19 +93,24 @@ export function AppProvider({ children }: { children: ReactNode }) {
   // perangkat lain ikut tampil tanpa memuat ulang halaman.
   useEffect(() => {
     let last = Date.now()
+    const apply = () => {
+      void syncThemeFromCloud()
+      syncMockupsWithDisk()
+        .then((list) => list.length && setMockups(list))
+        .catch(() => {})
+    }
     const refresh = () => {
       if (document.visibilityState !== 'visible' || Date.now() - last < 30_000) return
       last = Date.now()
-      loadCloud(true).then((data) => {
-        if (!data) return
-        void syncThemeFromCloud()
-        syncMockupsWithDisk()
-          .then((list) => list.length && setMockups(list))
-          .catch(() => {})
-      })
+      loadCloud(true).then((data) => data && apply())
     }
     document.addEventListener('visibilitychange', refresh)
-    return () => document.removeEventListener('visibilitychange', refresh)
+    // Database terlambat menjawab: data cadangan yang telanjur tampil diganti data database
+    window.addEventListener(CLOUD_LATE_EVENT, apply)
+    return () => {
+      document.removeEventListener('visibilitychange', refresh)
+      window.removeEventListener(CLOUD_LATE_EVENT, apply)
+    }
   }, [])
 
   // Simpan desain (ditunda sedikit agar tidak menulis di setiap gerakan)

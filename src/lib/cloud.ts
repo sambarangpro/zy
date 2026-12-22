@@ -4,14 +4,12 @@
 // Baca  : semua pengunjung (kunci publik, tanpa login) lewat REST biasa, tanpa pustaka.
 // Tulis : hanya admin yang sudah masuk (email + kata sandi). Foto di dalam isian (data URL)
 //         diunggah dulu ke Storage "media", lalu isiannya menyimpan alamat fotonya saja.
-// Bila database tidak bisa dihubungi, situs memakai file terbit (mockups-db.json dsb.).
+// Bila database lambat, permintaan diulang; bila tetap tak terjangkau dipakai salinan terakhir di perangkat
+// ini, atau (kunjungan pertama) file cadangan yang disamakan dengan database tiap kali situs diterbitkan.
 // Skema & aturan keamanan: supabase/schema.sql.
 // ==========================================================
 import type { SupabaseClient } from '@supabase/supabase-js'
-
-export const CLOUD_URL = 'https://jakbvazmcmdvugtbpekp.supabase.co'
-/** Kunci publik (publishable): aman di browser; yang membatasi tulis adalah aturan RLS. */
-export const CLOUD_KEY = 'sb_publishable_jK15Z2yqKSNp1BMxowsgdA_fwgi2FIV'
+import { CLOUD_KEY, CLOUD_URL } from '@/config/cloud'
 
 /** Pratinjau di komputer memakai baris & folder foto sendiri, jadi uji coba tidak mengubah situs live. */
 const NS = import.meta.env.DEV ? 'dev:' : ''
@@ -22,27 +20,155 @@ const KEYS: CloudKey[] = ['mockups', 'portfolio', 'site']
 
 // ---------- Baca ----------
 
-let snapshot: Promise<Partial<Record<CloudKey, unknown>> | null> | null = null
+type CloudValues = Partial<Record<CloudKey, unknown>>
+
+/** Kapan (ms) permintaan ke-1, 2, 3, 4 dikirim bila yang sebelumnya belum dijawab. Jawaban pertama dipakai. */
+const ASK_AT = [0, 2500, 6000, 10_000]
+const GIVE_UP_MS = 15_000
+/** Lama pengunjung menunggu sebelum data cadangan ditampilkan dulu; data database menyusul begitu tiba. */
+const PATIENCE_MS = { withCopy: 3000, firstVisit: 5000 }
+
+/** Database akhirnya menjawab setelah data cadangan telanjur tampil → aplikasi memuat ulang isian. */
+export const CLOUD_LATE_EVENT = 'zy-cloud-late'
+
+let snapshot: Promise<CloudValues | null> | null = null
+let askedAt = 0
+
+async function askOnce(signal: AbortSignal): Promise<CloudValues> {
+  const keys = KEYS.map((k) => `"${NS}${k}"`).join(',')
+  const r = await fetch(`${CLOUD_URL}/rest/v1/site_data?select=key,value&key=in.(${encodeURIComponent(keys)})`, {
+    headers: { apikey: CLOUD_KEY },
+    cache: 'no-store',
+    signal,
+  })
+  if (!r.ok) throw new Error(`Database menjawab ${r.status}`)
+  const rows = (await r.json()) as { key: string; value: unknown }[]
+  return Object.fromEntries(rows.map((row) => [row.key.slice(NS.length), row.value]))
+}
+
+/** Minta isian; bila lambat atau gagal, minta lagi tanpa menunggu yang pertama. null = tak terhubung. */
+function askWithRetry(): Promise<CloudValues | null> {
+  return new Promise((resolve) => {
+    const stop = new AbortController()
+    let sent = 0
+    let running = 0
+    let done = false
+    let timer = 0
+    const finish = (v: CloudValues | null) => {
+      if (done) return
+      done = true
+      window.clearTimeout(timer)
+      window.clearTimeout(limit)
+      resolve(v)
+      stop.abort()
+    }
+    const limit = window.setTimeout(() => finish(null), GIVE_UP_MS)
+    const send = () => {
+      if (done || sent >= ASK_AT.length) return
+      sent++
+      running++
+      askOnce(stop.signal).then(finish, () => {
+        running--
+        if (done || running) return
+        window.clearTimeout(timer)
+        if (sent >= ASK_AT.length) finish(null)
+        else timer = window.setTimeout(send, 500)
+      })
+      if (sent < ASK_AT.length) timer = window.setTimeout(send, ASK_AT[sent] - ASK_AT[sent - 1])
+    }
+    send()
+  })
+}
 
 /** Semua isian dari database (sekali per muat halaman; force = ambil ulang). null = tak terhubung. */
 export function loadCloud(force = false) {
   if (snapshot && !force) return snapshot
-  const keys = KEYS.map((k) => `"${NS}${k}"`).join(',')
-  snapshot = fetch(`${CLOUD_URL}/rest/v1/site_data?select=key,value&key=in.(${encodeURIComponent(keys)})`, {
-    headers: { apikey: CLOUD_KEY },
-    cache: 'no-store',
-    signal: AbortSignal.timeout(8000),
+  askedAt = Date.now()
+  snapshot = askWithRetry().then((all) => {
+    if (all) saveCopy(all)
+    return all
   })
-    .then((r) => (r.ok ? (r.json() as Promise<{ key: string; value: unknown }[]>) : null))
-    .then((rows) => (rows ? Object.fromEntries(rows.map((r) => [r.key.slice(NS.length), r.value])) : null))
-    .catch(() => null)
   return snapshot
 }
 
-/** Satu isian dari database; undefined = belum pernah disimpan ke database atau tak terhubung. */
+// Salinan jawaban database terakhir di perangkat ini, untuk saat database lambat / tak terjangkau.
+const COPY_KEY = `${NS}zy_cloud_copy`
+
+function saveCopy(all: CloudValues) {
+  try {
+    localStorage.setItem(COPY_KEY, JSON.stringify(all))
+  } catch {
+    // penuh / diblokir: cadangannya file terbit
+  }
+}
+
+function readCopy(): CloudValues | null {
+  try {
+    const v = JSON.parse(localStorage.getItem(COPY_KEY) ?? 'null') as unknown
+    return v && typeof v === 'object' ? (v as CloudValues) : null
+  } catch {
+    return null
+  }
+}
+
+/** Teks pembanding isi: database mengurutkan ulang nama kolom, jadi urutannya diabaikan. */
+const fingerprint = (v: unknown) =>
+  JSON.stringify(v, (_, x: unknown) =>
+    x && typeof x === 'object' && !Array.isArray(x) ? Object.fromEntries(Object.entries(x).sort(([a], [b]) => (a < b ? -1 : 1))) : x,
+  )
+
+/** Isian yang sedang dipakai bukan dari database: sidik salinannya (null = dari file terbit). */
+const servedStale = new Map<CloudKey, string | null>()
+let toldLate: Promise<CloudValues | null> | null = null
+
+function tellWhenLate(job: Promise<CloudValues | null>) {
+  if (toldLate === job) return
+  toldLate = job
+  void job.then((all) => all && window.dispatchEvent(new Event(CLOUD_LATE_EVENT)))
+}
+
+/** Satu isian. live = benar dari database; bila tidak, value = salinan di perangkat (undefined = belum ada). */
+export async function readCloud<T>(key: CloudKey): Promise<{ value: T | undefined; live: boolean }> {
+  const job = loadCloud()
+  const copy = readCopy()
+  const patience = copy ? PATIENCE_MS.withCopy : PATIENCE_MS.firstVisit
+  const wait = new Promise<'late'>((r) => window.setTimeout(() => r('late'), Math.max(0, askedAt + patience - Date.now())))
+  const all = await Promise.race([job, wait])
+  if (all && all !== 'late') {
+    servedStale.delete(key)
+    return { value: (all[key] as T | undefined) ?? undefined, live: true }
+  }
+  if (all === 'late') tellWhenLate(job)
+  const value = copy?.[key]
+  servedStale.set(key, value === undefined ? null : fingerprint(value))
+  return { value: (value as T | undefined) ?? undefined, live: false }
+}
+
+/** Satu isian dari database (atau salinan terakhirnya); undefined = belum pernah disimpan / tak ada salinan. */
 export async function cloudValue<T>(key: CloudKey): Promise<T | undefined> {
-  const all = await loadCloud()
-  return (all?.[key] as T | undefined) ?? undefined
+  return (await readCloud<T>(key)).value
+}
+
+/** Coba hubungi database lagi. true = terhubung (aplikasi memuat ulang isiannya). */
+export async function retryCloud(): Promise<boolean> {
+  const all = await loadCloud(true)
+  if (all) window.dispatchEvent(new Event(CLOUD_LATE_EVENT))
+  return !!all
+}
+
+/**
+ * Sebelum menyimpan: bila yang tampil di sini bukan dari database, pastikan isian di database memang masih
+ * sama. Tanpa ini, data lama bisa menimpa data yang lebih baru.
+ */
+async function ensureNotStale(key: CloudKey) {
+  if (!servedStale.has(key)) return
+  const all = await loadCloud(true)
+  if (!all) throw new Error('Database belum bisa dihubungi, jadi perubahan belum terkirim. Coba simpan lagi sebentar lagi.')
+  if (all[key] !== undefined && fingerprint(all[key]) !== servedStale.get(key)) {
+    window.dispatchEvent(new Event(CLOUD_LATE_EVENT))
+    throw new Error('Isi database lebih baru dari yang tampil di sini, jadi perubahan belum terkirim. Data terbaru sudah dimuat; periksa lalu simpan lagi.')
+  }
+  servedStale.delete(key)
 }
 
 // ---------- Login admin ----------
@@ -140,12 +266,17 @@ async function withUploadedPhotos<T>(sb: SupabaseClient, value: T): Promise<T> {
 export async function saveCloud<T>(key: CloudKey, value: T): Promise<T> {
   const sb = await cloudClient()
   if (!(await isCloudAdmin())) throw new Error('Sesi admin habis. Silakan masuk lagi di halaman Admin.')
+  await ensureNotStale(key)
   const stored = await withUploadedPhotos(sb, value)
   const { error } = await sb.from('site_data').upsert({ key: `${NS}${key}`, value: stored, updated_at: new Date().toISOString() })
   if (error) throw new Error(`Gagal menyimpan ke database: ${error.message}`)
   // Pembacaan berikutnya di perangkat ini langsung memakai isian baru
-  const all = (await loadCloud()) ?? {}
-  snapshot = Promise.resolve({ ...all, [key]: stored })
+  const all = await loadCloud()
+  if (all) {
+    const next = { ...all, [key]: stored }
+    snapshot = Promise.resolve(next)
+    saveCopy(next)
+  }
   return stored
 }
 

@@ -1,6 +1,6 @@
 import type { MockupTemplate } from '../types'
 import { PRINT_ZONES } from '../data/garments'
-import { announceCloudSave, cloudValue, isCloudAdmin, saveCloud } from '@/lib/cloud'
+import { announceCloudSave, isCloudAdmin, readCloud, saveCloud } from '@/lib/cloud'
 
 const STORAGE_KEY = 'zy_custom_mockup_templates'
 const ACTIVE_MOCKUP_KEY = 'zy_active_mockup_id'
@@ -82,8 +82,11 @@ export function getMockupList(): MockupTemplate[] {
   return []
 }
 
-/** Dari mana katalog terakhir dimuat: database online, atau file terbit (cadangan). */
-export let catalogSource: 'cloud' | 'file' = 'file'
+/**
+ * Dari mana katalog terakhir dimuat: database online; file terbit karena database memang belum berisi
+ * katalog; atau 'offline' = database tidak terbaca, yang tampil salinan di perangkat / file cadangan.
+ */
+export let catalogSource: 'cloud' | 'file' | 'offline' = 'offline'
 /** Id model yang isinya di perangkat ini beda dengan database (perubahan lama yang belum terkirim). */
 export let unsyncedMockupIds: string[] = []
 
@@ -92,6 +95,7 @@ export async function pushMockupsToCloud(): Promise<void> {
   const list = memoryMockupCache.length > 0 ? memoryMockupCache : getMockupList()
   await saveCloud('mockups', list)
   unsyncedMockupIds = []
+  catalogSource = 'cloud'
 }
 
 // ASYNC PERSISTENCE: database online (admin yang sudah masuk) + file di pratinjau komputer
@@ -100,6 +104,7 @@ async function saveToDiskAsync(mockups: MockupTemplate[]): Promise<void> {
     try {
       await saveCloud('mockups', mockups)
       unsyncedMockupIds = []
+      catalogSource = 'cloud'
       announceCloudSave({ key: 'mockups', ok: true })
     } catch (e) {
       announceCloudSave({ key: 'mockups', ok: false, message: (e as Error).message })
@@ -145,32 +150,22 @@ export async function syncMockupsWithDisk(): Promise<MockupTemplate[]> {
   const idbList = await idbGetAllMockups()
   let diskList: MockupTemplate[] = []
 
-  // Database online lebih dulu; file terbit hanya cadangan
-  const cloudList = await cloudValue<MockupTemplate[]>('mockups')
-  catalogSource = Array.isArray(cloudList) ? 'cloud' : 'file'
+  // Database online lebih dulu (atau salinan terakhirnya di perangkat ini); file terbit hanya cadangan
+  const { value: cloudList, live } = await readCloud<MockupTemplate[]>('mockups')
+  catalogSource = !live ? 'offline' : Array.isArray(cloudList) ? 'cloud' : 'file'
   if (Array.isArray(cloudList)) diskList = cloudList
-  else try {
-    let res = await fetch('/api/mockups')
-    if (!res.ok) {
-      res = await fetch('./mockups-db.json', { cache: 'no-cache' })
-    }
-    if (res.ok) {
-      const data = await res.json()
-      if (Array.isArray(data)) {
+  else {
+    // Pratinjau komputer: file yang sedang disunting (lewat server dev); situs terbit: file cadangannya
+    for (const url of import.meta.env.DEV ? ['/api/mockups', './mockups-db.json'] : ['./mockups-db.json']) {
+      try {
+        const res = await fetch(url, { cache: 'no-cache' })
+        const data: unknown = res.ok ? await res.json() : null
+        if (!Array.isArray(data)) continue
         diskList = data
+        break
+      } catch (e) {
+        console.warn('Could not sync with mockups database file', e)
       }
-    }
-  } catch {
-    try {
-      const fallbackRes = await fetch('./mockups-db.json', { cache: 'no-cache' })
-      if (fallbackRes.ok) {
-        const data = await fallbackRes.json()
-        if (Array.isArray(data)) {
-          diskList = data
-        }
-      }
-    } catch (e) {
-      console.warn('Could not sync with mockups database file', e)
     }
   }
 

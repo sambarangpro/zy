@@ -6,6 +6,7 @@ import { waLink } from '@/app/Shell'
 import { Button, Chip, Eyebrow } from '@/components/ui/button'
 import { assetUrl } from '@/lib/assets'
 import { loadPortfolio } from '@/services/portfolioStorage'
+import { CLOUD_LATE_EVENT } from '@/lib/cloud'
 import { CATEGORY_LABEL, defaultColors, type Product } from '@/lib/catalog'
 import { renderToCanvas } from '@/features/studio/render'
 import type { GarmentType, PortfolioItem } from '@/types'
@@ -119,9 +120,12 @@ export function PortfolioPage() {
   const [all, setAll] = useState<PortfolioItem[] | null>(null)
   useEffect(() => {
     let alive = true
-    loadPortfolio().then((r) => alive && setAll(r.items))
+    const load = () => void loadPortfolio().then((r) => alive && setAll(r.items))
+    load()
+    window.addEventListener(CLOUD_LATE_EVENT, load)
     return () => {
       alive = false
+      window.removeEventListener(CLOUD_LATE_EVENT, load)
     }
   }, [])
   const list = useMemo(() => all ?? [], [all])

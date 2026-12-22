@@ -11,6 +11,7 @@ import { assetUrl } from '@/lib/assets'
 import { cn } from '@/lib/utils'
 import { compressPhoto } from '@/lib/photo'
 import { discardPortfolioDraft, loadPortfolio, savePortfolio } from '@/services/portfolioStorage'
+import { CLOUD_LATE_EVENT } from '@/lib/cloud'
 
 const MAX_PHOTOS = 6
 const field = 'w-full rounded-xl border border-border bg-card px-3 py-2 text-sm outline-none transition-colors focus:border-foreground/40'
@@ -37,13 +38,17 @@ export function PortfolioAdmin() {
 
   useEffect(() => {
     let alive = true
-    loadPortfolio().then((r) => {
-      if (!alive) return
-      setItems(r.items)
-      setDraft(r.draft)
-    })
+    const load = () =>
+      void loadPortfolio().then((r) => {
+        if (!alive) return
+        setItems(r.items)
+        setDraft(r.draft)
+      })
+    load()
+    window.addEventListener(CLOUD_LATE_EVENT, load)
     return () => {
       alive = false
+      window.removeEventListener(CLOUD_LATE_EVENT, load)
     }
   }, [])
 
