@@ -43,8 +43,11 @@ async function toRailItem(p: Product, colors: Record<string, string>): Promise<R
   }
   // Foto asli dari Dasbor Admin (sudah termasuk gantungannya)
   const front = p.rackFront ?? (p.source.type === 'photo' ? p.source.mockup.frontImg : undefined)
-  if (!front || !(await loadImage(front).then(() => true, () => false))) return null
-  const [image, sideImage, backImage] = await fitPhotoSet([front, p.rackSide, p.rackBack])
+  if (!front) return null
+  // Semua sisi mulai diunduh bersamaan, tidak menunggu foto depan selesai dulu
+  const fitted = fitPhotoSet([front, p.rackSide, p.rackBack])
+  if (!(await loadImage(front).then(() => true, () => false))) return null
+  const [image, sideImage, backImage] = await fitted
   return { ...base, image, sideImage, backImage, hanger: p.rackFront ? 'none' : undefined }
 }
 

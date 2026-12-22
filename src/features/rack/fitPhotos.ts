@@ -10,6 +10,21 @@ const MAX_FIT_H = 960
 const GARMENT_FILL = 0.85
 const fittedCache = new Map<string, Promise<(string | undefined)[]>>()
 
+/**
+ * Foto bawaan (public/showrooms/*_hanger.webp) sudah disimpan dalam ukuran standar 800×1240: pengait di
+ * tengah atas, tinggi baju 85%. Tidak perlu diolah lagi, jadi rak langsung tampil begitu fotonya terunduh.
+ * Foto baru di folder itu harus dirapikan ke ukuran ini dulu; unggahan Admin tetap dirapikan di bawah.
+ */
+const isStandard = (src: string) => /^\.?\/(?!\/)(?:.*\/)?showrooms\/[\w-]+_hanger\.webp$/.test(src)
+
+/** Tunggu foto depan & samping saja (yang terlihat di rak); foto belakang menyusul. */
+async function preloadStandard(srcs: (string | undefined)[]) {
+  const [front, side, ...rest] = srcs
+  await Promise.allSettled([front, side].map((s) => (s ? loadImage(s) : null)))
+  for (const s of rest) if (s) void loadImage(s).catch(() => {})
+  return srcs
+}
+
 export interface HookSpot {
   /** Tengah kawat pengait (px asli foto). */
   x: number
@@ -102,7 +117,9 @@ export function findHook(img: HTMLImageElement): HookSpot {
   }
 }
 
+/** Seragamkan foto satu baju; urutannya depan, samping, belakang. */
 export function fitPhotoSet(srcs: (string | undefined)[]) {
+  if (srcs.every((s) => !s || isStandard(s))) return preloadStandard(srcs)
   const key = srcs.map((s) => (s ? `${s.length}:${s.slice(0, 64)}:${s.slice(-64)}` : '')).join('|')
   const cached = fittedCache.get(key)
   if (cached) return cached
@@ -136,6 +153,7 @@ export function fitPhotoSet(srcs: (string | undefined)[]) {
         }),
       )
     } catch {
+      fittedCache.delete(key) // gagal unduh: coba rapikan lagi lain kali
       return srcs
     }
   })()
