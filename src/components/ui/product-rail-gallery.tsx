@@ -31,6 +31,14 @@ export interface RailGarment {
   hanger?: HangerMaterial;
 }
 
+/** Kejadian di rak yang punya bunyi. pan: -1 (kiri) sampai 1 (kanan); strength & speed: 0 sampai 1. */
+export type RailSound =
+  | { type: "touch"; pan: number }
+  | { type: "slide"; speed: number; pan: number }
+  | { type: "bump"; strength: number; pan: number }
+  | { type: "end"; strength: number; pan: number }
+  | { type: "take" | "carry" | "hang"; pan: number };
+
 export interface ClothingRailHeroLabels {
   front: string;
   back: string;
@@ -58,6 +66,8 @@ export interface ClothingRailHeroProps extends React.ComponentProps<"section"> {
   hanger?: HangerMaterial;
   labels?: ClothingRailHeroLabels;
   onOpenChange?: (index: number | null) => void;
+  /** Dipanggil saat baju disentuh, digeser, bertabrakan, diambil, atau digantung lagi (untuk efek suara). */
+  onSound?: (sound: RailSound) => void;
 }
 
 const VB_W = 200;
@@ -520,10 +530,18 @@ type Sim = {
   drag: number; grab: number; free: number; last: number; raf: number;
   /** Sedang kembali pelan setelah baju yang diseret dilepas. */
   soft: boolean;
+  /** Tempat tangan menarik baju yang diseret; bajunya sendiri berhenti bila sudah mentok. */
+  hand: number;
+  /** Baju yang diseret mentok ke kanan (1), ke kiri (-1), atau bebas (0). */
+  blocked: number;
+  /** Gerak sekarang berasal dari geseran pengunjung, jadi berbunyi. */
+  noisy: boolean;
+  /** Pasangan baju (i, i+1) sedang bersentuhan; kait paling pinggir sedang menempel di pengait kayu. */
+  touching: boolean[]; ended: boolean[];
 };
 
 function emptySim(): Sim {
-  return { x: [], vx: [], tx: [], px: [], turn: [], vturn: [], tturn: [], swing: [], vswing: [], tag: [], vtag: [], drag: -1, grab: 0, free: 0, last: 0, raf: 0, soft: false };
+  return { x: [], vx: [], tx: [], px: [], turn: [], vturn: [], tturn: [], swing: [], vswing: [], tag: [], vtag: [], drag: -1, grab: 0, free: 0, last: 0, raf: 0, soft: false, hand: 0, blocked: 0, noisy: false, touching: [], ended: [false, false] };
 }
 
 function footprint(h: number, angle: number, sideW = 0.4) {
@@ -538,6 +556,16 @@ function footprint(h: number, angle: number, sideW = 0.4) {
  * Badan baju boleh menjorok melewati pengait atau keluar bingkai; hanya kaitnya yang nyangkut.
  */
 const HOOK_STOP = 30;
+
+/**
+ * Sepadat apa baju bisa dirapatkan saat didorong ke ujung, sebagai bagian dari lebarnya: baju yang tampak
+ * samping merapat seperti di rak toko, baju yang menghadap depan hampir tidak. Lebih rapat dari ini = mentok;
+ * urutan baju di batang tidak pernah berubah karena kait tidak bisa saling melewati.
+ */
+const SQUEEZE_SIDE = 0.5;
+const SQUEEZE_FRONT = 0.88;
+/** Kain yang tertekan mengembang lagi secepat ini, px per detik. */
+const PUFF = 420;
 
 /** Kekakuan pegas saat baju kembali sesudah dilepas (rendah = lebih pelan & lembut). */
 const SOFT_RETURN = 20;
@@ -558,6 +586,7 @@ export function ClothingRailHero({
   hanger = "wood",
   labels = DEFAULT_LABELS,
   onOpenChange,
+  onSound,
   className,
   ...rest
 }: ClothingRailHeroProps) {
@@ -584,8 +613,8 @@ export function ClothingRailHero({
   const pendingOpen = React.useRef(-1);
   const pointer = React.useRef({ id: -1, index: -1, x: 0, y: 0, t: 0, moved: false, kind: "", swipe: 0, lastX: 0, lastT: 0, v: 0 });
   const sideWidths = React.useMemo(() => items.map((item) => (item.image ? (item.sideImage ? 0.3 : 0.4) : SIDE[item.kind ?? "tee"].width)), [items]);
-  const live = React.useRef({ active: null as number | null, size, reduced, count, openIndex: null as number | null, carouselIndex: 0, sideWidths });
-  live.current = { ...live.current, active, size, reduced, count, openIndex, sideWidths };
+  const live = React.useRef({ active: null as number | null, size, reduced, count, openIndex: null as number | null, carouselIndex: 0, sideWidths, onSound });
+  live.current = { ...live.current, active, size, reduced, count, openIndex, sideWidths, onSound };
 
   const carouselIndex = size.carousel ? (active ?? live.current.carouselIndex) : null;
 
@@ -675,15 +704,60 @@ export function ClothingRailHero({
     if (tag) tag.style.transform = `rotate(${(-12 + (s.tag[i] ?? 0)).toFixed(2)}deg)`;
   }, []);
 
+  /** Letak kiri-kanan suatu titik di batang, untuk arah suara. */
+  const panAt = React.useCallback((x: number) => clamp((x / Math.max(1, live.current.size.width)) * 2 - 1, -1, 1), []);
+  /** Bunyi kain saat pengunjung menyentuh baju ke-i (putaran otomatis tidak berbunyi). */
+  const touchSound = React.useCallback((i: number) => {
+    if (live.current.active !== i) live.current.onSound?.({ type: "touch", pan: panAt(sim.current.x[i] ?? 0) });
+  }, [panAt]);
+
   const step = React.useCallback((now: number) => {
     const s = sim.current;
     const n = live.current.count;
     const dt = s.last ? Math.min(0.034, (now - s.last) / 1000) : 1 / 60;
     s.last = now;
-    const { h, width } = live.current.size;
+    const { h, width, carousel } = live.current.size;
     let busy = false;
     const sub = 2;
     const sdt = dt / sub;
+    const d = s.drag;
+    // Tangan berhenti sambil tetap memegang: bajunya juga berhenti
+    if (d >= 0 && now - pointer.current.lastT > 60) { s.vx[d] = 0; pointer.current.v = 0; }
+    // Jarak tiap pasangan baju: near = mulai bersentuhan, tight = serapat-rapatnya. Dari situ batas geser
+    // tiap baju, lo..hi, supaya semua baju di sebelahnya tetap muat di dalam pengait kayu.
+    const near: number[] = [];
+    const tight: number[] = [];
+    const half = (i: number) => footprint(h, s.turn[i] ?? REST, live.current.sideWidths[i]) / 2;
+    const firm = (i: number) => half(i) * (SQUEEZE_SIDE + (SQUEEZE_FRONT - SQUEEZE_SIDE) * clamp(1 - (s.turn[i] ?? REST) / REST, 0, 1));
+    for (let i = 0; i < n - 1; i++) {
+      // Tidak pernah menuntut jarak lebih lebar dari susunan diamnya (di HP kait yang tertahan di ujung
+      // boleh membuat baju bertumpuk).
+      near[i] = Math.min(half(i) + half(i + 1) + h * 0.012, Math.max(0, (s.tx[i + 1] ?? 0) - (s.tx[i] ?? 0)));
+      tight[i] = carousel ? 0 : Math.min(near[i]!, firm(i) + firm(i + 1));
+    }
+    const need = tight.reduce((sum, g) => sum + g, 0);
+    const room = Math.max(0, width - 2 * HOOK_STOP);
+    if (need > room) for (let i = 0; i < n - 1; i++) tight[i] = (tight[i]! * room) / need;
+    const lo: number[] = [HOOK_STOP];
+    const hi: number[] = [];
+    hi[n - 1] = width - HOOK_STOP;
+    for (let i = 0; i < n - 1; i++) lo[i + 1] = lo[i]! + tight[i]!;
+    for (let i = n - 2; i >= 0; i--) hi[i] = hi[i + 1]! - tight[i]!;
+    /** Dua baju bertemu dengan kecepatan ini: berayun sedikit dan berbunyi (sekali per sentuhan). */
+    const meet = (i: number, closing: number) => {
+      if (!s.noisy || carousel || s.touching[i] || closing < 60) return;
+      s.touching[i] = true;
+      const push = clamp(closing * 0.022, 0, 26);
+      s.vswing[i] = (s.vswing[i] ?? 0) + push * 0.5;
+      s.vswing[i + 1] = (s.vswing[i + 1] ?? 0) - push * 0.5;
+      live.current.onSound?.({ type: "bump", strength: clamp(closing / 1300, 0.12, 1), pan: panAt(((s.x[i] ?? 0) + (s.x[i + 1] ?? 0)) / 2) });
+    };
+    /** Kait paling pinggir menyentuh pengait kayu di ujung batang. */
+    const knock = (end: 0 | 1, speed: number) => {
+      if (!s.noisy || carousel || s.ended[end] || speed < 60) return;
+      s.ended[end] = true;
+      live.current.onSound?.({ type: "end", strength: clamp(speed / 1300, 0.15, 1), pan: end ? 0.9 : -0.9 });
+    };
     for (let k = 0; k < sub; k++) {
       for (let i = 0; i < n; i++) {
         const before = s.vx[i] ?? 0;
@@ -708,36 +782,85 @@ export function ClothingRailHero({
         s.vtag[i] = (s.vtag[i] ?? 0) + tagA * sdt;
         s.tag[i] = clamp((s.tag[i] ?? 0) + (s.vtag[i] ?? 0) * sdt, -30, 30);
       }
-      // Sesudah dilepas (selama diam di ujung maupun saat pulang), baju yang bertumpuk tidak saling dilempar
-      // (itu yang membuat sentakan); pegas tiap baju sendiri yang merenggangkannya perlahan.
-      for (let pass = 0; pass < (s.soft ? 0 : 2); pass++) {
-        for (let i = 0; i < n - 1; i++) {
-          const a = s.x[i] ?? 0;
-          const b2 = s.x[i + 1] ?? 0;
-          // Saling dorong, tetapi tidak pernah menuntut jarak lebih lebar dari susunan diamnya
-          // (di HP kait yang tertahan di ujung boleh membuat baju sedikit bertumpuk).
-          const full = (footprint(h, s.turn[i] ?? REST, live.current.sideWidths[i]) + footprint(h, s.turn[i + 1] ?? REST, live.current.sideWidths[i + 1])) / 2 + h * 0.012;
-          const minGap = Math.min(full, Math.max(0, (s.tx[i + 1] ?? 0) - (s.tx[i] ?? 0)));
-          const overlap = minGap - (b2 - a);
-          if (overlap <= 0) continue;
-          if (i === s.drag) s.x[i + 1] = b2 + overlap;
-          else if (i + 1 === s.drag) s.x[i] = a - overlap;
-          else { s.x[i] = a - overlap / 2; s.x[i + 1] = b2 + overlap / 2; }
-          const va = s.vx[i] ?? 0;
-          const vb = s.vx[i + 1] ?? 0;
-          if (va > vb) {
-            const shared = (va + vb) / 2;
-            if (i !== s.drag) s.vx[i] = shared;
-            if (i + 1 !== s.drag) s.vx[i + 1] = shared;
+      if (d >= 0) {
+        // Baju yang diseret mengikuti tangan sampai mentok: tetangganya terdorong, merapat ke ujung, lalu menahan.
+        s.x[d] = clamp(s.hand, lo[d]!, hi[d]!);
+        const side = s.hand > hi[d]! + 1 ? 1 : s.hand < lo[d]! - 1 ? -1 : 0;
+        if (side !== s.blocked) {
+          s.blocked = side;
+          const speed = Math.abs(s.vx[d] ?? 0);
+          if (side && s.noisy && !carousel) {
+            for (let i = d; i >= 0 && i < n; i += side) s.vswing[i] = (s.vswing[i] ?? 0) + side * clamp(speed * 0.014, 0, 16);
+            live.current.onSound?.({ type: d === 0 && side < 0 || d === n - 1 && side > 0 ? "end" : "bump", strength: clamp(speed / 1000, 0.25, 1), pan: panAt(s.x[d]!) });
           }
         }
+        if (side) s.vx[d] = 0;
+        for (const dir of [1, -1]) {
+          for (let i = d + dir; i >= 0 && i < n; i += dir) {
+            const from = i - dir;
+            const pair = Math.min(i, from);
+            const gap = ((s.x[i] ?? 0) - (s.x[from] ?? 0)) * dir;
+            if (gap > near[pair]! + 3) s.touching[pair] = false;
+            if (gap < near[pair]!) {
+              const wide = Math.max(tight[pair]!, Math.min(near[pair]!, gap + PUFF * sdt));
+              s.x[i] = (s.x[from] ?? 0) + wide * dir;
+              const va = (s.vx[from] ?? 0) * dir;
+              const vb = (s.vx[i] ?? 0) * dir;
+              if (va > vb) {
+                meet(pair, va - vb);
+                const shared = from === d ? va : (va + vb) / 2;
+                s.vx[i] = shared * dir;
+                if (from !== d) s.vx[from] = shared * dir;
+              }
+            }
+            const limit = dir > 0 ? hi[i]! : lo[i]!;
+            if (((s.x[i] ?? 0) - limit) * dir > 0) {
+              if (i === 0 || i === n - 1) knock(dir > 0 ? 1 : 0, Math.abs(s.vx[i] ?? 0));
+              s.x[i] = limit;
+              s.vx[i] = -dir * Math.abs(s.vx[i] ?? 0) * 0.2;
+            }
+          }
+        }
+      } else {
+        for (let pass = 0; pass < 2; pass++) {
+          for (let i = 0; i < n - 1; i++) {
+            const gap = (s.x[i + 1] ?? 0) - (s.x[i] ?? 0);
+            if (gap > near[i]! + 3) s.touching[i] = false;
+            if (gap >= near[i]!) continue;
+            // Sesudah dilepas, baju yang rapat tidak saling dilempar (itu yang membuat sentakan); pegas tiap
+            // baju sendiri yang merenggangkannya perlahan. Hanya batas paling rapat yang tetap dijaga.
+            const overlap = (s.soft ? tight[i]! : near[i]!) - gap;
+            if (overlap > 0) { s.x[i] = (s.x[i] ?? 0) - overlap / 2; s.x[i + 1] = (s.x[i + 1] ?? 0) + overlap / 2; }
+            const va = s.vx[i] ?? 0;
+            const vb = s.vx[i + 1] ?? 0;
+            if (va > vb) {
+              meet(i, va - vb);
+              s.vx[i] = s.vx[i + 1] = (va + vb) / 2;
+            }
+          }
+        }
+        // Kait nyangkut di pengait ujung (atau di baju yang sudah merapat di sana): memantul sedikit lalu diam.
+        for (let i = 0; i < n; i++) {
+          const speed = Math.abs(s.vx[i] ?? 0);
+          if ((s.x[i] ?? 0) < lo[i]!) { if (i === 0) knock(0, speed); s.x[i] = lo[i]!; s.vx[i] = speed * 0.3; }
+          else if ((s.x[i] ?? 0) > hi[i]!) { if (i === n - 1) knock(1, speed); s.x[i] = hi[i]!; s.vx[i] = -speed * 0.3; }
+        }
+        for (let i = 0; i < n - 1; i++) s.x[i + 1] = Math.max(s.x[i + 1] ?? 0, (s.x[i] ?? 0) + tight[i]!);
+        for (let i = n - 2; i >= 0; i--) s.x[i] = Math.min(s.x[i] ?? 0, (s.x[i + 1] ?? 0) - tight[i]!);
       }
-      // Kait hanger nyangkut di pengait ujung: baju yang diseret tetap sampai ke ujung (badannya
-      // boleh menimpa tetangga yang sudah mentok), memantul sedikit lalu diam.
+    }
+    if ((s.x[0] ?? 0) > HOOK_STOP + 4) s.ended[0] = false;
+    if ((s.x[n - 1] ?? 0) < width - HOOK_STOP - 4) s.ended[1] = false;
+    if (s.noisy) {
+      // Bunyi gesekan kait di batang mengikuti baju yang bergerak paling cepat, selama masih digeser tangan
+      let fast = 0;
+      let at = 0;
       for (let i = 0; i < n; i++) {
-        if ((s.x[i] ?? 0) < HOOK_STOP) { s.x[i] = HOOK_STOP; s.vx[i] = Math.abs(s.vx[i] ?? 0) * 0.3; }
-        else if ((s.x[i] ?? 0) > width - HOOK_STOP) { s.x[i] = width - HOOK_STOP; s.vx[i] = -Math.abs(s.vx[i] ?? 0) * 0.3; }
+        const speed = Math.abs((s.x[i] ?? 0) - (s.px[i] ?? s.x[i] ?? 0)) / dt;
+        if (speed > fast) { fast = speed; at = s.x[i] ?? 0; }
+        s.px[i] = s.x[i] ?? 0;
       }
+      live.current.onSound?.({ type: "slide", speed: s.drag >= 0 || carousel ? clamp(fast / 1400, 0, 1) : 0, pan: panAt(at) });
     }
     for (let i = 0; i < n; i++) {
       paint(i);
@@ -747,9 +870,10 @@ export function ClothingRailHero({
     if (busy) s.raf = requestAnimationFrame(step);
     else {
       s.raf = 0; s.last = 0; s.soft = false;
+      if (s.noisy) { s.noisy = false; live.current.onSound?.({ type: "slide", speed: 0, pan: 0 }); }
       for (let i = 0; i < n; i++) { if (now > s.free) s.x[i] = s.tx[i] ?? 0; s.swing[i] = 0; s.vswing[i] = 0; s.tag[i] = 0; s.vtag[i] = 0; paint(i); }
     }
-  }, [paint]);
+  }, [paint, panAt]);
 
   const kick = React.useCallback(() => {
     const s = sim.current;
@@ -835,7 +959,8 @@ export function ClothingRailHero({
     setActive(index);
     setOpenIndex(index);
     onOpenChange?.(index);
-  }, [onOpenChange, stop]);
+    live.current.onSound?.({ type: "take", pan: panAt(sim.current.x[index] ?? 0) });
+  }, [onOpenChange, stop, panAt]);
 
   const close = React.useCallback(() => {
     setOpenIndex(null);
@@ -876,9 +1001,12 @@ export function ClothingRailHero({
         p.moved = true;
         stop();
         if (stage.isConnected) stage.setPointerCapture(event.pointerId);
+        s.noisy = true;
+        s.px = [...s.x];
         if (!live.current.size.carousel && p.index >= 0) {
           s.drag = p.index;
           s.soft = false;
+          s.blocked = 0;
           s.grab = (event.clientX - stage.getBoundingClientRect().left) - (s.x[p.index] ?? 0);
         }
       }
@@ -889,7 +1017,7 @@ export function ClothingRailHero({
         if (s.drag >= 0) {
           const x = event.clientX - stage.getBoundingClientRect().left - s.grab;
           s.vx[s.drag] = p.v * 1000;
-          s.x[s.drag] = x;
+          s.hand = x;
           s.free = now + 900;
           kick();
         } else if (live.current.size.carousel) {
@@ -911,7 +1039,7 @@ export function ClothingRailHero({
       const keep = box ? Math.abs(event.clientX - box.left - (s.x[current] ?? 0)) < footprint(live.current.size.h, 0) / 2 + 14 : false;
       if (keep && (hit === null || Math.abs(event.clientY - (box?.top ?? 0)) < live.current.size.h + 40)) return;
     }
-    if (hit !== null) { stop(); choose(hit); }
+    if (hit !== null) { stop(); touchSound(hit); choose(hit); }
   };
 
   const onPointerDown = (event: React.PointerEvent) => {
@@ -941,14 +1069,16 @@ export function ClothingRailHero({
       const current = live.current.active ?? live.current.carouselIndex;
       const step = Math.abs(dx) > 40 || Math.abs(p.v) > 0.45 ? (dx < 0 ? 1 : -1) : 0;
       pointer.current.swipe = 0;
-      choose(clamp(current + step, 0, live.current.count - 1));
+      const next = clamp(current + step, 0, live.current.count - 1);
+      touchSound(next);
+      choose(next);
       for (let i = 0; i < live.current.count; i++) impulse(i, clamp(-p.v * 22, -30, 30));
       return;
     }
     if (cancelled || p.moved || p.index < 0) return;
     stop();
     const touch = p.kind !== "mouse";
-    if (touch && live.current.active !== p.index) choose(p.index);
+    if (touch && live.current.active !== p.index) { touchSound(p.index); choose(p.index); }
     else pendingOpen.current = p.index;
   };
 
@@ -960,6 +1090,7 @@ export function ClothingRailHero({
     const from = active ?? focusIndex;
     const next = event.key === "Home" ? 0 : event.key === "End" ? count - 1 : clamp(from + (event.key === "ArrowRight" ? 1 : -1), 0, count - 1);
     setFocusIndex(next);
+    touchSound(next);
     choose(next);
     slots.current[next]?.focus({ preventScroll: true });
   };
@@ -1082,7 +1213,7 @@ export function ClothingRailHero({
       {size.carousel && count > 1 && (
         <div className="relative z-10 mt-1 flex justify-center gap-1.5" role="group" aria-label={labels.show}>
           {items.map((item, i) => (
-            <button key={item.id} type="button" aria-label={`${labels.show} ${item.name}`} aria-current={carouselIndex === i} onClick={() => { stop(); choose(i); }} className={`h-1.5 rounded-full outline-none transition-[width,background-color] duration-300 focus-visible:ring-2 focus-visible:ring-ring ${carouselIndex === i ? "w-6 bg-foreground" : "w-1.5 bg-foreground/25 hover:bg-foreground/45"}`} />
+            <button key={item.id} type="button" aria-label={`${labels.show} ${item.name}`} aria-current={carouselIndex === i} onClick={() => { stop(); touchSound(i); choose(i); }} className={`h-1.5 rounded-full outline-none transition-[width,background-color] duration-300 focus-visible:ring-2 focus-visible:ring-ring ${carouselIndex === i ? "w-6 bg-foreground" : "w-1.5 bg-foreground/25 hover:bg-foreground/45"}`} />
           ))}
         </div>
       )}
@@ -1113,14 +1244,15 @@ export function ClothingRailHero({
           action={detailAction?.(openItem, openIndex)}
           source={detailSource}
           onLift={detailLift}
-          onClose={() => { const index = openIndex; returnFocus.current = index; close(); impulse(index, (index % 2 ? 1 : -1) * 44); }}
+          onSound={onSound}
+          onClose={() => { const index = openIndex; returnFocus.current = index; onSound?.({ type: "hang", pan: panAt(sim.current.x[index] ?? 0) }); close(); impulse(index, (index % 2 ? 1 : -1) * 44); }}
         />
       )}
     </section>
   );
 }
 
-function Detail({ uid, item, index, total, hanger, labels, reduced, action, source, onLift, onClose }: {
+function Detail({ uid, item, index, total, hanger, labels, reduced, action, source, onLift, onSound, onClose }: {
   uid: string;
   item: RailGarment;
   index: number;
@@ -1131,6 +1263,7 @@ function Detail({ uid, item, index, total, hanger, labels, reduced, action, sour
   action?: React.ReactNode;
   source: () => DOMRect | null;
   onLift: (lifted: boolean) => void;
+  onSound?: (sound: RailSound) => void;
   onClose: () => void;
 }) {
   const dialogRef = React.useRef(null as HTMLDivElement | null);
@@ -1168,9 +1301,10 @@ function Detail({ uid, item, index, total, hanger, labels, reduced, action, sour
     const base = Math.round(a.value / 360) * 360;
     a.target = base + (next === "back" ? 180 : 0);
     if (Math.abs(a.target - a.value) > 180) a.target -= 360 * Math.sign(a.target - a.value);
+    if (Math.abs(a.target - a.value) > 20) onSound?.({ type: "touch", pan: 0 });
     setSide(next);
     spin();
-  }, [spin]);
+  }, [spin, onSound]);
 
   React.useLayoutEffect(() => {
     const figure = figureRef.current;
@@ -1199,6 +1333,7 @@ function Detail({ uid, item, index, total, hanger, labels, reduced, action, sour
   const dismiss = React.useCallback(() => {
     if (closing.current) return;
     closing.current = true;
+    onSound?.({ type: "carry", pan: 0 });
     setShown(false);
     const figure = figureRef.current;
     const to = source();
@@ -1213,7 +1348,7 @@ function Detail({ uid, item, index, total, hanger, labels, reduced, action, sour
       { transform: `translate(${dx}px, ${dy}px) scale(${scale})` },
     ], { duration: 560, easing: "cubic-bezier(.45,0,.55,1)", fill: "forwards" });
     animation.onfinish = () => onClose();
-  }, [source, reduced, onClose]);
+  }, [source, reduced, onSound, onClose]);
 
   React.useEffect(() => {
     const onKey = (event: KeyboardEvent) => {

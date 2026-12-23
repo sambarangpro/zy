@@ -2,7 +2,7 @@
 // BERANDA — logo, rak gantungan baju, lalu tombol Konsultasi (+ Lihat katalog baju yang di depan). Tanpa header.
 // ==========================================================
 import { useEffect, useMemo, useState } from 'react'
-import { ArrowRight, Images, MessageCircle } from 'lucide-react'
+import { ArrowRight, Images, MessageCircle, Volume2, VolumeX } from 'lucide-react'
 import ClothingRailHero, { type GarmentKind as RailKind, type RailGarment } from '@/components/ui/product-rail-gallery'
 import { useApp } from '@/app/store'
 import { navigate } from '@/app/router'
@@ -13,6 +13,7 @@ import type { Product } from '@/lib/catalog'
 import { rupiah } from '@/lib/format'
 import { loadImage } from '@/lib/assets'
 import { fitPhotoSet } from './fitPhotos'
+import { armRackSound, playRail, setRackSound, useRackSound } from './rackSound'
 import { garmentSvg, svgDataUrl } from '@/features/garment-art/art-svg'
 import { CatalogViewer } from './CatalogViewer'
 
@@ -54,6 +55,8 @@ async function toRailItem(p: Product, colors: Record<string, string>): Promise<R
 export function RackPage() {
   const { catalog, design, ready, setLastProductId } = useApp()
   const [items, setItems] = useState<RailGarment[] | null>(null)
+  const sound = useRackSound()
+  useEffect(armRackSound, [])
 
   const colorKey = catalog.map((p) => JSON.stringify(design(p).colors)).join('|')
   useEffect(() => {
@@ -93,7 +96,16 @@ export function RackPage() {
   )
 
   return (
-    <div className="flex flex-1 flex-col">
+    <div className="relative flex flex-1 flex-col">
+      <button
+        type="button"
+        onClick={() => setRackSound(!sound)}
+        aria-label={sound ? 'Matikan suara rak' : 'Nyalakan suara rak'}
+        title={sound ? 'Matikan suara rak' : 'Nyalakan suara rak'}
+        className="absolute right-3 top-3 z-20 grid size-10 cursor-pointer place-items-center rounded-full text-muted-foreground transition-colors hover:bg-foreground/5 hover:text-foreground sm:right-5 sm:top-5 [&_svg]:size-[18px]"
+      >
+        {sound ? <Volume2 /> : <VolumeX />}
+      </button>
       {items ? (
         <ClothingRailHero
           items={items}
@@ -101,6 +113,7 @@ export function RackPage() {
           autoplay
           interval={2800}
           labels={LABELS}
+          onSound={playRail}
           brand={logo}
           caption="Geser rak, sentuh baju untuk melihatnya."
           action={(current) => (
