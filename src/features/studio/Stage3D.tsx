@@ -7,10 +7,11 @@ import { useEffect, useRef, useState } from 'react'
 import type { ViewSide } from '@/types'
 import type { Product } from '@/lib/catalog'
 import type { Design, DesignLayer } from '@/lib/design'
-import { cmToLayer, layerAtCm, layerCm, POLA_SIDE, SIDE_POLA, SIDE_VIEW, sidePolaOf, type Model3DSpec, type Viewer3D } from '@/lib/model3d'
+import { cmToLayer, layerAtCm, layerCm, POLA_SIDE, type Pola, SIDE_POLA, SIDE_VIEW, sidePolaOf, type Model3DSpec, type Viewer3D } from '@/lib/model3d'
 import { clamp } from '@/lib/format'
 import { cn, isTouch } from '@/lib/utils'
 import { loadLayerAssets, type LayerAssets } from './render'
+import { applyPockets } from './pocketOps'
 import { applyColors, createViewer, drawDesign3D, turnTo } from './render3d'
 
 interface Stage3DProps {
@@ -23,6 +24,16 @@ interface Stage3DProps {
   /** Pita reflektif (PDH). */
   reflective?: Design['reflective']
   bis?: Design['bis']
+  /** Saku yang bisa dipilih & diseret di baju (jas almamater). */
+  pockets?: {
+    value: Design['pockets']
+    selectedId: number | null
+    onSelect: (id: number | null) => void
+    /** Saku terpilih diseret ke titik ini (cm di atlas); `cermin` = yang dipegang sisi pasangannya. */
+    onDrag: (id: number, to: { pola: Pola; x: number; y: number; cermin: boolean }) => void
+  }
+  /** Penampil siap dipakai / dilepas: panel Saku mengubah saku lewat penampil ini. */
+  onViewer?: (v: Viewer3D | null) => void
   /** Pratinjau cahaya malam (PDH, tidak disimpan). */
   night?: boolean
   /** Pengali terang panggung (1 = bawaan model). */
@@ -49,7 +60,7 @@ interface Drag {
   oy: number
 }
 
-export function Stage3D({ product, model, side, colors, seams, reflective, bis, night = false, light = 1, layers, selectedId, onSelect, onPreview, onCommit, showZones, onDropFiles, draft = false, className, hintClassName }: Stage3DProps) {
+export function Stage3D({ product, model, side, colors, seams, reflective, bis, pockets, onViewer, night = false, light = 1, layers, selectedId, onSelect, onPreview, onCommit, showZones, onDropFiles, draft = false, className, hintClassName }: Stage3DProps) {
   const wrap = useRef<HTMLDivElement>(null)
   const box = useRef<HTMLDivElement>(null)
   const kaosRef = useRef<Viewer3D | null>(null)
@@ -66,7 +77,9 @@ export function Stage3D({ product, model, side, colors, seams, reflective, bis, 
     return () => clearTimeout(t)
   }, [status])
   const drag = useRef<Drag | null>(null)
-  const press = useRef<{ pointerId: number; x: number; y: number; target: string | null } | null>(null)
+  const press = useRef<{ pointerId: number; x: number; y: number; target: string | null; pocket: number | null } | null>(null)
+  /** Saku yang sedang diseret: jarak titik sentuh ke pusatnya (cm), dan titik sentuh terakhir (dihitung sekali per bingkai). */
+  const pocketDrag = useRef<{ id: number; pointerId: number; cermin: boolean; ox: number; oy: number; to: [number, number] | null; raf: number } | null>(null)
   /** Lengan yang sedang tampil di penampil (kaos); beda dengan model.sleeve = sedang diganti. */
   const [shownSleeve, setShownSleeve] = useState<string | undefined>(model.sleeve)
   const switching = !!model.sleeve && shownSleeve !== model.sleeve
@@ -89,6 +102,7 @@ export function Stage3D({ product, model, side, colors, seams, reflective, bis, 
         kaosRef.current = k
         setShownSleeve(k.getSleeve?.() ?? model.sleeve)
         setStatus('ready')
+        onViewer?.(k)
       })
       .catch((err: unknown) => {
         if (!alive) return
@@ -98,6 +112,7 @@ export function Stage3D({ product, model, side, colors, seams, reflective, bis, 
     return () => {
       alive = false
       kaosRef.current = null
+      if (kaos) onViewer?.(null)
       kaos?.dispose()
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -123,6 +138,13 @@ export function Stage3D({ product, model, side, colors, seams, reflective, bis, 
       alive = false
     }
   }, [status, model.sleeve])
+
+  // Saku (jas): terpisah dari warna, jadi menyeret saku tidak menyusun ulang warna & bis
+  const placed = pockets?.value
+  useEffect(() => {
+    const k = kaosRef.current
+    if (k && status === 'ready') applyPockets(k, model, placed)
+  }, [status, model, placed])
 
   // Warna kain & garis jahitan
   const colorKey = JSON.stringify([colors, seams, reflective, bis])
@@ -166,6 +188,7 @@ export function Stage3D({ product, model, side, colors, seams, reflective, bis, 
 
   // Gambar ulang atlas desain
   const zonesVisible = showZones || dragging
+  const pocketId = pockets?.selectedId ?? null
   useEffect(() => {
     const k = kaosRef.current
     if (!k || status !== 'ready' || switching) return
@@ -174,24 +197,36 @@ export function Stage3D({ product, model, side, colors, seams, reflective, bis, 
         mask: k.maskImage,
         zones: zonesVisible ? product.printZones : [],
         selectedId,
+        outlines: pocketId === null ? [] : k.letakSaku?.(pocketId).map((s) => s.tapak),
         viewer: k,
         draft: draft || dragging,
       })
       k.updateDesign()
     })
     return () => cancelAnimationFrame(id)
-  }, [status, switching, model, layers, assets, selectedId, zonesVisible, product.printZones, draft, dragging])
+  }, [status, switching, model, layers, assets, selectedId, pocketId, placed, zonesVisible, product.printZones, draft, dragging])
 
-  // ---- Sentuhan: ketuk logo = pilih; seret logo yang SUDAH dipilih = pindah; seret di tempat lain = putar;
+  // ---- Sentuhan: ketuk logo / saku = pilih; seret logo / saku yang SUDAH dipilih = pindah; seret di tempat lain = putar;
   //      klik kanan / Shift + seret / dua jari = geser kanvas ----
   const onPointerDownCapture = (e: React.PointerEvent) => {
     setHintSeen(true)
     const k = kaosRef.current
-    if (!k || e.button > 0 || drag.current || switching) return
+    if (!k || e.button > 0 || drag.current || pocketDrag.current || switching) return
     const hit = k.pick(e.clientX, e.clientY)
     const pola = hit?.pola ? sidePolaOf(hit.pola) : undefined
     const target = hit && pola ? layerAtCm(model, layers, pola, hit.xCm, hit.yCm) : null
-    press.current = { pointerId: e.pointerId, x: e.clientX, y: e.clientY, target: target?.id ?? null }
+    press.current = { pointerId: e.pointerId, x: e.clientX, y: e.clientY, target: target?.id ?? null, pocket: pockets && !target ? (hit?.saku ?? null) : null }
+    // Saku yang sudah dipilih: seret langsung di jas
+    if (hit && !target && pockets && hit.saku != null && hit.saku === pockets.selectedId && !e.shiftKey) {
+      const body = k.pick(e.clientX, e.clientY, { badan: true })
+      const spot = k.letakSaku?.(hit.saku)[hit.cermin ? 1 : 0]
+      if (!body || !spot) return
+      const same = body.pola === spot.pola
+      pocketDrag.current = { id: hit.saku, pointerId: e.pointerId, cermin: !!hit.cermin, ox: same ? spot.x - body.xCm : 0, oy: same ? spot.y - body.yCm : 0, to: null, raf: 0 }
+      k.controls.enabled = false
+      wrap.current?.setPointerCapture(e.pointerId)
+      return
+    }
     // Logo belum dipilih: tekanan ini hanya memilih (saat dilepas) atau memutar baju (bila diseret)
     if (!hit || !target || target.id !== selectedId || target.locked || e.shiftKey) return
     const b = layerCm(model, target)
@@ -201,7 +236,36 @@ export function Stage3D({ product, model, side, colors, seams, reflective, bis, 
     setDragging(true)
   }
 
+  /** Satu langkah geser saku per bingkai gambar. */
+  const stepPocket = () => {
+    const d = pocketDrag.current
+    if (!d?.to) return
+    d.raf = 0
+    const hit = kaosRef.current?.pick(...d.to, { badan: true })
+    // Hanya di kedua sisi depan; di atas pola lain sakunya diam di tempat terakhir
+    if (hit?.pola && sidePolaOf(hit.pola) === 'depan') pockets?.onDrag(d.id, { pola: hit.pola, x: hit.xCm + d.ox, y: hit.yCm + d.oy, cermin: d.cermin })
+  }
+  const endPocket = () => {
+    const d = pocketDrag.current
+    if (!d) return
+    if (d.raf) {
+      cancelAnimationFrame(d.raf)
+      stepPocket()
+    }
+    pocketDrag.current = null
+    if (kaosRef.current) kaosRef.current.controls.enabled = true
+    if (d.to) onCommit()
+  }
+
   const onPointerMove = (e: React.PointerEvent) => {
+    const p = pocketDrag.current
+    if (p && e.pointerId === p.pointerId) {
+      // Ketukan biasa sering bergeser 1–2 piksel: baru dianggap menyeret setelah 4 piksel
+      if (!p.to && press.current && Math.hypot(e.clientX - press.current.x, e.clientY - press.current.y) < 4) return
+      p.to = [e.clientX, e.clientY]
+      if (!p.raf) p.raf = requestAnimationFrame(stepPocket)
+      return
+    }
     const d = drag.current
     const k = kaosRef.current
     if (!d || !k || e.pointerId !== d.pointerId) return
@@ -224,14 +288,18 @@ export function Stage3D({ product, model, side, colors, seams, reflective, bis, 
   }
 
   const onPointerUp = (e: React.PointerEvent) => {
+    const wasPocket = pocketDrag.current?.pointerId === e.pointerId
+    if (wasPocket) endPocket()
     const d = drag.current
     if (d && e.pointerId === d.pointerId) {
       drag.current = null
       if (kaosRef.current) kaosRef.current.controls.enabled = true
       setDragging(false)
       onCommit()
-    } else if (press.current && e.pointerId === press.current.pointerId && Math.hypot(e.clientX - press.current.x, e.clientY - press.current.y) < 6) {
-      onSelect(press.current.target) // ketuk logo = pilih; ketuk kain kosong = batal pilih
+    } else if (!wasPocket && press.current && e.pointerId === press.current.pointerId && Math.hypot(e.clientX - press.current.x, e.clientY - press.current.y) < 6) {
+      // Ketuk logo / saku = pilih; ketuk kain kosong = batal pilih
+      onSelect(press.current.target)
+      pockets?.onSelect(press.current.pocket)
     }
     if (press.current?.pointerId === e.pointerId) press.current = null
   }
@@ -299,8 +367,8 @@ export function Stage3D({ product, model, side, colors, seams, reflective, bis, 
           )}
         >
           {isTouch
-            ? 'Geser untuk memutar · dua jari untuk menggeser · ketuk logo dulu untuk memindahkannya'
-            : 'Seret untuk memutar · klik kanan untuk menggeser · pilih logo dulu untuk memindahkannya'}
+            ? `Geser untuk memutar · dua jari untuk menggeser · ketuk ${pockets ? 'logo atau saku' : 'logo'} dulu untuk memindahkannya`
+            : `Seret untuk memutar · klik kanan untuk menggeser · pilih ${pockets ? 'logo atau saku' : 'logo'} dulu untuk memindahkannya`}
         </p>
       )}
 

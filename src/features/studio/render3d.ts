@@ -8,6 +8,7 @@ import type { Product } from '@/lib/catalog'
 import { layerAspect, stitchColorsOf, type Design, type DesignLayer, type ImageBlend, type StitchColor, type TextLayer } from '@/lib/design'
 import { assetUrl } from '@/lib/assets'
 import { bisOf, clipPola, layerCm, reflectivePieces, seamInfo, SEAM_SIDES, SIDE_POLA, SIDE_VIEW, YOKE_KEY, type Model3DSpec, type View3D, type Viewer3D } from '@/lib/model3d'
+import { applyPockets } from './pocketOps'
 import { imageKey, loadLayerAssets, paintLayer, type LayerAssets, type LayerImage } from './render'
 
 export interface ViewerOptions {
@@ -62,7 +63,7 @@ export function applyColors(
   // Bis jas: tanpa pengaturan = bawaan (mati)
   if (model.bis) {
     const b = bisOf(bis)
-    v.setBis?.({ aktif: b.on, warna: b.color, lebarCm: b.widthCm, saku: b.pockets, sakuBentuk: b.pocketShape, lengan: b.sleeveRows, lenganLetakCm: b.sleeveFromCm, lenganJarakCm: b.sleeveGapCm })
+    v.setBis?.({ aktif: b.on, warna: b.color, lebarCm: b.widthCm, sakuAtas: b.pocketsTop, sakuBawah: b.pocketsBottom, bentukAtas: b.shapeTop, bentukBawah: b.shapeBottom, lengan: b.sleeveRows, lenganLetakCm: b.sleeveFromCm, lenganJarakCm: b.sleeveGapCm })
   }
   const fallback = colors.body ?? colors.base ?? '#ffffff'
   for (const [slot, parts] of Object.entries(model.parts)) {
@@ -198,6 +199,8 @@ export interface DrawDesignOptions {
   zones?: PrintZone[]
   /** Lapisan terpilih diberi kotak putus-putus. */
   selectedId?: string | null
+  /** Garis putus-putus di sekeliling saku terpilih (segi banyak, cm di atlas). */
+  outlines?: [number, number][][]
   /** Penampil pemilik kanvas: bila model punya efek teknik (PDH), lapisan digambar lewat drawLayer(). */
   viewer?: Viewer3D
   /** Selama ukuran/posisi digeser: efek bordir lama direntang (cepat), dihitung ulang saat dilepas. */
@@ -253,7 +256,7 @@ export function drawDesign3D(
   model: Model3DSpec,
   layers: DesignLayer[],
   assets: LayerAssets,
-  { mask, zones = [], selectedId = null, viewer, draft = false }: DrawDesignOptions,
+  { mask, zones = [], selectedId = null, outlines = [], viewer, draft = false }: DrawDesignOptions,
 ) {
   const k = size / model.info.atlas.sisi_cm
   ctx.setTransform(1, 0, 0, 1, 0, 0)
@@ -322,9 +325,24 @@ export function drawDesign3D(
   }
   for (const z of zones) {
     const [rx, ry, rw, rh] = model.info.pola[SIDE_POLA[z.side]].rect_cm
-    const x = (rx + ((z.x - z.width / 2) / 100) * rw) * k
-    const y = (ry + ((z.y - z.height / 2) / 100) * rh) * k
-    guide(() => ctx.strokeRect(x, y, (z.width / 100) * rw * k, (z.height / 100) * rh * k))
+    const w = (z.width / 100) * rw * k
+    const h = (z.height / 100) * rh * k
+    ctx.save()
+    ctx.translate((rx + (z.x / 100) * rw) * k, (ry + (z.y / 100) * rh) * k)
+    ctx.rotate(((z.rotationZ ?? 0) * Math.PI) / 180)
+    guide(() => ctx.strokeRect(-w / 2, -h / 2, w, h))
+    ctx.restore()
+  }
+  for (const poly of outlines) {
+    // Sedikit di luar tepi saku, jadi garisnya jatuh di kain badan
+    const cx = poly.reduce((n, p) => n + p[0], 0) / poly.length
+    const cy = poly.reduce((n, p) => n + p[1], 0) / poly.length
+    guide(() => {
+      ctx.beginPath()
+      for (const [x, y] of poly) ctx.lineTo((x + Math.sign(x - cx) * 0.45) * k, (y + Math.sign(y - cy) * 0.45) * k)
+      ctx.closePath()
+      ctx.stroke()
+    })
   }
   const sel = selectedId ? layers.find((l) => l.id === selectedId && !l.hidden) : null
   if (sel) {
@@ -390,6 +408,7 @@ function decode(dataUrl: string) {
 export function render3DFront(model: Model3DSpec, colors: Record<string, string>, height: number) {
   const job = queue.then(async () => {
     const { kaos, box } = await hiddenViewer(model)
+    applyPockets(kaos, model)
     applyColors(kaos, model, colors)
     drawDesign3D(kaos.designCtx, kaos.designCanvas.width, model, [], { images: new Map() }, { mask: kaos.maskImage, viewer: kaos })
     kaos.updateDesign()
@@ -407,6 +426,7 @@ export function render3DSides(product: Product, design: Design, height: number, 
     const model = product.model3d
     if (!model) throw new Error('bukan produk 3D')
     const { kaos, box } = await hiddenViewer(model)
+    applyPockets(kaos, model, design.pockets)
     applyColors(kaos, model, design.colors, design.seams, design.reflective, design.bis)
     const layers = design.layers.filter((l) => !l.hidden)
     const assets = await loadLayerAssets(layers)

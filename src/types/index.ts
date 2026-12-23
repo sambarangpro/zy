@@ -110,20 +110,33 @@ export interface ColorPrices {
   more?: number
 }
 
-/** Jas almamater: tambahan harga bis per pcs, diisi di Dasbor Admin. Kosong = Rp 0. */
 /** Satu foto katalog produk: model/varian lain, dengan keterangan singkat. */
 export interface CatalogPhoto {
   src: string
   caption?: string
 }
 
+/** Jas almamater: tambahan harga bis per pcs, diisi di Dasbor Admin. Kosong = Rp 0. */
 export interface BisPrices {
   /** Tepi jas (kerah, lapel, tepi depan & kelim). */
   edge?: number
-  /** Tepi saku (tutup kantong & kantong dada). */
-  pockets?: number
+  /** Semua saku atas (dada). */
+  pocketsTop?: number
+  /** Semua saku bawah. */
+  pocketsBottom?: number
   /** Tiap baris bis lengan (melingkar di kedua lengan). */
   sleeveRow?: number
+}
+
+/**
+ * Jas almamater: harga saku, diisi di Dasbor Admin; dihitung per saku (kanan & kiri = 2). Kosong = Rp 0.
+ * Susunan saku awal sudah termasuk harga jas, jadi hanya kelebihannya yang ditambahkan.
+ */
+export interface PocketPrices {
+  /** Menurut jenis saku (info.saku.jenis[].id). */
+  kinds?: Partial<Record<string, number>>
+  /** Menurut pengunci tutup ('kancing' | 'perekat' | 'besi'). */
+  locks?: Partial<Record<string, number>>
 }
 
 /** Ukuran satu foto sisi pada model badan (semua dalam pecahan 0–1). */
@@ -194,6 +207,8 @@ export interface MockupTemplate {
   reflectivePiecePrice?: number
   /** Jas almamater: tambahan harga bis per letak per pcs. */
   bisPrices?: BisPrices
+  /** Jas almamater: harga saku tambahan & pengunci tutupnya. */
+  pocketPrices?: PocketPrices
   /** Model 3D: tambahan harga kain lebih dari satu warna per pcs. Kosong = Rp 0. */
   colorPrices?: ColorPrices
   /** Katalog model & varian (pop-up rak → "Lihat katalog"). Path "/catalog/…" atau data URL (belum terbit). */

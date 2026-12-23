@@ -4,6 +4,7 @@ import { FABRIC_COLOR_DATABASE } from '@/data/fabricColors'
 import type { Product } from '@/lib/catalog'
 import type { Design } from '@/lib/design'
 import { activeSeams } from '@/lib/model3d'
+import { pocketFabricColors } from '@/lib/pockets'
 
 /** Katalog warna kain (tanpa warna kembar). */
 export const SWATCHES = [
@@ -22,10 +23,12 @@ export interface ColorGroup {
 }
 
 /** Semua bagian berwarna (termasuk bagian di atas garis jahitan yang aktif), dikelompokkan per warna. */
-export function colorGroups(product: Product, design: Pick<Design, 'colors' | 'seams'>): ColorGroup[] {
+export function colorGroups(product: Product, design: Pick<Design, 'colors' | 'seams' | 'pockets'>): ColorGroup[] {
   const parts: { label: string; hex: string }[] = product.colorSlots.map((s) => ({ label: s.label, hex: design.colors[s.key] ?? s.default }))
   // Bagian di atas garis jahitan tepat setelah Badan (urutan sama dengan menu Warna)
   parts.splice(1, 0, ...activeSeams(product.model3d, design).map((g) => ({ label: `${g.label} atas`, hex: g.color })))
+  // Saku yang diberi warna kain sendiri (jas)
+  parts.push(...pocketFabricColors(product.model3d, design.pockets))
   const groups: ColorGroup[] = []
   for (const p of parts) {
     const hex = p.hex.toLowerCase()

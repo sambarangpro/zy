@@ -2,7 +2,7 @@
 // Panel alat Studio: Warna · Tambah · Posisi · Lapisan · Ubah lapisan.
 // Dipakai sama persis di laptop (panel samping) dan HP (lembar bawah).
 // ==========================================================
-import { useRef, useState, type ReactNode } from 'react'
+import { Fragment, useRef, useState, type ReactNode } from 'react'
 import {
   ArrowDown,
   ArrowUp,
@@ -64,7 +64,7 @@ export function PanelTitle({ children, hint }: { children: ReactNode; hint?: Rea
   )
 }
 
-function Label({ children }: { children: ReactNode }) {
+export function Label({ children }: { children: ReactNode }) {
   return <p className="mb-2 text-[0.68rem] font-medium tracking-[0.18em] text-muted-foreground uppercase">{children}</p>
 }
 
@@ -482,14 +482,17 @@ function Toggle({ on, label, onClick }: { on: boolean; label: string; onClick: (
   )
 }
 
-/** Menu Bis (jas almamater): letak tepi, saku, lengan; warna & lebar berlaku untuk semua bis. */
+/** Menu Bis (jas almamater): letak tepi, saku atas, saku bawah, lengan; warna & lebar berlaku untuk semua bis. */
 export function BisPanel({
   value: b,
   price,
+  pockets,
   onChange,
   onCommit,
 }: {
   value: DesignBis
+  /** Saku atas (dada) & saku bawah yang terpasang; `shape` = ada saku yang bisnya bisa bentuk U. */
+  pockets: Record<'top' | 'bottom', { count: number; shape: boolean }>
   /** Harga admin per letak per pcs. */
   price: BisPrices
   onChange: (patch: Partial<DesignBis>, live?: boolean) => void
@@ -503,14 +506,14 @@ export function BisPanel({
       on ? 'border-foreground bg-foreground text-background' : 'border-foreground/12 hover:border-foreground/35',
     )
   const sleeveMax = bisSleeveMaxCm(b)
-  const row = (title: string, hint: string, on: boolean, toggle: () => void, body?: ReactNode) => (
-    <div className="rounded-2xl border border-border bg-card px-3 py-2.5">
+  const row = (title: string, hint: string, on: boolean, toggle: (() => void) | null, body?: ReactNode) => (
+    <div className={cn('rounded-2xl border border-border bg-card px-3 py-2.5', !toggle && 'opacity-55')}>
       <div className="flex items-center justify-between gap-3">
         <div className="min-w-0">
           <p className="text-sm font-medium">{title}</p>
           <p className="text-xs text-muted-foreground">{hint}</p>
         </div>
-        <Toggle on={on} label={title} onClick={toggle} />
+        {toggle && <Toggle on={on} label={title} onClick={toggle} />}
       </div>
       {on && body && <div className="mt-3">{body}</div>}
     </div>
@@ -521,24 +524,38 @@ export function BisPanel({
 
       <div className="space-y-2">
         {row('Tepi jas', `Kerah, lapel, tepi depan & kelim depan${plus(price.edge)}`, b.on, () => onChange({ on: !b.on }))}
-        {row(
-          'Tepi saku',
-          `Tutup kantong bawah & mulut kantong dada${plus(price.pockets)}`,
-          b.pockets,
-          () => onChange({ pockets: !b.pockets }),
-          <div className="flex flex-wrap gap-1.5">
-            {(
-              [
-                ['U', 'Bentuk U'],
-                ['atas', 'Atas saja'],
-              ] as const
-            ).map(([id, name]) => (
-              <button key={id} onClick={() => onChange({ pocketShape: id })} className={chip(b.pocketShape === id)}>
-                {name}
-              </button>
-            ))}
-          </div>,
-        )}
+        {(
+          [
+            ['top', 'Saku atas (dada)', 'pocketsTop', 'shapeTop'],
+            ['bottom', 'Saku bawah', 'pocketsBottom', 'shapeBottom'],
+          ] as const
+        ).map(([group, title, sw, shape]) => {
+          const { count, shape: hasShape } = pockets[group]
+          return (
+            <Fragment key={group}>
+              {row(
+                title,
+                count ? `${hasShape ? 'Tepi tutup / tepi saku' : 'Garis di mulut saku'}${plus(price[sw])}` : 'Belum ada sakunya, tambahkan di menu Saku',
+                b[sw] && count > 0,
+                count ? () => onChange({ [sw]: !b[sw] }) : null,
+                hasShape && (
+                  <div className="flex flex-wrap gap-1.5">
+                    {(
+                      [
+                        ['U', 'Bentuk U'],
+                        ['atas', 'Atas saja'],
+                      ] as const
+                    ).map(([id, name]) => (
+                      <button key={id} onClick={() => onChange({ [shape]: id })} className={chip(b[shape] === id)}>
+                        {name}
+                      </button>
+                    ))}
+                  </div>
+                ),
+              )}
+            </Fragment>
+          )
+        })}
         {row(
           'Lengan',
           `${b.sleeveRows ? `${b.sleeveRows} baris melingkar` : 'Pita melingkar di kedua lengan'}${plus(price.sleeveRow, ' per baris')}`,
@@ -595,7 +612,7 @@ export function BisPanel({
             min={O.widthCm.min}
             max={O.widthCm.max}
             step={O.widthCm.step}
-            format={(v) => (b.pockets && v > O.pocketMaxCm ? `${cmLabel(v)} (saku ${cmLabel(O.pocketMaxCm)})` : cmLabel(v))}
+            format={(v) => ((b.pocketsTop || b.pocketsBottom) && v > O.pocketMaxCm ? `${cmLabel(v)} (saku ${cmLabel(O.pocketMaxCm)})` : cmLabel(v))}
             onChange={(v) => onChange({ widthCm: v }, true)}
             onCommit={onCommit}
           />
@@ -1325,7 +1342,7 @@ function FinishSteps({
   )
 }
 
-function ColorPick({ label, value, onPreview, onCommit }: { label: string; value: string; onPreview: (hex: string) => void; onCommit: () => void }) {
+export function ColorPick({ label, value, onPreview, onCommit }: { label: string; value: string; onPreview: (hex: string) => void; onCommit: () => void }) {
   return (
     <label className="relative inline-flex h-8 shrink-0 cursor-pointer items-center gap-2 rounded-full border border-foreground/15 pr-3 pl-1.5 text-xs hover:border-foreground/40">
       <span className="size-5 rounded-full border border-foreground/15" style={{ background: value }} />
@@ -1474,7 +1491,7 @@ function TextBoxSliders({
   )
 }
 
-function Slider({
+export function Slider({
   label,
   value,
   min,

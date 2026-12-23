@@ -138,21 +138,72 @@ export interface DesignReflective {
   edge: { position: ReflectiveEdgePosition; color: 'oranye' | 'hijau'; widthCm: number }
 }
 
+export type BisShape = 'U' | 'atas'
 /** Bis (list tepi) timbul pada jas almamater: satu warna & lebar untuk semua letak. Kosong = tanpa bis. */
 export interface DesignBis {
   /** Tepi kerah, lapel, tepi depan & kelim depan. */
   on: boolean
   color: string
   widthCm: number
-  /** Tutup kantong bawah + garis mulut kantong dada. */
-  pockets: boolean
-  pocketShape: 'U' | 'atas'
+  /** Bis saku atas (dada) & saku bawah: sakelar dan bentuk sendiri-sendiri. */
+  pocketsTop: boolean
+  pocketsBottom: boolean
+  shapeTop: BisShape
+  shapeBottom: BisShape
   /** Baris pita melingkar di kedua lengan (0 = tanpa). */
   sleeveRows: 0 | 1 | 2
   /** Tepi bawah baris bawah, diukur dari ujung lengan (0 = tepat di bibir lengan). */
   sleeveFromCm: number
   /** Jarak antar-baris (2 baris). */
   sleeveGapCm: number
+}
+
+/** Bis yang tersimpan: boleh sebagian, atau dengan nama lama (satu pengaturan untuk semua saku). Baca lewat bisOf(). */
+export type SavedBis = Partial<DesignBis> & { pockets?: boolean; pocketShape?: BisShape }
+
+// ---------------------------------------------------------------
+// Saku yang bisa dipilih & digeser (jas almamater). Isi `list` sama dengan getSaku() di alma3d.js.
+// ---------------------------------------------------------------
+export type PocketColorKey = 'saku' | 'tutup' | 'kancing' | 'besi'
+export interface PocketEntry {
+  id: number
+  jenis: string
+  ukuran: string
+  sudut: string
+  tutup: string
+  kunci: string
+  /** Kemiringan (derajat, positif = ujung ke arah samping badan naik). */
+  putar: number
+  /** Ukuran sendiri (cm); null = ukuran normal. */
+  lebar: number | null
+  tinggi: number | null
+  /** Warna khusus saku ini; null = ikut warna umum. */
+  warna: Partial<Record<PocketColorKey, string>> | null
+  /** Juga dipasang di sisi seberang, dicerminkan. */
+  pasangan: boolean
+  pola: string
+  /** Pusat saku di atlas (cm). */
+  x: number
+  y: number
+}
+/** Area cetak yang tersedia pada susunan saku ini (getAreaCetak); `saku` = id saku di bawahnya. */
+export interface PocketArea {
+  id: string
+  nama: string
+  pola: string
+  saku?: number
+  x_cm: number
+  y_cm: number
+  w_cm: number
+  h_cm: number
+  rot?: number
+}
+/** Susunan saku satu desain beserta hasil hitungan penampil 3D-nya, agar harga & pesanan tidak perlu memuat 3D. */
+export interface DesignPockets {
+  list: PocketEntry[]
+  areas: PocketArea[]
+  /** Per id saku: jarak tepi dalam ke garis tengah depan & tepi bawah ke ujung bawah jas (cm). */
+  place: Record<string, { inner: number; bottom: number }>
 }
 
 export interface Design {
@@ -166,7 +217,9 @@ export interface Design {
   /** Hanya PDH: pita reflektif; kosong = tanpa pita. */
   reflective?: DesignReflective
   /** Hanya jas almamater: bis tepi; kosong = tanpa bis. */
-  bis?: DesignBis
+  bis?: SavedBis
+  /** Hanya jas almamater: saku yang sudah diubah pelanggan; kosong = susunan awal jas. */
+  pockets?: DesignPockets
   updatedAt: number
 }
 

@@ -11,7 +11,7 @@
 // modelVariant(model, lengan) memberi spesifikasi dengan info lengan itu.
 // ==========================================================
 import type { PrintZone, ViewSide } from '@/types'
-import { layerAspect, type Design, type DesignBis, type DesignLayer, type DesignReflective, type ReflectiveLayer, type ReflectiveOrient, type Finish, type PatchStyle, type ReflectiveEdgePosition, type ReflectivePlacement, type StitchColor, type ThreadSize } from '@/lib/design'
+import { layerAspect, type Design, type DesignBis, type DesignLayer, type DesignPockets, type DesignReflective, type PocketArea, type PocketEntry, type SavedBis, type ReflectiveLayer, type ReflectiveOrient, type Finish, type PatchStyle, type ReflectiveEdgePosition, type ReflectivePlacement, type StitchColor, type ThreadSize } from '@/lib/design'
 import kaosPendek from '@/data/kaos/kaos_oneck.json'
 import kaos34 from '@/data/kaos/kaos_oneck_34.json'
 import kaosPanjang from '@/data/kaos/kaos_oneck_lp.json'
@@ -21,6 +21,7 @@ import raglanPanjang from '@/data/kaos/kaos_oneck_rglp.json'
 import pdhRaw from '@/data/pdh.json'
 import pdhPendek from '@/data/pdh_pd.json'
 import almaRaw from '@/data/alma.json'
+import almaPockets from '@/data/alma_saku_awal.json'
 
 /** Nama pola di atlas (depan, belakang, lengan_kiri, lengan_kanan, kerah, manset_kiri, …). */
 export type Pola = string
@@ -91,7 +92,23 @@ export interface PickHit3D {
   part: string
   pola: Pola | null
   point: { x: number; y: number; z: number }
+  /** Hanya model dengan pilihan saku: id saku yang kena, dan apakah itu sisi cerminnya. */
+  saku?: number | null
+  cermin?: boolean
 }
+
+/** Letak satu sisi saku di atlas (cm): pusat, sudut (derajat), dan garis tepinya. */
+export interface PocketSpot {
+  pola: Pola
+  x: number
+  y: number
+  sudut: number
+  cermin: boolean
+  tapak: [number, number][]
+  ruang: [number, number][]
+}
+/** Perubahan satu saku untuk ubahSaku() / tambahSaku(). */
+export type PocketPatch = Partial<Omit<PocketEntry, 'id' | 'warna'>> & { warna?: Record<string, string | null> | null; sisi?: 'kiri' | 'kanan' | 'keduanya' }
 
 /** Titik 3D three.js (cukup yang dipakai situs). */
 export interface Vec3Like {
@@ -121,7 +138,8 @@ export interface Viewer3D {
   maskImage: HTMLImageElement
   setPartColor(part: string, hex: string): void
   updateDesign(): void
-  pick(clientX: number, clientY: number): PickHit3D | null
+  /** `badan`: menembus saku ke kain badan di bawahnya (model dengan pilihan saku). */
+  pick(clientX: number, clientY: number, opt?: { badan?: boolean }): PickHit3D | null
   setView(name: View3D, ms?: number): void
   /** Pindah sudut pandang seketika (kaos3d.js, pdh3d.js 4.8+). */
   setViewNow?(name: View3D): void
@@ -131,7 +149,16 @@ export interface Viewer3D {
   /** Hanya model yang punya garis jahitan badan (PDH). */
   setSeam?(side: SeamSide, opt: { on?: boolean; heightCm?: number; color?: string | null }): SeamState | null
   /** Hanya jas almamater: bis (list tepi) timbul. */
-  setBis?(opt: { aktif?: boolean; warna?: string; lebarCm?: number; saku?: boolean; sakuBentuk?: 'U' | 'atas'; lengan?: number; lenganLetakCm?: number; lenganJarakCm?: number }): unknown
+  setBis?(opt: { aktif?: boolean; warna?: string; lebarCm?: number; sakuAtas?: boolean; sakuBawah?: boolean; bentukAtas?: 'U' | 'atas'; bentukBawah?: 'U' | 'atas'; lengan?: number; lenganLetakCm?: number; lenganJarakCm?: number }): unknown
+  /** Hanya model dengan pilihan saku (jas almamater). null / false = tidak ada tempat, tidak ada yang berubah. */
+  getSaku?(): PocketEntry[]
+  setSaku?(list: PocketEntry[] | null): PocketEntry[]
+  tambahSaku?(opt?: PocketPatch): number | null
+  ubahSaku?(id: number, opt: PocketPatch): boolean
+  geserSaku?(id: number, to: { pola: Pola; x: number; y: number; cermin?: boolean }): PocketEntry | null
+  hapusSaku?(id: number): boolean
+  letakSaku?(id: number): PocketSpot[]
+  getAreaCetak?(): PocketArea[]
   /** Hanya PDH 5.2+: pita reflektif & pratinjau cahaya malam. */
   setReflective?(opt: Partial<DesignReflective> & { pieces?: ReflectivePiece[] }): void
   setNightView?(on: boolean): void
@@ -199,6 +226,8 @@ export interface Model3DSpec {
   reflective?: boolean
   /** Bisa diberi bis (list tepi) timbul (jas almamater). */
   bis?: boolean
+  /** Sakunya bisa dipilih & digeser: susunan awalnya (jas almamater). */
+  pockets?: DesignPockets
   /** Kaos: model yang dibuka penampil ('kaos' = O-neck, 'raglan'). */
   kaosModel?: 'kaos' | 'raglan'
   /** Info tiap pilihan lengan (`info` = lengan bawaan). Kosong = tanpa pilihan lengan. */
@@ -368,38 +397,50 @@ export const PDH_LENGAN_PANJANG: Model3DSpec = {
 }
 
 /** Jas: depan kanan + depan kiri digabung jadi satu pola "depan" (sisi depan Studio). */
-function withFront(raw: unknown): Model3DInfo {
+function withFront(raw: unknown, pockets: DesignPockets): Model3DInfo {
   const info = asInfo(raw)
+  // Titik "tutup saku" kiri & kanan mengikuti susunan saku awal; harganya di Dasbor Admin berlaku untuk cetak di atas saku mana pun
+  const onPockets = pockets.areas.filter((a) => a.saku != null).map((a) => ({ ...a, id: a.pola === 'depan_kiri' ? 'kantong_kiri' : 'kantong_kanan' }))
   const r = info.pola.depan_kanan!.rect_cm
   const l = info.pola.depan_kiri!.rect_cm
   const top = Math.min(r[1], l[1])
   const depan = { rect_cm: [r[0], top, l[0] + l[2] - r[0], Math.max(r[1] + r[3], l[1] + l[3]) - top] as [number, number, number, number], bagian: ['depan_kanan', 'depan_kiri'] }
-  return { ...info, pola: { ...info.pola, depan } }
+  return { ...info, pola: { ...info.pola, depan }, area_cetak: [...info.area_cetak, ...onPockets] }
 }
 
-/** Jas almamater (alma3d.js 1.0): putih polos, bis abu-abu muda bawaan mati. Tanpa gantungan & frame 360. */
+/**
+ * Susunan saku awal jas (saku bibir dada kiri + dua saku bobok bertutup di bawah), hasil snapshotPockets()
+ * dari penampil. Buat ulang bila paket jasnya diperbarui.
+ */
+const ALMA_POCKETS = almaPockets as unknown as DesignPockets
+
+/** Jas almamater (paket 1.3.2): putih polos, bis abu-abu muda bawaan mati, saku bisa dipilih. Tanpa gantungan & frame 360. */
 export const JAS_ALMAMATER: Model3DSpec = {
   label: 'jas',
   title: 'Jas Almamater 3D',
   viewer: 'alma',
-  baseUrl: '/models/alma/',
-  info: withFront(almaRaw),
+  // Folder memakai nomor versi: berkas lama yang tersimpan di browser pengunjung tidak tercampur
+  baseUrl: '/models/alma-1.3.2/',
+  info: withFront(almaRaw, ALMA_POCKETS),
   slots: [
     { key: 'body', label: 'Badan', default: '#ffffff', fabric: true },
     { key: 'sleeves', label: 'Lengan', default: '#ffffff', fabric: true },
     { key: 'collar', label: 'Kerah & lapel', default: '#ffffff', fabric: true },
-    { key: 'flap', label: 'Tutup kantong', default: '#ffffff', fabric: true },
+    { key: 'pocket', label: 'Saku', default: '#ffffff', fabric: true },
+    { key: 'flap', label: 'Tutup saku', default: '#ffffff', fabric: true },
     { key: 'buttons', label: 'Kancing', default: '#ffffff', fabric: false },
+    { key: 'snaps', label: 'Kancing besi', default: '#b4b5b8', fabric: false },
     { key: 'lining', label: 'Furing', default: '#ffffff', fabric: false },
   ],
-  parts: { body: ['Badan'], sleeves: ['Lengan'], collar: ['Kerah'], flap: ['TutupKantong'], buttons: ['Kancing'], lining: ['Furing'] },
+  parts: { body: ['Badan'], sleeves: ['Lengan'], collar: ['Kerah'], pocket: ['Saku'], flap: ['TutupSaku'], buttons: ['Kancing'], snaps: ['KancingBesi'], lining: ['Furing'] },
   effects: true,
   bis: true,
+  pockets: ALMA_POCKETS,
   zoneMeta: {
     dada_kiri: { name: 'Dada Kiri', price: 10000 },
     dada_kanan: { name: 'Dada Kanan', price: 10000 },
-    kantong_kiri: { name: 'Tutup Kantong Kiri', price: 15000 },
-    kantong_kanan: { name: 'Tutup Kantong Kanan', price: 15000 },
+    kantong_kiri: { name: 'Tutup Saku Kiri', price: 15000 },
+    kantong_kanan: { name: 'Tutup Saku Kanan', price: 15000 },
     lengan_kiri: { name: 'Lengan Kiri', price: 15000 },
     lengan_kanan: { name: 'Lengan Kanan', price: 15000 },
     punggung_atas: { name: 'Punggung Atas', price: 25000 },
@@ -476,7 +517,7 @@ export function remapLayers<T extends DesignLayer>(from: Model3DSpec, to: Model3
 }
 
 /** Bagian berwarna yang bukan kain baju (tidak dihitung sebagai warna kain tambahan). */
-export const NON_FABRIC_SLOTS = ['buttons', 'lining']
+export const NON_FABRIC_SLOTS = ['buttons', 'snaps', 'lining']
 
 /**
  * Titik yang letaknya diatur di satu lengan (z.sleeve), dipakai di lengan `to`: jarak dari titik leher / bahu
@@ -645,7 +686,7 @@ export function reflectivePlacements(r?: Partial<DesignReflective>) {
   return p.on ? REFLECTIVE_OPTIONS.placements.filter((l) => p.placements[l.id]) : []
 }
 
-const cm = (v: number) => `${v.toLocaleString('id-ID', { maximumFractionDigits: 1 })} cm`
+export const cm = (v: number) => `${v.toLocaleString('id-ID', { maximumFractionDigits: 1 })} cm`
 
 /** Catatan pita untuk ringkasan, WhatsApp & lembar produksi (kosong bila tanpa pita). Sama dengan teksPita() di demo 5.3. */
 export function reflectiveText(r?: Partial<DesignReflective>, layers: DesignLayer[] = []): string {
@@ -718,14 +759,20 @@ export const DEFAULT_BIS: DesignBis = {
   on: false,
   color: '#c9c7c2',
   widthCm: 1,
-  pockets: false,
-  pocketShape: 'U',
+  pocketsTop: false,
+  pocketsBottom: false,
+  shapeTop: 'U',
+  shapeBottom: 'U',
   sleeveRows: 0,
   sleeveFromCm: 10,
   sleeveGapCm: 1,
 }
 
-export const bisOf = (b?: Partial<DesignBis>): DesignBis => ({ ...DEFAULT_BIS, ...b })
+/** Pengaturan bis lengkap. Desain lama (pockets / pocketShape) = kedua kelompok saku sekaligus. */
+export function bisOf(b: SavedBis = {}): DesignBis {
+  const { pockets = false, pocketShape = 'U', ...rest } = b
+  return { ...DEFAULT_BIS, pocketsTop: pockets, pocketsBottom: pockets, shapeTop: pocketShape, shapeBottom: pocketShape, ...rest }
+}
 
 /** Letak tertinggi bis lengan (cm dari ujung lengan), sama dengan getBis().lenganLetakMaksCm. */
 export function bisSleeveMaxCm(b: DesignBis) {
@@ -733,22 +780,3 @@ export function bisSleeveMaxCm(b: DesignBis) {
   return Math.max(0, Math.round((BIS_OPTIONS.armpitCm - n * b.widthCm - (n - 1) * b.sleeveGapCm) * 10) / 10)
 }
 
-/** Bis dipakai di salah satu letak. */
-export const bisUsed = (b?: Partial<DesignBis>) => {
-  const p = bisOf(b)
-  return p.on || p.pockets || p.sleeveRows > 0
-}
-
-/** Catatan bis untuk ringkasan, WhatsApp & lembar produksi (kosong bila tanpa bis). Sama dengan ringkasan() di demo paket. */
-export function bisText(b?: Partial<DesignBis>): string {
-  if (!bisUsed(b)) return ''
-  const p = bisOf(b)
-  const from = Math.min(p.sleeveFromCm, bisSleeveMaxCm(p))
-  const parts = [
-    p.on && 'kerah, lapel, tepi depan & kelim depan',
-    p.pockets && `tutup kantong ${p.pocketShape === 'atas' ? 'atas saja' : 'bentuk U'} & garis mulut kantong dada (${cm(Math.min(p.widthCm, BIS_OPTIONS.pocketMaxCm))})`,
-    p.sleeveRows > 0 &&
-      `${p.sleeveRows} baris di lengan, ${from ? `${cm(from)} dari ujung lengan` : 'tepat di bibir lengan'}${p.sleeveRows === 2 ? `, jarak antar-baris ${cm(p.sleeveGapCm)}` : ''}`,
-  ].filter(Boolean)
-  return `Bis ${p.color}, lebar ${cm(p.widthCm)}: ${parts.join(' + ')}`
-}

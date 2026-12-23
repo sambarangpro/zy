@@ -4,8 +4,10 @@ import { rupiah } from '@/lib/format'
 export function QuoteTable({ q, fabricName }: { q: Quote; fabricName: string }) {
   return (
     <div className="mt-4 space-y-2 text-sm">
-      <Row label={`Kain · ${fabricName}`} value={rupiah(q.garment - q.colors.price)} hint="/pcs" />
-      {q.colors.price > 0 && <Row label={q.colors.label} value={`+${rupiah(q.colors.price)}`} hint="/pcs" />}
+      <Row label={`Kain · ${fabricName}`} value={rupiah(q.garment - q.extras.reduce((n, e) => n + e.price, 0))} hint="/pcs" />
+      {q.extras.map((e) => (
+        <Row key={e.label} label={e.label} value={`+${rupiah(e.price)}`} hint="/pcs" />
+      ))}
       <Row label="Sablon / bordir" value={rupiah(q.print)} hint="/pcs" />
       <Row label={`${q.qty} pcs × ${rupiah(q.unit)}`} value={rupiah(q.qty * q.unit)} />
       {q.surcharge > 0 && <Row label="Ukuran besar (XXL ke atas)" value={`+${rupiah(q.surcharge)}`} />}

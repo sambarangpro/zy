@@ -1,6 +1,6 @@
 {
  "nama": "Jas almamater (blazer) unisex reguler, gaya ghost mannequin",
- "versi": 1.0,
+ "versi": "1.3.2",
  "ukuran": {
   "nama": "L",
   "lebar_dada_cm": 51.7,
@@ -21,8 +21,8 @@
   "glb": "alma.glb",
   "glb_draco": "alma_draco.glb",
   "skala": "1 unit = 1 meter",
-  "segitiga": 825510,
-  "vertex": 416284
+  "segitiga": 817628,
+  "vertex": 411720
  },
  "bagian": [
   {
@@ -51,9 +51,18 @@
    "pola": []
   },
   {
-   "id": "TutupKantong",
-   "nama": "Tutup kantong & kantong dada",
-   "material_luar": "TutupKantong_Luar",
+   "id": "Saku",
+   "nama": "Kain saku (saku tempel, bibir saku)",
+   "material_luar": "Saku_Luar",
+   "pola": [
+    "depan_kiri",
+    "depan_kanan"
+   ]
+  },
+  {
+   "id": "TutupSaku",
+   "nama": "Tutup saku",
+   "material_luar": "TutupSaku_Luar",
    "pola": [
     "depan_kiri",
     "depan_kanan"
@@ -66,6 +75,12 @@
    "pola": []
   },
   {
+   "id": "KancingBesi",
+   "nama": "Kancing besi di tutup saku",
+   "material_luar": "KancingBesi_Luar",
+   "pola": []
+  },
+  {
    "id": "Furing",
    "nama": "Furing (bagian dalam) + pita leher",
    "material_dalam": "Furing_Dalam",
@@ -75,12 +90,12 @@
  "detail": {
   "kerah": "kerah jas notch lapel dengan jahitan tindas di tepi; lapel rebah sampai titik patah di kancing atas",
   "depan": "2 kancing, lubang kancing di lidah tumpang depan kiri (pemakai)",
-  "kantong": "kantong dada welt di dada kiri + 2 tutup kantong bawah bersudut membulat",
+  "kantong": "lima jenis saku yang bisa dipilih, dipindah, diatur ukurannya dan ditambah: tempel, tempel bertutup, bobok, bobok bertutup, bibir dada; bawaannya satu saku bibir di dada kiri + dua saku bobok bertutup di bawah",
   "belakang": "jahitan tengah belakang, 2 jahitan panel samping, 1 belahan (vent) 22 cm",
   "lengan": "lengan 2 bagian dengan belahan dan 3 kancing berdempet di tiap ujung lengan",
   "bahu": "berbantalan (padded)",
   "dalam": "ghost mannequin: badan tak terlihat, bagian dalam berfuring terlihat dari leher, ujung lengan dan bukaan depan; pita leher + gantungan pendek; label brand di bawahnya",
-  "desain_di_kantong": "tutup kantong, kantong dada, lidah tumpang dan vent memakai UV pola di bawahnya, jadi desain di kanvas pola juga tampil di atasnya; kerah/lapel dan furing tidak menerima desain"
+  "desain_di_kantong": "saku, tutup saku, lidah tumpang dan vent memakai UV pola di bawahnya, jadi desain di kanvas pola juga tampil di atasnya; kerah/lapel, furing dan sisi dalam saku tidak menerima desain"
  },
  "atlas": {
   "sisi_cm": 150.0,
@@ -155,7 +170,7 @@
  "area_cetak": [
   {
    "id": "dada_kiri",
-   "nama": "Dada Kiri, di atas kantong (9×6 cm)",
+   "nama": "Dada Kiri (9×6 cm)",
    "pola": "depan_kiri",
    "x_cm": 40.82,
    "y_cm": 19.21,
@@ -170,24 +185,6 @@
    "y_cm": 19.21,
    "w_cm": 9.0,
    "h_cm": 6.0
-  },
-  {
-   "id": "kantong_kiri",
-   "nama": "Tutup Kantong Kiri (13,2×3,9 cm)",
-   "pola": "depan_kiri",
-   "x_cm": 39.26,
-   "y_cm": 58.56,
-   "w_cm": 13.2,
-   "h_cm": 3.9
-  },
-  {
-   "id": "kantong_kanan",
-   "nama": "Tutup Kantong Kanan (13,2×3,9 cm)",
-   "pola": "depan_kanan",
-   "x_cm": 5.5,
-   "y_cm": 58.56,
-   "w_cm": 13.2,
-   "h_cm": 3.9
   },
   {
    "id": "lengan_kiri",
@@ -1491,131 +1488,131 @@
     37.55
    ],
    [
-    31.27,
+    31.18,
     37.78
    ],
    [
-    30.11,
+    29.83,
     38.02
    ],
    [
-    30.05,
+    29.83,
     38.25
    ],
    [
-    30.05,
+    29.83,
     38.49
    ],
    [
-    30.0,
+    29.8,
     38.72
    ],
    [
-    29.97,
+    29.76,
     38.96
    ],
    [
-    29.97,
+    29.76,
     39.2
    ],
    [
-    29.93,
+    29.71,
     39.43
    ],
    [
-    29.9,
+    29.66,
     39.67
    ],
    [
-    29.86,
+    29.66,
     39.9
    ],
    [
-    29.86,
+    29.61,
     40.14
    ],
    [
-    29.83,
+    29.57,
     40.37
    ],
    [
-    29.8,
+    29.53,
     40.61
    ],
    [
-    29.8,
+    29.53,
     40.84
    ],
    [
-    29.77,
+    29.51,
     41.08
    ],
    [
-    29.74,
+    29.49,
     41.32
    ],
    [
-    29.72,
+    29.49,
     41.55
    ],
    [
-    29.72,
+    29.47,
     41.79
    ],
    [
-    29.69,
+    29.45,
     42.02
    ],
    [
-    29.67,
+    29.43,
     42.26
    ],
    [
-    29.67,
+    29.43,
     42.49
    ],
    [
-    29.63,
+    29.41,
     42.73
    ],
    [
-    29.6,
+    29.4,
     42.96
    ],
    [
-    29.56,
+    29.4,
     43.2
    ],
    [
-    29.56,
+    29.38,
     43.44
    ],
    [
-    29.52,
+    29.36,
     43.67
    ],
    [
-    29.47,
+    29.35,
     43.91
    ],
    [
-    29.47,
+    29.35,
     44.14
    ],
    [
-    29.42,
+    29.33,
     44.38
    ],
    [
-    29.38,
+    29.31,
     44.62
    ],
    [
-    29.33,
+    29.3,
     44.85
    ],
    [
-    29.33,
+    29.3,
     45.09
    ],
    [
@@ -1623,27 +1620,27 @@
     45.32
    ],
    [
-    29.23,
+    29.27,
     45.56
    ],
    [
-    29.18,
+    29.26,
     45.8
    ],
    [
-    29.18,
+    29.22,
     46.03
    ],
    [
-    29.09,
+    29.06,
     46.27
    ],
    [
-    28.91,
+    28.93,
     46.51
    ],
    [
-    28.75,
+    28.76,
     46.75
    ],
    [
@@ -1891,15 +1888,15 @@
     61.2
    ],
    [
-    29.01,
+    29.0,
     61.44
    ],
    [
-    29.02,
+    29.01,
     61.67
    ],
    [
-    29.02,
+    29.01,
     61.91
    ],
    [
@@ -1907,11 +1904,11 @@
     62.15
    ],
    [
-    29.04,
+    29.03,
     62.39
    ],
    [
-    29.04,
+    29.03,
     62.63
    ],
    [
@@ -1923,23 +1920,23 @@
     63.11
    ],
    [
-    28.94,
+    28.95,
     63.35
    ],
    [
-    28.93,
+    28.94,
     63.59
    ],
    [
-    28.93,
+    28.94,
     63.83
    ],
    [
-    28.93,
+    28.94,
     64.07
    ],
    [
-    28.94,
+    28.95,
     64.31
    ],
    [
@@ -1959,7 +1956,7 @@
     65.27
    ],
    [
-    28.92,
+    28.93,
     65.52
    ],
    [
@@ -1975,7 +1972,7 @@
     66.24
    ],
    [
-    28.93,
+    28.94,
     66.49
    ],
    [
@@ -1983,11 +1980,11 @@
     66.73
    ],
    [
-    28.94,
+    28.95,
     66.97
    ],
    [
-    28.96,
+    28.97,
     67.21
    ],
    [
@@ -1995,7 +1992,7 @@
     67.46
    ],
    [
-    28.99,
+    29.0,
     67.7
    ],
    [
@@ -2003,47 +2000,47 @@
     67.94
    ],
    [
-    29.04,
+    29.05,
     68.18
    ],
    [
-    29.06,
+    29.07,
     68.43
    ],
    [
-    29.11,
+    29.12,
     68.67
    ],
    [
-    29.13,
+    29.14,
     68.91
    ],
    [
-    29.15,
+    29.16,
     69.15
    ],
    [
-    29.22,
+    29.23,
     69.4
    ],
    [
-    29.25,
+    29.26,
     69.64
    ],
    [
-    29.33,
+    29.3,
     69.88
    ],
    [
-    29.36,
+    29.37,
     70.12
    ],
    [
-    29.4,
+    29.41,
     70.36
    ],
    [
-    29.49,
+    29.45,
     70.6
    ],
    [
@@ -2055,91 +2052,91 @@
     71.08
    ],
    [
-    29.61,
+    29.62,
     71.32
    ],
    [
-    29.72,
+    29.71,
     71.56
    ],
    [
-    29.78,
+    29.75,
     71.8
    ],
    [
-    29.81,
+    29.78,
     72.04
    ],
    [
-    29.92,
+    29.86,
     72.28
    ],
    [
-    29.98,
+    29.9,
     72.52
    ],
    [
-    29.99,
+    29.94,
     72.76
    ],
    [
-    30.11,
+    30.0,
     72.99
    ],
    [
-    30.11,
+    30.04,
     73.23
    ],
    [
-    30.17,
+    30.11,
     73.47
    ],
    [
-    30.25,
+    30.14,
     73.7
    ],
    [
-    30.3,
+    30.17,
     73.94
    ],
    [
-    30.36,
+    30.23,
     74.17
    ],
    [
-    30.38,
+    30.27,
     74.4
    ],
    [
-    30.38,
+    30.34,
     74.64
    ],
    [
-    30.44,
+    30.38,
     74.87
    ],
    [
-    30.49,
+    30.48,
     75.1
    ],
    [
-    30.56,
+    30.54,
     75.33
    ],
    [
-    30.61,
+    30.6,
     75.56
    ],
    [
-    30.71,
+    30.72,
     75.78
    ],
    [
-    30.81,
+    30.8,
     76.01
    ],
    [
-    30.89,
+    30.96,
     76.23
    ],
    [
@@ -2151,35 +2148,35 @@
     76.68
    ],
    [
-    31.3,
+    31.29,
     76.9
    ],
    [
-    31.38,
+    31.39,
     77.12
    ],
    [
-    31.48,
+    31.57,
     77.34
    ],
    [
-    31.65,
+    31.66,
     77.56
    ],
    [
-    31.77,
+    31.78,
     77.77
    ],
    [
-    31.87,
+    31.98,
     77.98
    ],
    [
-    32.07,
+    32.1,
     78.2
    ],
    [
-    32.19,
+    32.2,
     78.4
    ],
    [
@@ -2191,11 +2188,11 @@
     78.81
    ],
    [
-    32.67,
+    32.7,
     79.01
    ],
    [
-    32.9,
+    32.92,
     79.21
    ],
    [
@@ -2203,75 +2200,75 @@
     79.4
    ],
    [
-    33.19,
+    33.33,
     79.59
    ],
    [
-    33.46,
+    33.47,
     79.78
    ],
    [
-    33.59,
+    33.61,
     79.96
    ],
    [
-    33.9,
+    33.92,
     80.13
    ],
    [
-    34.05,
+    34.07,
     80.31
    ],
    [
-    34.37,
+    34.41,
     80.48
    ],
    [
-    34.54,
+    34.57,
     80.63
    ],
    [
-    34.69,
+    34.74,
     80.79
    ],
    [
-    35.07,
+    35.13,
     80.94
    ],
    [
-    35.25,
+    35.31,
     81.09
    ],
    [
-    35.45,
+    35.51,
     81.2
    ],
    [
-    35.65,
+    35.7,
     81.32
    ],
    [
-    36.07,
+    35.95,
     81.43
    ],
    [
-    36.29,
+    36.35,
     81.55
    ],
    [
-    36.52,
+    36.58,
     81.63
    ],
    [
-    36.76,
+    36.8,
     81.71
    ],
    [
-    36.99,
+    37.04,
     81.8
    ],
    [
-    37.23,
+    37.28,
     81.88
    ],
    [
@@ -5190,6 +5187,1146 @@
    ]
   ]
  },
+ "saku": {
+  "glb": "saku.glb",
+  "glb_draco": "saku_draco.glb",
+  "data": "saku.json",
+  "sela_cm": 0.3,
+  "putar_maks": 10,
+  "jenis": [
+   {
+    "id": "tempel",
+    "nama": "Saku tempel",
+    "nomor": 1,
+    "keterangan": "Kain dijahit di luar, atasnya terbuka.",
+    "gambar": "gambar_saku/tempel.jpg",
+    "sudut": [
+     "bulat",
+     "miring",
+     "siku"
+    ],
+    "sudut_bawaan": "bulat",
+    "tutup": [
+     "ada",
+     "tanpa"
+    ],
+    "tutup_bawaan": "tanpa",
+    "kunci": [
+     "kancing",
+     "perekat",
+     "besi",
+     "tanpa"
+    ],
+    "kunci_bawaan": "tanpa",
+    "arah": [],
+    "lipit": false,
+    "bayang": [
+     0.5,
+     0.7
+    ],
+    "ukuran": {
+     "kecil": {
+      "nama": "Kecil",
+      "lebar_cm": 12.8,
+      "tinggi_cm": 15.4
+     },
+     "besar": {
+      "nama": "Besar",
+      "lebar_cm": 17.6,
+      "tinggi_cm": 19.6
+     }
+    },
+    "bagian": [
+     [
+      "tempel-badan-bulat-tanpa",
+      "bulat tanpa"
+     ],
+     [
+      "tempel-badan-bulat-tanpa-dalam",
+      "bulat tanpa"
+     ],
+     [
+      "tempel-badan-bulat-bertutup",
+      "bulat bertutup"
+     ],
+     [
+      "tempel-badan-miring-tanpa",
+      "miring tanpa"
+     ],
+     [
+      "tempel-badan-miring-tanpa-dalam",
+      "miring tanpa"
+     ],
+     [
+      "tempel-badan-miring-bertutup",
+      "miring bertutup"
+     ],
+     [
+      "tempel-badan-siku-tanpa",
+      "siku tanpa"
+     ],
+     [
+      "tempel-badan-siku-tanpa-dalam",
+      "siku tanpa"
+     ],
+     [
+      "tempel-badan-siku-bertutup",
+      "siku bertutup"
+     ],
+     [
+      "tempel-kancing",
+      "bertutup kancing"
+     ],
+     [
+      "tempel-jepret",
+      "bertutup besi"
+     ],
+     [
+      "tempel-tutup-bulat",
+      "bulat bertutup"
+     ],
+     [
+      "tempel-tutup-bulat-dalam",
+      "bulat bertutup"
+     ],
+     [
+      "tempel-tutup-miring",
+      "miring bertutup"
+     ],
+     [
+      "tempel-tutup-miring-dalam",
+      "miring bertutup"
+     ],
+     [
+      "tempel-tutup-siku",
+      "siku bertutup"
+     ],
+     [
+      "tempel-tutup-siku-dalam",
+      "siku bertutup"
+     ]
+    ],
+    "bentuk": {
+     "bertutup": [
+      [
+       -7.9,
+       -8.75
+      ],
+      [
+       7.9,
+       -8.75
+      ],
+      [
+       7.9,
+       8.75
+      ],
+      [
+       -7.9,
+       8.75
+      ]
+     ],
+     "tanpa": [
+      [
+       -7.6,
+       -8.75
+      ],
+      [
+       7.6,
+       -8.75
+      ],
+      [
+       7.6,
+       7.55
+      ],
+      [
+       -7.6,
+       7.55
+      ]
+     ]
+    },
+    "dasar": [
+     15.2,
+     17.5,
+     5.4
+    ],
+    "batas": {
+     "lebar": [
+      8,
+      26
+     ],
+     "tinggi": [
+      8,
+      30
+     ]
+    },
+    "lentur": {
+     "x": [
+      [
+       0.2,
+       5.7,
+       1
+      ]
+     ],
+     "y": [
+      -6.85,
+      3.15
+     ],
+     "y0": [
+      -6.85,
+      5.05
+     ],
+     "t": [
+      5.2,
+      7.65
+     ],
+     "h": 0.22,
+     "naik": 0.5
+    },
+    "area": {
+     "bertutup": [
+      [
+       -6.5,
+       -7.65
+      ],
+      [
+       6.5,
+       -7.65
+      ],
+      [
+       6.5,
+       2.95
+      ],
+      [
+       -6.5,
+       2.95
+      ]
+     ],
+     "tanpa": [
+      [
+       -6.5,
+       -7.65
+      ],
+      [
+       6.5,
+       -7.65
+      ],
+      [
+       6.5,
+       4.95
+      ],
+      [
+       -6.5,
+       4.95
+      ]
+     ]
+    },
+    "tanpa_kurang": 1.2,
+    "tutup_y": [
+     3.35,
+     8.75
+    ],
+    "putar_bawaan": 0
+   },
+   {
+    "id": "tempel_tutup",
+    "nama": "Saku tempel bertutup",
+    "nomor": 2,
+    "keterangan": "Saku tempel dengan tutup.",
+    "gambar": "gambar_saku/tempel_tutup.jpg",
+    "sudut": [
+     "bulat",
+     "miring",
+     "siku"
+    ],
+    "sudut_bawaan": "bulat",
+    "tutup": [
+     "ada",
+     "tanpa"
+    ],
+    "tutup_bawaan": "ada",
+    "kunci": [
+     "kancing",
+     "perekat",
+     "besi",
+     "tanpa"
+    ],
+    "kunci_bawaan": "tanpa",
+    "arah": [],
+    "lipit": false,
+    "bayang": [
+     0.55,
+     0.7
+    ],
+    "ukuran": {
+     "kecil": {
+      "nama": "Kecil",
+      "lebar_cm": 12.8,
+      "tinggi_cm": 15.4
+     },
+     "besar": {
+      "nama": "Besar",
+      "lebar_cm": 17.6,
+      "tinggi_cm": 19.6
+     }
+    },
+    "bagian": [
+     [
+      "tempel-badan-bulat-tanpa",
+      "bulat tanpa"
+     ],
+     [
+      "tempel-badan-bulat-tanpa-dalam",
+      "bulat tanpa"
+     ],
+     [
+      "tempel-badan-bulat-bertutup",
+      "bulat bertutup"
+     ],
+     [
+      "tempel-badan-miring-tanpa",
+      "miring tanpa"
+     ],
+     [
+      "tempel-badan-miring-tanpa-dalam",
+      "miring tanpa"
+     ],
+     [
+      "tempel-badan-miring-bertutup",
+      "miring bertutup"
+     ],
+     [
+      "tempel-badan-siku-tanpa",
+      "siku tanpa"
+     ],
+     [
+      "tempel-badan-siku-tanpa-dalam",
+      "siku tanpa"
+     ],
+     [
+      "tempel-badan-siku-bertutup",
+      "siku bertutup"
+     ],
+     [
+      "tempel-kancing",
+      "bertutup kancing"
+     ],
+     [
+      "tempel-jepret",
+      "bertutup besi"
+     ],
+     [
+      "tempel-tutup-bulat",
+      "bulat bertutup"
+     ],
+     [
+      "tempel-tutup-bulat-dalam",
+      "bulat bertutup"
+     ],
+     [
+      "tempel-tutup-miring",
+      "miring bertutup"
+     ],
+     [
+      "tempel-tutup-miring-dalam",
+      "miring bertutup"
+     ],
+     [
+      "tempel-tutup-siku",
+      "siku bertutup"
+     ],
+     [
+      "tempel-tutup-siku-dalam",
+      "siku bertutup"
+     ]
+    ],
+    "bentuk": {
+     "bertutup": [
+      [
+       -7.9,
+       -8.75
+      ],
+      [
+       7.9,
+       -8.75
+      ],
+      [
+       7.9,
+       8.75
+      ],
+      [
+       -7.9,
+       8.75
+      ]
+     ],
+     "tanpa": [
+      [
+       -7.6,
+       -8.75
+      ],
+      [
+       7.6,
+       -8.75
+      ],
+      [
+       7.6,
+       7.55
+      ],
+      [
+       -7.6,
+       7.55
+      ]
+     ]
+    },
+    "dasar": [
+     15.2,
+     17.5,
+     5.4
+    ],
+    "batas": {
+     "lebar": [
+      8,
+      26
+     ],
+     "tinggi": [
+      8,
+      30
+     ]
+    },
+    "lentur": {
+     "x": [
+      [
+       0.2,
+       5.7,
+       1
+      ]
+     ],
+     "y": [
+      -6.85,
+      3.15
+     ],
+     "y0": [
+      -6.85,
+      5.05
+     ],
+     "t": [
+      5.2,
+      7.65
+     ],
+     "h": 0.22,
+     "naik": 0.5
+    },
+    "area": {
+     "bertutup": [
+      [
+       -6.5,
+       -7.65
+      ],
+      [
+       6.5,
+       -7.65
+      ],
+      [
+       6.5,
+       2.95
+      ],
+      [
+       -6.5,
+       2.95
+      ]
+     ],
+     "tanpa": [
+      [
+       -6.5,
+       -7.65
+      ],
+      [
+       6.5,
+       -7.65
+      ],
+      [
+       6.5,
+       4.95
+      ],
+      [
+       -6.5,
+       4.95
+      ]
+     ]
+    },
+    "tanpa_kurang": 1.2,
+    "tutup_y": [
+     3.35,
+     8.75
+    ],
+    "putar_bawaan": 0
+   },
+   {
+    "id": "bobok",
+    "nama": "Saku bobok (paspoal)",
+    "nomor": 7,
+    "keterangan": "Celah dengan dua bibir kain tipis.",
+    "gambar": "gambar_saku/bobok.jpg",
+    "sudut": [],
+    "sudut_bawaan": null,
+    "tutup": [],
+    "tutup_bawaan": null,
+    "kunci": [],
+    "kunci_bawaan": null,
+    "arah": [],
+    "lipit": false,
+    "bayang": [
+     0.2,
+     0.35
+    ],
+    "ukuran": {
+     "kecil": {
+      "nama": "Kecil",
+      "lebar_cm": 11.5,
+      "tinggi_cm": 1.5
+     },
+     "besar": {
+      "nama": "Besar",
+      "lebar_cm": 14.0,
+      "tinggi_cm": 1.5
+     }
+    },
+    "bagian": [
+     [
+      "bobok-badan",
+      ""
+     ],
+     [
+      "bobok-celah",
+      ""
+     ]
+    ],
+    "bentuk": {
+     "tanpa": [
+      [
+       -6.65,
+       -1.0
+      ],
+      [
+       6.65,
+       -1.0
+      ],
+      [
+       6.65,
+       1.0
+      ],
+      [
+       -6.65,
+       1.0
+      ]
+     ],
+     "bertutup": [
+      [
+       -6.65,
+       -1.0
+      ],
+      [
+       6.65,
+       -1.0
+      ],
+      [
+       6.65,
+       1.0
+      ],
+      [
+       -6.65,
+       1.0
+      ]
+     ]
+    },
+    "dasar": [
+     12.8,
+     1.5,
+     0
+    ],
+    "batas": {
+     "lebar": [
+      7,
+      24
+     ],
+     "tinggi": null
+    },
+    "lentur": {
+     "x": [
+      [
+       0.4,
+       5.8,
+       1
+      ]
+     ],
+     "naik": 0.5
+    },
+    "jahit": [
+     [
+      [
+       -6.66,
+       -0.9
+      ],
+      [
+       -6.66,
+       -0.92
+      ],
+      [
+       -6.65,
+       -0.94
+      ],
+      [
+       -6.64,
+       -0.96
+      ],
+      [
+       -6.63,
+       -0.97
+      ],
+      [
+       -6.62,
+       -0.98
+      ],
+      [
+       -6.6,
+       -0.99
+      ],
+      [
+       -6.58,
+       -1.0
+      ],
+      [
+       -6.56,
+       -1.0
+      ],
+      [
+       6.56,
+       -1.0
+      ],
+      [
+       6.58,
+       -1.0
+      ],
+      [
+       6.6,
+       -0.99
+      ],
+      [
+       6.62,
+       -0.98
+      ],
+      [
+       6.63,
+       -0.97
+      ],
+      [
+       6.64,
+       -0.96
+      ],
+      [
+       6.65,
+       -0.94
+      ],
+      [
+       6.66,
+       -0.92
+      ],
+      [
+       6.66,
+       -0.9
+      ],
+      [
+       6.66,
+       0.9
+      ],
+      [
+       6.66,
+       0.92
+      ],
+      [
+       6.65,
+       0.94
+      ],
+      [
+       6.64,
+       0.96
+      ],
+      [
+       6.63,
+       0.97
+      ],
+      [
+       6.62,
+       0.98
+      ],
+      [
+       6.6,
+       0.99
+      ],
+      [
+       6.58,
+       1.0
+      ],
+      [
+       6.56,
+       1.0
+      ],
+      [
+       -6.56,
+       1.0
+      ],
+      [
+       -6.58,
+       1.0
+      ],
+      [
+       -6.6,
+       0.99
+      ],
+      [
+       -6.62,
+       0.98
+      ],
+      [
+       -6.63,
+       0.97
+      ],
+      [
+       -6.64,
+       0.96
+      ],
+      [
+       -6.65,
+       0.94
+      ],
+      [
+       -6.66,
+       0.92
+      ],
+      [
+       -6.66,
+       0.9
+      ],
+      [
+       -6.66,
+       -0.9
+      ]
+     ]
+    ],
+    "putar_bawaan": 0
+   },
+   {
+    "id": "bobok_tutup",
+    "nama": "Saku bobok bertutup",
+    "nomor": 8,
+    "keterangan": "Tutup saku dijahit rata ke badan, mulut saku ada di baliknya.",
+    "gambar": "gambar_saku/bobok_tutup.jpg",
+    "sudut": [
+     "bulat",
+     "miring",
+     "siku"
+    ],
+    "sudut_bawaan": "bulat",
+    "tutup": [],
+    "tutup_bawaan": null,
+    "kunci": [
+     "kancing",
+     "perekat",
+     "besi",
+     "tanpa"
+    ],
+    "kunci_bawaan": "tanpa",
+    "arah": [],
+    "lipit": false,
+    "bayang": [
+     0.55,
+     0.7
+    ],
+    "ukuran": {
+     "kecil": {
+      "nama": "Kecil",
+      "lebar_cm": 13.1,
+      "tinggi_cm": 5.1
+     },
+     "besar": {
+      "nama": "Besar",
+      "lebar_cm": 15.2,
+      "tinggi_cm": 5.5
+     }
+    },
+    "bagian": [
+     [
+      "bobokt-tutup-bulat",
+      "bulat"
+     ],
+     [
+      "bobokt-tutup-bulat-dalam",
+      "bulat"
+     ],
+     [
+      "bobokt-kancing",
+      "kancing"
+     ],
+     [
+      "bobokt-jepret",
+      "besi"
+     ],
+     [
+      "bobokt-tutup-miring",
+      "miring"
+     ],
+     [
+      "bobokt-tutup-miring-dalam",
+      "miring"
+     ],
+     [
+      "bobokt-tutup-siku",
+      "siku"
+     ],
+     [
+      "bobokt-tutup-siku-dalam",
+      "siku"
+     ]
+    ],
+    "bentuk": {
+     "tanpa": [
+      [
+       -7.05,
+       -2.93
+      ],
+      [
+       7.05,
+       -2.93
+      ],
+      [
+       7.05,
+       2.47
+      ],
+      [
+       -7.05,
+       2.47
+      ]
+     ],
+     "bertutup": [
+      [
+       -7.05,
+       -2.93
+      ],
+      [
+       7.05,
+       -2.93
+      ],
+      [
+       7.05,
+       2.47
+      ],
+      [
+       -7.05,
+       2.47
+      ]
+     ]
+    },
+    "dasar": [
+     14.1,
+     5.4,
+     0
+    ],
+    "batas": {
+     "lebar": [
+      8,
+      24
+     ],
+     "tinggi": [
+      4,
+      9
+     ]
+    },
+    "lentur": {
+     "x": [
+      [
+       0.4,
+       5.2,
+       1
+      ]
+     ],
+     "y": [
+      -1.08,
+      1.3
+     ],
+     "naik": 0.5
+    },
+    "tutup_y": [
+     -2.93,
+     2.47
+    ],
+    "bayang_bentuk": [
+     [
+      -7.05,
+      -2.93
+     ],
+     [
+      7.05,
+      -2.93
+     ],
+     [
+      7.05,
+      1.5
+     ],
+     [
+      -7.05,
+      1.5
+     ]
+    ],
+    "putar_bawaan": 0,
+    "area": {
+     "bertutup": [
+      [
+       -6.3,
+       -2.1
+      ],
+      [
+       6.3,
+       -2.1
+      ],
+      [
+       6.3,
+       1.7
+      ],
+      [
+       -6.3,
+       1.7
+      ]
+     ],
+     "tanpa": [
+      [
+       -6.3,
+       -2.1
+      ],
+      [
+       6.3,
+       -2.1
+      ],
+      [
+       6.3,
+       1.7
+      ],
+      [
+       -6.3,
+       1.7
+      ]
+     ]
+    },
+    "area_di": "tutup"
+   },
+   {
+    "id": "bibir",
+    "nama": "Saku bibir dada",
+    "nomor": 10,
+    "keterangan": "Satu bibir mendatar, lubangnya di atas.",
+    "gambar": "gambar_saku/bibir.jpg",
+    "sudut": [],
+    "sudut_bawaan": null,
+    "tutup": [],
+    "tutup_bawaan": null,
+    "kunci": [],
+    "kunci_bawaan": null,
+    "arah": [],
+    "lipit": false,
+    "bayang": [
+     0,
+     0.4
+    ],
+    "ukuran": {
+     "kecil": {
+      "nama": "Kecil",
+      "lebar_cm": 10.6,
+      "tinggi_cm": 2.5
+     },
+     "besar": {
+      "nama": "Besar",
+      "lebar_cm": 13.0,
+      "tinggi_cm": 2.8
+     }
+    },
+    "bagian": [
+     [
+      "bibir-badan",
+      ""
+     ],
+     [
+      "bibir-badan-dalam",
+      ""
+     ],
+     [
+      "bibir-celah",
+      ""
+     ]
+    ],
+    "bentuk": {
+     "tanpa": [
+      [
+       -6.35,
+       1.42
+      ],
+      [
+       -6.35,
+       -1.42
+      ],
+      [
+       6.35,
+       -1.42
+      ],
+      [
+       6.35,
+       1.42
+      ]
+     ],
+     "bertutup": [
+      [
+       -6.35,
+       1.42
+      ],
+      [
+       -6.35,
+       -1.42
+      ],
+      [
+       6.35,
+       -1.42
+      ],
+      [
+       6.35,
+       1.42
+      ]
+     ]
+    },
+    "dasar": [
+     12.7,
+     2.8,
+     0
+    ],
+    "batas": {
+     "lebar": [
+      7,
+      18
+     ],
+     "tinggi": [
+      2,
+      4
+     ]
+    },
+    "lentur": {
+     "x": [
+      [
+       0.4,
+       5.15,
+       1
+      ]
+     ],
+     "y": [
+      -1.05,
+      0.72
+     ],
+     "naik": 0.5
+    },
+    "putar_bawaan": 3
+   }
+  ],
+  "sudut": {
+   "bulat": "Sudut bulat",
+   "miring": "Sudut miring",
+   "siku": "Sudut siku"
+  },
+  "kunci": {
+   "kancing": "Kancing",
+   "perekat": "Perekat",
+   "besi": "Kancing besi",
+   "tanpa": "Tanpa"
+  },
+  "warna": {
+   "saku": "Kain saku",
+   "tutup": "Tutup saku",
+   "kancing": "Kancing",
+   "besi": "Kancing besi"
+  },
+  "bawaan": [
+   {
+    "jenis": "bibir",
+    "ukuran": "kecil",
+    "pasangan": false,
+    "pola": "depan_kiri",
+    "x": 42.8,
+    "y": 28.7
+   },
+   {
+    "jenis": "bobok_tutup",
+    "ukuran": "besar",
+    "sudut": "bulat",
+    "kunci": "tanpa",
+    "pasangan": true,
+    "pola": "depan_kiri",
+    "x": 45.9,
+    "y": 60.3
+   }
+  ],
+  "tempat": [
+   {
+    "nama": "Dada",
+    "pola": "depan_kiri",
+    "x": 42.8,
+    "y": 28.7
+   },
+   {
+    "nama": "Bawah",
+    "pola": "depan_kiri",
+    "x": 45.9,
+    "y": 60.3
+   },
+   {
+    "nama": "Tengah",
+    "pola": "depan_kiri",
+    "x": 45.9,
+    "y": 46.0
+   }
+  ],
+  "api": "getSaku(), setSaku(daftar | null), tambahSaku({ jenis, ukuran, lebar, tinggi, sudut, tutup, kunci, putar, warna, pasangan, pola, x, y }), ubahSaku(id, {..}), geserSaku(id, { pola, x, y }), hapusSaku(id), ukuranSaku(id), letakSaku(id), getAreaCetak()",
+  "keterangan": "ukuran dan bentuk dalam cm, titik nol di tengah saku, y ke atas; x, y di susunan = pusat saku di kanvas; hanya di kedua sisi depan (depan_kiri, depan_kanan); pasangan = juga di sisi seberang (dicerminkan); sudut berlaku untuk saku dan tutupnya; lebar & tinggi null = ukuran normal; kunci = pengunci tutup (perekat: dari luar hanya tampak jahitan kotak bersilang); putar = kemiringan saku dalam derajat (ujung ke arah samping badan naik), null = bawaan jenisnya; warna = { saku, tutup, kancing, besi } khusus saku itu, null = ikut warna umum; lentur = bagian polos yang merentang saat ukuran diubah"
+ },
+ "permukaan": {
+  "berkas": "alma_permukaan.bin",
+  "langkah_cm": 1.0,
+  "kanal": [
+   "x",
+   "y",
+   "z",
+   "nx",
+   "ny",
+   "nz",
+   "ao",
+   "batas"
+  ],
+  "skala": {
+   "posisi": 20000.0,
+   "normal": 32000,
+   "ao": 32000,
+   "batas": 500.0
+  },
+  "panel": {
+   "depan_kanan": {
+    "x0": -2.0,
+    "y0": -2.0,
+    "nx": 34,
+    "ny": 89,
+    "awal": 0
+   },
+   "depan_kiri": {
+    "x0": 25.0,
+    "y0": -2.0,
+    "nx": 36,
+    "ny": 89,
+    "awal": 24208
+   }
+  }
+ },
  "tekstur": {
   "jahitan_normal": {
    "2k": "tekstur/jahitan_normal_2k.png",
@@ -5209,10 +6346,13 @@
    "U",
    "atas"
   ],
+  "batas_saku_atas_cm": 40,
   "bawaan": {
    "aktif": false,
-   "saku": false,
-   "bentuk_saku": "U",
+   "saku_atas": false,
+   "saku_bawah": false,
+   "bentuk_atas": "U",
+   "bentuk_bawah": "U",
    "warna": "#c9c7c2",
    "lebar_cm": 1.0,
    "lengan": 0,
@@ -5226,22 +6366,24 @@
     2
    ],
    "letak_cm": [
-    3,
-    25
+    0,
+    38
    ],
    "jarak_cm": [
     0.5,
     3
    ],
-   "keterangan": "pita melingkar di lengan bawah kedua lengan; letak = tepi bawah baris bawah, diukur dari ujung lengan di pola (garis ujung_lengan), sama seperti pita reflektif PDH; lebar & warna mengikuti bis"
+   "keterangan": "pita melingkar di kedua lengan; letak = tepi bawah baris bawah, diukur dari ujung lengan di pola (garis ujung_lengan): 0 = tepat di bibir lengan, paling tinggi baris teratas menyentuh ketiak (batas atas persisnya getBis().lenganLetakMaksCm, ikut jumlah baris, lebar & jarak); lebar & warna mengikuti bis"
   },
   "jalur": "tepi luar kerah & lapel sampai tengah belakang; tepi depan (lidah tumpang kiri) turun melewati kancing, lengkung bawah, kelim depan sampai jahitan samping",
   "jalur_saku": {
-   "U": "sisi & bawah tutup kantong bawah",
-   "atas": "tepi atas tutup kantong bawah",
-   "dada": "selalu satu garis di tepi atas welt mengikuti mulut saku (tidak bisa U)"
+   "kelompok": "saku atas (dada: pusat saku di atas batas_saku_atas_cm kanvas) dan saku bawah punya sakelar & bentuk sendiri",
+   "U": "sisi & bawah tutup saku (saku tempel tanpa tutup: sisi & bawah sakunya)",
+   "atas": "tepi atas tutup saku (saku tempel tanpa tutup: mulut sakunya)",
+   "dada": "saku bibir selalu satu garis di mulut sakunya (tidak bisa U)",
+   "bobok": "saku bobok tanpa tutup: kedua bibirnya berwarna bis"
   },
-  "data": "warna vertex: G = jarak ke tepi bis utama, B = bis saku U, A = bis saku atas (x 25 mm), R = AO"
+  "data": "warna vertex: G = jarak ke tepi bis utama (x 25 mm), R = AO; bis saku dibuat penampil dari bentuk sakunya"
  },
  "template": {
   "svg": "template_pola.svg",
@@ -5249,59 +6391,32 @@
  },
  "panduan": [
   {
-   "nama": "Kantong dada (welt)",
-   "rect_cm": [
-    37.64,
-    26.41,
-    10.36,
-    4.5
-   ]
-  },
-  {
-   "nama": "Tutup kantong kiri",
-   "rect_cm": [
-    38.26,
-    57.76,
-    15.21,
-    5.54
-   ]
-  },
-  {
-   "nama": "Tutup kantong kanan",
-   "rect_cm": [
-    4.5,
-    57.76,
-    15.22,
-    5.54
-   ]
-  },
-  {
    "nama": "Lidah tumpang depan (tempat lubang kancing)",
    "rect_cm": [
     28.7,
     37.95,
-    19.87,
-    44.41
+    12.71,
+    44.08
    ]
   }
  ],
  "lapel_menutup_cm": {
   "kiri": [
    [
-    31.18,
-    42.21
+    31.3,
+    40.28
    ],
    [
-    31.68,
-    24.9
+    31.64,
+    26.46
+   ],
+   [
+    31.71,
+    24.09
    ],
    [
     31.74,
     23.24
-   ],
-   [
-    31.77,
-    22.41
    ],
    [
     32.15,
@@ -5309,64 +6424,76 @@
    ],
    [
     32.16,
-    13.5
+    13.49
    ],
    [
-    36.99,
-    12.86
+    36.56,
+    12.93
    ],
    [
-    37.48,
-    12.8
+    37.17,
+    12.88
    ],
    [
     37.75,
-    12.85
+    12.84
    ],
    [
-    40.27,
-    18.0
+    40.2,
+    17.96
    ],
    [
     40.29,
-    18.09
+    18.28
    ],
    [
     40.26,
-    18.39
+    18.37
    ],
    [
-    35.54,
-    31.51
+    38.53,
+    23.02
    ],
    [
-    34.96,
-    33.06
+    37.09,
+    26.85
    ],
    [
-    33.75,
-    36.16
+    35.17,
+    31.47
    ],
    [
-    31.18,
-    42.23
+    34.26,
+    33.62
+   ],
+   [
+    34.03,
+    34.16
+   ],
+   [
+    33.83,
+    34.61
+   ],
+   [
+    33.46,
+    35.44
    ]
   ],
   "kanan": [
    [
-    17.24,
-    17.72
+    17.19,
+    17.71
    ],
    [
-    17.34,
-    17.51
+    20.29,
+    12.82
    ],
    [
-    20.4,
-    12.92
+    20.33,
+    12.81
    ],
    [
-    20.91,
+    21.0,
     12.89
    ],
    [
@@ -5378,48 +6505,52 @@
     13.66
    ],
    [
-    26.17,
-    21.5
-   ],
-   [
     26.24,
-    23.13
+    23.12
    ],
    [
     26.27,
-    23.93
+    23.94
+   ],
+   [
+    26.97,
+    44.48
+   ],
+   [
+    26.96,
+    44.93
    ],
    [
     26.95,
-    44.19
+    45.12
    ],
    [
-    26.94,
-    44.61
+    26.77,
+    46.1
    ],
    [
-    26.93,
-    44.64
+    26.71,
+    46.3
    ],
    [
-    25.84,
-    46.44
+    26.63,
+    46.49
    ],
    [
-    25.45,
-    46.99
+    26.26,
+    47.36
    ],
    [
-    25.44,
-    46.99
+    25.53,
+    47.02
    ],
    [
-    25.39,
-    46.98
+    25.51,
+    47.01
    ],
    [
-    17.25,
-    17.92
+    25.5,
+    47.0
    ]
   ]
  },
@@ -5678,435 +6809,435 @@
    13
   ],
   "titik": [
-   -0.02539,
-   1.42416,
-   -0.06092,
-   -0.0203,
-   1.42419,
-   -0.061,
-   -0.01519,
-   1.42425,
-   -0.06118,
-   -0.01007,
-   1.42422,
-   -0.06116,
-   -0.00496,
-   1.42427,
-   -0.06128,
-   0.00016,
-   1.42421,
+   -0.02479,
+   1.4236,
+   -0.06102,
+   -0.0198,
+   1.42364,
    -0.06119,
-   0.00528,
-   1.42429,
-   -0.06129,
-   0.0104,
-   1.42427,
-   -0.06119,
-   0.01551,
-   1.4243,
-   -0.0612,
-   0.02062,
-   1.42423,
-   -0.06101,
-   0.02571,
-   1.42422,
-   -0.06093,
-   -0.0255,
-   1.42057,
-   -0.0631,
-   -0.02037,
-   1.42066,
-   -0.06328,
-   -0.01524,
-   1.4207,
-   -0.06339,
-   -0.01011,
-   1.42071,
-   -0.06343,
-   -0.00497,
-   1.42081,
-   -0.06361,
+   -0.01481,
+   1.42371,
+   -0.06131,
+   -0.00981,
+   1.4237,
+   -0.06146,
+   -0.00481,
+   1.42377,
+   -0.0615,
+   0.00019,
+   1.42376,
+   -0.06154,
+   0.0052,
+   1.42378,
+   -0.06153,
+   0.01019,
+   1.42374,
+   -0.06149,
+   0.01517,
+   1.42376,
+   -0.06136,
+   0.02017,
+   1.42367,
+   -0.06123,
+   0.02516,
+   1.42358,
+   -0.06106,
+   -0.02484,
+   1.41947,
+   -0.06388,
+   -0.01982,
+   1.41948,
+   -0.06406,
+   -0.01483,
+   1.41955,
+   -0.06418,
+   -0.00983,
+   1.41957,
+   -0.06429,
+   -0.00482,
+   1.41955,
+   -0.0644,
    0.00017,
-   1.42087,
-   -0.0637,
-   0.0053,
-   1.42083,
-   -0.06361,
-   0.01044,
-   1.42075,
-   -0.06345,
-   0.01557,
-   1.42075,
-   -0.06341,
-   0.02071,
-   1.42072,
-   -0.06331,
-   0.02582,
-   1.42064,
-   -0.06312,
-   -0.02558,
-   1.41757,
-   -0.06516,
-   -0.02043,
-   1.41774,
-   -0.06542,
-   -0.01528,
-   1.41781,
-   -0.06555,
-   -0.01013,
-   1.41794,
-   -0.06577,
-   -0.00498,
-   1.41796,
-   -0.0658,
-   0.00017,
-   1.41796,
-   -0.06581,
-   0.00531,
-   1.41796,
-   -0.0658,
-   0.01046,
-   1.41795,
-   -0.06574,
-   0.01561,
-   1.41783,
-   -0.06553,
-   0.02076,
-   1.41778,
-   -0.06542,
-   0.02591,
-   1.41764,
-   -0.06518,
-   -0.02564,
-   1.41506,
-   -0.0674,
-   -0.02048,
-   1.41512,
-   -0.06749,
-   -0.01531,
-   1.41519,
-   -0.06761,
-   -0.01015,
-   1.41518,
-   -0.0676,
-   -0.00498,
-   1.41522,
-   -0.06769,
-   0.00017,
-   1.41517,
-   -0.0676,
-   0.00532,
-   1.41521,
-   -0.06766,
-   0.01048,
-   1.41516,
-   -0.06756,
-   0.01565,
-   1.41518,
-   -0.06756,
-   0.02081,
-   1.41513,
-   -0.06745,
-   0.02597,
-   1.41512,
-   -0.0674,
-   -0.02572,
-   1.41187,
-   -0.06953,
-   -0.02054,
-   1.412,
-   -0.06975,
-   -0.01535,
-   1.41201,
-   -0.06981,
-   -0.01017,
-   1.41203,
+   1.41964,
+   -0.06437,
+   0.00517,
+   1.4196,
+   -0.06438,
+   0.01016,
+   1.41963,
+   -0.06429,
+   0.01516,
+   1.41964,
+   -0.06417,
+   0.02015,
+   1.41953,
+   -0.0641,
+   0.02516,
+   1.41952,
+   -0.06392,
+   -0.02488,
+   1.4154,
+   -0.06687,
+   -0.01989,
+   1.41544,
+   -0.06705,
+   -0.01489,
+   1.41552,
+   -0.06715,
+   -0.0099,
+   1.41555,
+   -0.06723,
+   -0.00488,
+   1.41555,
+   -0.06732,
+   0.00011,
+   1.41562,
+   -0.06728,
+   0.0051,
+   1.41557,
+   -0.06728,
+   0.0101,
+   1.41559,
+   -0.06719,
+   0.0151,
+   1.41559,
+   -0.06709,
+   0.02009,
+   1.41549,
+   -0.06704,
+   0.0251,
+   1.41548,
+   -0.0669,
+   -0.02491,
+   1.41138,
    -0.06986,
-   -0.005,
-   1.41207,
-   -0.06993,
-   0.00016,
-   1.4121,
+   -0.01991,
+   1.4114,
+   -0.07004,
+   -0.01492,
+   1.4115,
+   -0.0701,
+   -0.00993,
+   1.41149,
+   -0.07018,
+   -0.00493,
+   1.41148,
+   -0.07025,
+   7e-05,
+   1.41154,
+   -0.07022,
+   0.00505,
+   1.41146,
+   -0.07024,
+   0.01008,
+   1.41148,
+   -0.07013,
+   0.01506,
+   1.41148,
+   -0.07005,
+   0.02006,
+   1.41145,
    -0.06997,
-   0.00532,
-   1.41204,
-   -0.06988,
-   0.0105,
-   1.41198,
-   -0.06977,
-   0.01568,
-   1.41198,
-   -0.06972,
-   0.02087,
-   1.41197,
-   -0.06965,
-   0.02605,
-   1.41191,
-   -0.06951,
-   -0.0258,
-   1.40807,
-   -0.07273,
-   -0.0206,
-   1.40815,
-   -0.0729,
-   -0.01539,
-   1.40817,
-   -0.07301,
-   -0.0102,
-   1.40812,
-   -0.07299,
-   -0.005,
-   1.4081,
+   0.02506,
+   1.41145,
+   -0.06985,
+   -0.02495,
+   1.40753,
+   -0.07286,
+   -0.01994,
+   1.40755,
    -0.073,
-   0.00016,
-   1.40807,
-   -0.07295,
-   0.00533,
-   1.408,
-   -0.07285,
-   0.01052,
-   1.40798,
-   -0.07277,
-   0.01573,
-   1.40797,
-   -0.07271,
-   0.02093,
-   1.40795,
-   -0.07258,
-   0.02614,
-   1.40799,
-   -0.07256,
-   -0.02593,
-   1.40359,
+   -0.01495,
+   1.40757,
+   -0.07309,
+   -0.00995,
+   1.40758,
+   -0.07316,
+   -0.00496,
+   1.40756,
+   -0.07323,
+   4e-05,
+   1.40761,
+   -0.0732,
+   0.00504,
+   1.40754,
+   -0.07321,
+   0.01004,
+   1.40756,
+   -0.07312,
+   0.01504,
+   1.40755,
+   -0.07304,
+   0.02004,
+   1.40755,
+   -0.07294,
+   0.02503,
+   1.40758,
+   -0.07281,
+   -0.02496,
+   1.40365,
+   -0.07608,
+   -0.01996,
+   1.40366,
+   -0.0762,
+   -0.01496,
+   1.40366,
+   -0.0763,
+   -0.00997,
+   1.40368,
    -0.07636,
-   -0.02069,
+   -0.00497,
    1.40367,
-   -0.07653,
-   -0.01546,
-   1.40364,
-   -0.07653,
-   -0.01024,
+   -0.07641,
+   3e-05,
+   1.40369,
+   -0.0764,
+   0.00503,
+   1.40366,
+   -0.0764,
+   0.01003,
+   1.40365,
+   -0.07634,
+   0.01502,
    1.40361,
-   -0.07652,
-   -0.00503,
-   1.40345,
-   -0.07632,
-   0.00015,
-   1.40334,
-   -0.07614,
-   0.00534,
-   1.4033,
-   -0.0761,
-   0.01056,
-   1.40332,
-   -0.07612,
-   0.01579,
-   1.4033,
+   -0.07629,
+   0.02002,
+   1.40362,
+   -0.07617,
+   0.02503,
+   1.40363,
    -0.07605,
-   0.02103,
-   1.40334,
-   -0.07605,
-   0.02627,
-   1.40335,
-   -0.076,
-   -0.02607,
+   -0.025,
+   1.3998,
+   -0.07937,
+   -0.02,
+   1.39983,
+   -0.07946,
+   -0.015,
    1.39986,
-   -0.07984,
-   -0.0208,
-   1.3999,
-   -0.07989,
-   -0.01553,
+   -0.07954,
+   -0.01,
+   1.39987,
+   -0.07961,
+   -0.005,
+   1.39988,
+   -0.07965,
+   0.0,
+   1.39988,
+   -0.07966,
+   0.005,
+   1.39987,
+   -0.07965,
+   0.01,
    1.39985,
-   -0.07985,
-   -0.01028,
-   1.39967,
-   -0.0796,
-   -0.00505,
-   1.39947,
-   -0.07933,
-   0.00015,
-   1.39929,
-   -0.07906,
-   0.00535,
-   1.39918,
-   -0.07892,
-   0.0106,
-   1.39916,
-   -0.07888,
-   0.01586,
-   1.3992,
-   -0.07894,
-   0.02114,
-   1.39924,
-   -0.07898,
-   0.02641,
-   1.39928,
-   -0.079,
-   -0.02626,
-   1.39642,
-   -0.08259,
-   -0.02093,
-   1.39653,
-   -0.0827,
-   -0.01562,
-   1.39638,
-   -0.08248,
-   -0.01033,
-   1.39622,
-   -0.08225,
-   -0.00508,
-   1.3959,
-   -0.08178,
-   0.00014,
-   1.39563,
-   -0.08138,
-   0.00536,
-   1.39556,
-   -0.08129,
-   0.01065,
-   1.39556,
-   -0.08131,
-   0.01596,
-   1.39562,
-   -0.08141,
-   0.02127,
-   1.39566,
-   -0.08148,
-   0.0266,
-   1.39572,
-   -0.08158,
-   -0.02644,
-   1.39363,
-   -0.08486,
-   -0.02106,
-   1.39372,
-   -0.08493,
-   -0.01572,
-   1.39346,
-   -0.08456,
-   -0.01039,
-   1.39324,
-   -0.08423,
-   -0.0051,
-   1.3929,
-   -0.08373,
-   0.00013,
-   1.39261,
-   -0.08331,
-   0.00538,
-   1.39249,
-   -0.08314,
-   0.0107,
-   1.39245,
-   -0.08309,
-   0.01606,
-   1.39255,
-   -0.08327,
-   0.02142,
-   1.39261,
-   -0.08336,
-   0.0268,
-   1.39269,
-   -0.0835,
-   -0.02658,
-   1.39174,
-   -0.08652,
-   -0.02118,
-   1.39169,
-   -0.08637,
-   -0.01579,
-   1.39151,
-   -0.08612,
-   -0.01044,
-   1.39115,
-   -0.08559,
-   -0.00512,
-   1.39082,
-   -0.08511,
-   0.00013,
-   1.39052,
-   -0.08467,
-   0.0054,
-   1.39035,
-   -0.08444,
-   0.01075,
-   1.39031,
-   -0.08437,
-   0.01614,
-   1.39034,
-   -0.08443,
-   0.02154,
-   1.39042,
-   -0.08457,
-   0.02695,
-   1.39051,
-   -0.08472,
-   -0.0268,
-   1.38916,
-   -0.0883,
-   -0.02133,
-   1.38914,
-   -0.08825,
-   -0.0159,
-   1.38887,
-   -0.08787,
-   -0.01049,
-   1.38855,
-   -0.08741,
-   -0.00515,
-   1.38815,
-   -0.08683,
-   0.00013,
-   1.38776,
-   -0.08626,
-   0.00542,
-   1.3876,
-   -0.08602,
-   0.01082,
-   1.38756,
-   -0.08597,
-   0.01625,
-   1.38762,
+   -0.07961,
+   0.015,
+   1.39983,
+   -0.07954,
+   0.02,
+   1.3998,
+   -0.07946,
+   0.025,
+   1.39977,
+   -0.07936,
+   -0.02499,
+   1.39594,
+   -0.08268,
+   -0.01999,
+   1.39601,
+   -0.08276,
+   -0.01499,
+   1.39606,
+   -0.08283,
+   -0.00999,
+   1.39607,
+   -0.08291,
+   -0.00499,
+   1.3961,
+   -0.08293,
+   1e-05,
+   1.39611,
+   -0.08294,
+   0.00501,
+   1.3961,
+   -0.08293,
+   0.01001,
+   1.39606,
+   -0.08291,
+   0.01501,
+   1.39605,
+   -0.08283,
+   0.02001,
+   1.39599,
+   -0.08276,
+   0.02501,
+   1.39593,
+   -0.08268,
+   -0.025,
+   1.39205,
+   -0.0859,
+   -0.02,
+   1.39213,
+   -0.08599,
+   -0.015,
+   1.39219,
    -0.08605,
-   0.02171,
-   1.38767,
-   -0.08612,
-   0.02719,
-   1.3877,
+   -0.01001,
+   1.3922,
    -0.08614,
-   -0.02711,
-   1.38523,
-   -0.09122,
-   -0.02157,
-   1.38516,
-   -0.09108,
-   -0.01606,
-   1.38491,
-   -0.09074,
-   -0.01062,
-   1.38432,
-   -0.0899,
-   -0.00519,
-   1.38396,
-   -0.08939,
-   0.00013,
-   1.38362,
-   -0.08887,
-   0.00546,
-   1.38337,
-   -0.08849,
-   0.01092,
-   1.38326,
-   -0.08831,
-   0.01643,
-   1.38328,
-   -0.08834,
-   0.02197,
-   1.38331,
-   -0.08835,
-   0.02753,
-   1.38342,
-   -0.0885
+   -0.00501,
+   1.39224,
+   -0.08616,
+   -1e-05,
+   1.3922,
+   -0.08621,
+   0.00499,
+   1.39224,
+   -0.08616,
+   0.00999,
+   1.3922,
+   -0.08614,
+   0.015,
+   1.39219,
+   -0.08606,
+   0.01999,
+   1.39212,
+   -0.08599,
+   0.02498,
+   1.39205,
+   -0.0859,
+   -0.02499,
+   1.38819,
+   -0.08891,
+   -0.01999,
+   1.38826,
+   -0.08901,
+   -0.01499,
+   1.38832,
+   -0.08909,
+   -0.00999,
+   1.38833,
+   -0.08918,
+   -0.00499,
+   1.38837,
+   -0.08922,
+   0.0,
+   1.38835,
+   -0.08925,
+   0.005,
+   1.38837,
+   -0.08922,
+   0.01,
+   1.38834,
+   -0.08918,
+   0.015,
+   1.38833,
+   -0.08909,
+   0.02,
+   1.38826,
+   -0.08901,
+   0.025,
+   1.38819,
+   -0.08891,
+   -0.025,
+   1.3842,
+   -0.09192,
+   -0.02,
+   1.38427,
+   -0.09203,
+   -0.015,
+   1.38433,
+   -0.09213,
+   -0.01,
+   1.38436,
+   -0.09221,
+   -0.005,
+   1.38438,
+   -0.09226,
+   -1e-05,
+   1.38438,
+   -0.09228,
+   0.00499,
+   1.38439,
+   -0.09226,
+   0.00999,
+   1.38436,
+   -0.09221,
+   0.01499,
+   1.38433,
+   -0.09213,
+   0.01999,
+   1.38427,
+   -0.09203,
+   0.02499,
+   1.3842,
+   -0.09192,
+   -0.025,
+   1.38018,
+   -0.09491,
+   -0.02,
+   1.38024,
+   -0.09504,
+   -0.015,
+   1.38029,
+   -0.09514,
+   -0.01,
+   1.38034,
+   -0.09522,
+   -0.00501,
+   1.38036,
+   -0.09527,
+   -1e-05,
+   1.38038,
+   -0.09528,
+   0.00499,
+   1.38036,
+   -0.09527,
+   0.00999,
+   1.38034,
+   -0.09522,
+   0.01499,
+   1.38029,
+   -0.09515,
+   0.01999,
+   1.38024,
+   -0.09504,
+   0.02499,
+   1.38018,
+   -0.09491,
+   -0.02499,
+   1.3762,
+   -0.09791,
+   -0.01999,
+   1.37626,
+   -0.09804,
+   -0.01499,
+   1.3763,
+   -0.09814,
+   -0.00999,
+   1.37636,
+   -0.0982,
+   -0.00498,
+   1.37637,
+   -0.09826,
+   1e-05,
+   1.3764,
+   -0.09825,
+   0.005,
+   1.37637,
+   -0.09825,
+   0.01,
+   1.37636,
+   -0.0982,
+   0.015,
+   1.3763,
+   -0.09814,
+   0.02,
+   1.37626,
+   -0.09803,
+   0.025,
+   1.3762,
+   -0.09791
   ]
  }
 }

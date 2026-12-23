@@ -8,7 +8,8 @@ import { ZyLogo } from '@/components/brand/ZyLogo'
 import { Button, Chip } from '@/components/ui/button'
 import { productLabel, SIDE_LABEL, type Product } from '@/lib/catalog'
 import { finishNotes, techniqueLabel, type Design } from '@/lib/design'
-import { activeSeams, bisText, pitaText, reflectiveText } from '@/lib/model3d'
+import { activeSeams, pitaText, reflectiveText } from '@/lib/model3d'
+import { bisText, pocketTexts } from '@/lib/pockets'
 import { colorGroups, colorName } from '@/lib/colorGroups'
 import { layerPrice, SIZES, type Quote, type Size } from '@/lib/pricing'
 import { rupiah } from '@/lib/format'
@@ -137,12 +138,18 @@ export function PrintSheet({ mode, onMode, onClose, number, product, design, ord
                   {reflectiveText(design.reflective, design.layers)}
                 </p>
               )}
-              {product.model3d?.bis && bisText(design.bis) && (
+              {bisText(product.model3d, design) && (
                 <p className="flex items-center gap-2">
                   <span className="inline-block size-3 rounded-full border border-neutral-300" style={{ background: design.bis?.color }} />
-                  {bisText(design.bis)}
+                  {bisText(product.model3d, design)}
                 </p>
               )}
+              {pocketTexts(product.model3d, design.pockets).map((p, i) => (
+                <div key={i} className="mt-1.5 break-inside-avoid">
+                  <p className="font-medium">{p.title}</p>
+                  {p.detail && <p className="text-neutral-600">{p.detail}</p>}
+                </div>
+              ))}
             </Info>
             <Info title="Detail sablon / bordir">
               {layers.length === 0 && <p>Polos.</p>}

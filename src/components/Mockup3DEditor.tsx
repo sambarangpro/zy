@@ -7,9 +7,11 @@
 // ==========================================================
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Box, Eye, Move, Plus, RotateCcw, Save, Trash2, Upload, X } from 'lucide-react'
-import type { BisPrices, CatalogPhoto, ColorPrices, MockupTemplate, PrintZone, ViewSide } from '@/types'
+import type { BisPrices, CatalogPhoto, ColorPrices, MockupTemplate, PocketPrices, PrintZone, ViewSide } from '@/types'
 import { MODELS_3D, modelVariant, NON_FABRIC_SLOTS, POLA_SIDE, SIDE_POLA, SIDE_VIEW, SLEEVE_LABEL, sleevesOf, zoneOnSleeve, zones3d, type Model3DKey, type SleeveId, type Viewer3D } from '@/lib/model3d'
 import { SIDE_LABEL, zonesOf3D, zonesOnSleeve } from '@/lib/catalog'
+import { pocketInfo, pocketName } from '@/lib/pockets'
+import { assetUrl } from '@/lib/assets'
 import { isTouch } from '@/lib/utils'
 import { FINISHES, FINISH_LABEL, type Finish } from '@/lib/design'
 import { applyColors, createViewer, drawDesign3D, turnTo } from '@/features/studio/render3d'
@@ -114,6 +116,10 @@ export function Mockup3DEditor({ item, onClose, onSave }: Props) {
   const [reflectivePiecePrice, setReflectivePiecePrice] = useState(item.reflectivePiecePrice ?? 0)
   // Jas: tambahan harga bis per letak
   const [bisPrices, setBisPrices] = useState<BisPrices>(item.bisPrices ?? {})
+  // Jas: harga per saku (jenis) & pengunci tutupnya
+  const [pocketPrices, setPocketPrices] = useState<PocketPrices>(item.pocketPrices ?? {})
+  const pockets = model.pockets ? pocketInfo(model) : null
+  const lockIds = pockets ? Object.keys(pockets.kunci).filter((id) => id !== 'tanpa') : []
   // Tambahan harga kain lebih dari satu warna
   const [colorPrices, setColorPrices] = useState<ColorPrices>(item.colorPrices ?? {})
   const [preview, setPreview] = useState<SleeveId | undefined>(sleeves[0])
@@ -386,7 +392,15 @@ export function Mockup3DEditor({ item, onClose, onSave }: Props) {
         sleevePrices: sleeves.length ? Object.fromEntries(sleeves.map((s) => [s, Number(sleevePrices[s]) || 0])) : item.sleevePrices,
         reflectivePrice: model.reflective ? Number(reflectivePrice) || 0 : item.reflectivePrice,
         reflectivePiecePrice: model.reflective ? Number(reflectivePiecePrice) || 0 : item.reflectivePiecePrice,
-        bisPrices: model.bis ? { edge: Number(bisPrices.edge) || 0, pockets: Number(bisPrices.pockets) || 0, sleeveRow: Number(bisPrices.sleeveRow) || 0 } : item.bisPrices,
+        bisPrices: model.bis
+          ? { edge: Number(bisPrices.edge) || 0, pocketsTop: Number(bisPrices.pocketsTop) || 0, pocketsBottom: Number(bisPrices.pocketsBottom) || 0, sleeveRow: Number(bisPrices.sleeveRow) || 0 }
+          : item.bisPrices,
+        pocketPrices: pockets
+          ? {
+              kinds: Object.fromEntries(pockets.jenis.map((k) => [k.id, Number(pocketPrices.kinds?.[k.id]) || 0])),
+              locks: Object.fromEntries(lockIds.map((id) => [id, Number(pocketPrices.locks?.[id]) || 0])),
+            }
+          : item.pocketPrices,
         colorPrices: { two: Number(colorPrices.two) || 0, more: Number(colorPrices.more) || 0 },
         createdAt: item.createdAt || Date.now(),
       },
@@ -740,16 +754,45 @@ export function Mockup3DEditor({ item, onClose, onSave }: Props) {
             </section>
           )}
 
+          {pockets && (
+            <section className="space-y-2 border-b border-border p-4">
+              <div>
+                <p className="text-[12px] font-semibold">Harga saku</p>
+                <p className="text-[10px] text-muted-foreground">
+                  Harga per saku; saku kanan & kiri dihitung 2. Susunan awal ({model.pockets!.list.map((e) => `${e.pasangan ? 2 : 1} ${pocketName(model, e).toLowerCase()}`).join(' + ')}) sudah termasuk harga jas. Bila pelanggan menambah atau mengganti saku, hanya selisihnya yang ditambahkan per pcs. Mengurangi saku tidak mengurangi harga.
+                </p>
+              </div>
+              {pockets.jenis.map((k) => (
+                <div key={k.id} className="flex items-center justify-between gap-2 rounded-xl border border-border bg-card px-2.5 py-1.5">
+                  <span className="flex min-w-0 items-center gap-2">
+                    <img src={assetUrl(model.baseUrl + k.gambar)} alt="" className="size-8 shrink-0 rounded-lg border border-border object-cover" />
+                    <span className="min-w-0 text-[12px] leading-tight font-semibold">{k.nama}</span>
+                  </span>
+                  <PriceInput plus={false} value={pocketPrices.kinds?.[k.id] ?? 0} onChange={(v) => setPocketPrices((p) => ({ ...p, kinds: { ...p.kinds, [k.id]: v } }))} label={`Harga ${k.nama}`} />
+                </div>
+              ))}
+              <p className="pt-1.5 text-[10px] font-medium tracking-[0.18em] text-muted-foreground uppercase">Pengunci tutup, per saku</p>
+              {lockIds.map((id) => (
+                <div key={id} className="flex items-center justify-between gap-2 rounded-xl border border-border bg-card px-2.5 py-2">
+                  <span className="min-w-0 truncate text-[12px] font-semibold">{pockets.kunci[id]}</span>
+                  <PriceInput value={pocketPrices.locks?.[id] ?? 0} onChange={(v) => setPocketPrices((p) => ({ ...p, locks: { ...p.locks, [id]: v } }))} label={`Tambahan harga pengunci ${pockets.kunci[id]}`} />
+                </div>
+              ))}
+              <p className="text-[10px] text-muted-foreground">Sablon atau bordir di atas saku memakai harga titik {zones.filter((z) => z.id === 'z3_kantong_kiri' || z.id === 'z3_kantong_kanan').map((z) => z.name).join(' dan ')} di bagian Titik cetak & harga.</p>
+            </section>
+          )}
+
           {model.bis && (
             <section className="space-y-2 border-b border-border p-4">
               <div>
                 <p className="text-[12px] font-semibold">Harga bis</p>
-                <p className="text-[10px] text-muted-foreground">Ditambahkan ke harga per pcs untuk setiap letak bis yang dipilih pelanggan. Bis lengan dihitung per baris.</p>
+                <p className="text-[10px] text-muted-foreground">Ditambahkan ke harga per pcs untuk setiap letak bis yang dipilih pelanggan. Bis saku dihitung sekali untuk semua saku di letak itu, bis lengan per baris.</p>
               </div>
               {(
                 [
                   ['edge', 'Tepi jas (kerah, lapel, kelim)'],
-                  ['pockets', 'Tepi saku'],
+                  ['pocketsTop', 'Saku atas (dada)'],
+                  ['pocketsBottom', 'Saku bawah'],
                   ['sleeveRow', 'Lengan, per baris'],
                 ] as const
               ).map(([k, label]) => (

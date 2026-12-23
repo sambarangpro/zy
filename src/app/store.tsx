@@ -66,6 +66,12 @@ function oldRaglanDefaults(d: Design): Design {
   return { ...d, colors: rest }
 }
 
+/** Jas sebelum saku bisa dipilih: satu warna "tutup kantong" untuk semua kain saku → warna Saku ikut warna itu. */
+function oldPocketColor(d: Design): Design {
+  const c = d.colors
+  return d.productId === 'almamater' && c.flap && !c.pocket ? { ...d, colors: { ...c, pocket: c.flap } } : d
+}
+
 export function AppProvider({ children }: { children: ReactNode }) {
   const [stored, setMockups] = useState<MockupTemplate[]>(() => getMockupList())
   // Mockup 3D bawaan selalu ikut (agar kaos 3D bisa diatur dari Dasbor Admin)
@@ -81,7 +87,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     Promise.all([syncMockupsWithDisk().catch(() => []), kvGet<Record<string, Design>>(DESIGNS_KEY)]).then(([synced, saved]) => {
       if (!alive) return
       if (synced.length) setMockups(synced)
-      if (saved) setDesigns(Object.fromEntries(Object.entries(saved).map(([id, d]) => [id, withKnownFonts(oldRaglanDefaults(d))])))
+      if (saved) setDesigns(Object.fromEntries(Object.entries(saved).map(([id, d]) => [id, withKnownFonts(oldPocketColor(oldRaglanDefaults(d)))])))
       setReady(true)
     })
     return () => {

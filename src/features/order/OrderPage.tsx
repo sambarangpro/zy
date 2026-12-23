@@ -6,7 +6,8 @@ import { waLink } from '@/app/Shell'
 import { Button, Chip, Eyebrow } from '@/components/ui/button'
 import { CATEGORY_LABEL, productFor, productLabel, SIDE_LABEL, type Product } from '@/lib/catalog'
 import { finishNotes, techniqueLabel, type Design } from '@/lib/design'
-import { activeSeams, bisText, pitaText, reflectiveText } from '@/lib/model3d'
+import { activeSeams, pitaText, reflectiveText } from '@/lib/model3d'
+import { bisText, pocketTexts } from '@/lib/pockets'
 import { colorGroups, colorName } from '@/lib/colorGroups'
 import { fabricsFor, layerPrice, quote, SIZES, SIZE_SURCHARGE, type Size, type Quote } from '@/lib/pricing'
 import { rupiah, uid } from '@/lib/format'
@@ -30,7 +31,7 @@ export function OrderPage() {
   const base = find(lastProductId)
   const design = base ? designOf(base) : undefined
   // Kaos: harga, titik cetak & pratinjau mengikuti lengan yang dipilih di Studio
-  const product = base && design ? productFor(base, design.sleeve) : undefined
+  const product = base && design ? productFor(base, design) : undefined
 
   if (!product || !design) {
     return (
@@ -129,13 +130,19 @@ function OrderForm({ product, design, order, setOrder }: { product: Product; des
                       {reflectiveText(design.reflective, design.layers)}
                     </span>
                   )}
-                  {product.model3d?.bis && bisText(design.bis) && (
+                  {bisText(product.model3d, design) && (
                     <span className="inline-flex items-center gap-1.5 rounded-full border border-border bg-card py-1 pr-2.5 pl-1 text-xs">
                       <span className="size-4 rounded-full border border-foreground/15" style={{ background: design.bis?.color }} />
-                      {bisText(design.bis)}
+                      {bisText(product.model3d, design)}
                     </span>
                   )}
                 </div>
+                {pocketTexts(product.model3d, design.pockets).map((p, i) => (
+                  <p key={i} className="mt-1.5 rounded-2xl border border-border bg-card px-3 py-1.5 text-xs">
+                    <span className="block font-medium">{p.title}</span>
+                    {p.detail && <span className="block text-muted-foreground">{p.detail}</span>}
+                  </p>
+                ))}
               </div>
               <ul className="space-y-1 text-sm">
                 {design.layers.filter((l) => !l.hidden).length === 0 && <li className="text-muted-foreground">Polos, tanpa logo.</li>}
@@ -410,12 +417,15 @@ function buildMessage({ product, design, order, sizes, q, fabricName, number }: 
   lines.push(`Bahan: ${fabricName}`)
   lines.push('Warna:')
   for (const g of colorGroups(product, design)) lines.push(`• ${colorName(g)}: ${g.parts.join(', ')}`)
-  if (q.colors.price) lines.push(`${q.colors.label}: +${rupiah(q.colors.price)}/pcs`)
+  for (const e of q.extras) lines.push(`${e.label}: +${rupiah(e.price)}/pcs`)
   for (const g of activeSeams(product.model3d, design)) lines.push(`Garis ${g.label.toLowerCase()}: ${g.text}`)
   const pita = reflectiveText(design.reflective, design.layers)
   if (pita) lines.push(pita)
-  const bis = product.model3d?.bis ? bisText(design.bis) : ''
+  const bis = bisText(product.model3d, design)
   if (bis) lines.push(bis)
+  const pockets = pocketTexts(product.model3d, design.pockets)
+  if (pockets.length) lines.push('Saku:')
+  for (const p of pockets) lines.push(`• ${p.title}${p.detail ? `: ${p.detail}` : ''}`)
   const layers = design.layers.filter((l) => !l.hidden)
   if (layers.length) {
     lines.push('')

@@ -5,12 +5,13 @@
 // Model 3D (kaos) juga tampil di Dasbor Admin sebagai mockup bawaan: nama, harga,
 // diskon, dan harga titik cetaknya diambil dari rekaman admin bila sudah disimpan.
 // ==========================================================
-import type { BisPrices, CatalogPhoto, ColorPrices, GarmentType, MockupTemplate, PrintZone, ViewSide } from '@/types'
-import type { Finish } from '@/lib/design'
+import type { BisPrices, CatalogPhoto, ColorPrices, GarmentType, MockupTemplate, PocketPrices, PrintZone, ViewSide } from '@/types'
+import type { Design, DesignPockets, Finish } from '@/lib/design'
 import type { GarmentKind } from '@/features/garment-art/art-data'
 import { FABRICS, PRINT_ZONES } from '@/data/garments'
 import { assetUrl } from '@/lib/assets'
 import { allZones3d, MODELS_3D, modelVariant, RAGLAN_GREY, sideScale3d, SLEEVE_LABEL, sleevesOf, zoneOnSleeve, zones3d, type Model3DKey, type Model3DSpec, type SleeveId } from '@/lib/model3d'
+import { pocketSlotUsed, pocketsOf, pocketZones } from '@/lib/pockets'
 
 export type ProductSource =
   | { type: 'art'; kind: GarmentKind }
@@ -49,6 +50,8 @@ export interface Product {
   reflectivePiecePrice?: number
   /** Jas almamater: tambahan harga bis per letak per pcs (diisi di Dasbor Admin). */
   bisPrices?: BisPrices
+  /** Jas: harga saku tambahan & pengunci tutupnya. */
+  pocketPrices?: PocketPrices
   /** Model 3D: tambahan harga kain lebih dari satu warna per pcs (diisi di Dasbor Admin). */
   colorPrices?: ColorPrices
   /** Kaos: lengan yang dipakai produk ini (diisi productFor). */
@@ -293,6 +296,7 @@ function artProduct(seed: ArtSeed, record?: MockupTemplate): Product {
     reflectivePrice: model?.reflective ? record?.reflectivePrice : undefined,
     reflectivePiecePrice: model?.reflective ? record?.reflectivePiecePrice : undefined,
     bisPrices: model?.bis ? record?.bisPrices : undefined,
+    pocketPrices: model?.pockets ? record?.pocketPrices : undefined,
     colorPrices: model ? record?.colorPrices : undefined,
     // Foto gantungan dari admin menggantikan ilustrasi di rak
     rackFront: assetUrl(record?.hangerFrontImg),
@@ -470,14 +474,29 @@ export function buildCatalog(mockups: MockupTemplate[]): Product[] {
   return [...rest.slice(0, mid), ...centre, ...photos, ...rest.slice(mid), ...showcase]
 }
 
+/** Jas: titik cetak & bagian warna mengikuti saku yang terpasang. Hasilnya disimpan per susunan saku. */
+const pocketCache = new WeakMap<Product, WeakMap<DesignPockets, Product>>()
+function productForPockets(product: Product, model: Model3DSpec, saved?: DesignPockets): Product {
+  const pockets = pocketsOf(model, saved)!
+  let byProduct = pocketCache.get(product)
+  if (!byProduct) pocketCache.set(product, (byProduct = new WeakMap()))
+  let out = byProduct.get(pockets)
+  if (!out) {
+    out = { ...product, colorSlots: product.colorSlots.filter((s) => pocketSlotUsed(model, pockets, s.key)), printZones: pocketZones(model, product.printZones, saved) }
+    byProduct.set(pockets, out)
+  }
+  return out
+}
+
 /**
- * Produk untuk lengan tertentu (kaos): model, titik cetak & skala sisi dari lengan itu, dan
- * harga dasar + tambahan lengan. Produk tanpa pilihan lengan dikembalikan apa adanya.
+ * Produk menurut desainnya. Lengan (kaos, PDH): model, titik cetak & skala sisi dari lengan itu, dan
+ * harga dasar + tambahan lengan. Saku (jas): titik cetak & bagian warna. Produk tanpa pilihan itu dikembalikan apa adanya.
  * Hasilnya disimpan, jadi pemanggilan yang sama memberi objek yang sama.
  */
 const sleeveCache = new WeakMap<Product, Map<SleeveId, Product>>()
-export function productFor(product: Product, sleeve?: string): Product {
+export function productFor(product: Product, { sleeve, pockets }: Pick<Design, 'sleeve' | 'pockets'>): Product {
   const base = product.model3d
+  if (base?.pockets) return productForPockets(product, base, pockets)
   if (!base || !sleevesOf(base).length) return product
   const model = modelVariant(base, sleeve)
   const id = model.sleeve!

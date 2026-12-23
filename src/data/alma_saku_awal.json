@@ -1,0 +1,124 @@
+{
+  "list": [
+    {
+      "jenis": "bibir",
+      "ukuran": "kecil",
+      "pasangan": false,
+      "pola": "depan_kiri",
+      "x": 42.8,
+      "y": 28.7,
+      "id": 1,
+      "sudut": "tetap",
+      "tutup": "tetap",
+      "kunci": "tetap",
+      "putar": 3,
+      "warna": null,
+      "lebar": null,
+      "tinggi": null
+    },
+    {
+      "jenis": "bobok_tutup",
+      "ukuran": "besar",
+      "sudut": "bulat",
+      "kunci": "tanpa",
+      "pasangan": true,
+      "pola": "depan_kiri",
+      "x": 45.9,
+      "y": 60.3,
+      "id": 2,
+      "tutup": "tetap",
+      "putar": 0,
+      "warna": null,
+      "lebar": null,
+      "tinggi": null
+    }
+  ],
+  "areas": [
+    {
+      "id": "dada_kiri",
+      "nama": "Dada Kiri (9×6 cm)",
+      "pola": "depan_kiri",
+      "x_cm": 40.82,
+      "y_cm": 19.21,
+      "w_cm": 9,
+      "h_cm": 6
+    },
+    {
+      "id": "dada_kanan",
+      "nama": "Dada Kanan (9×6 cm)",
+      "pola": "depan_kanan",
+      "x_cm": 8.16,
+      "y_cm": 19.21,
+      "w_cm": 9,
+      "h_cm": 6
+    },
+    {
+      "id": "lengan_kiri",
+      "nama": "Lengan Kiri (8×8 cm)",
+      "pola": "lengan_kiri",
+      "x_cm": 57.54,
+      "y_cm": 93.41,
+      "w_cm": 8,
+      "h_cm": 8
+    },
+    {
+      "id": "lengan_kanan",
+      "nama": "Lengan Kanan (8×8 cm)",
+      "pola": "lengan_kanan",
+      "x_cm": 17.19,
+      "y_cm": 93.41,
+      "w_cm": 8,
+      "h_cm": 8
+    },
+    {
+      "id": "punggung_atas",
+      "nama": "Punggung Atas (30×8 cm)",
+      "pola": "belakang",
+      "x_cm": 70.19,
+      "y_cm": 12.26,
+      "w_cm": 30,
+      "h_cm": 8
+    },
+    {
+      "id": "punggung",
+      "nama": "Punggung (30×30 cm)",
+      "pola": "belakang",
+      "x_cm": 70.19,
+      "y_cm": 12.26,
+      "w_cm": 30,
+      "h_cm": 30
+    },
+    {
+      "id": "saku_2depan_kiri",
+      "nama": "Di tutup saku bawah kiri (13,5×4 cm)",
+      "pola": "depan_kiri",
+      "saku": 2,
+      "x_cm": 39.05,
+      "y_cm": 58.55,
+      "w_cm": 13.7,
+      "h_cm": 3.9,
+      "rot": -1
+    },
+    {
+      "id": "saku_2depan_kanan",
+      "nama": "Di tutup saku bawah kanan (13,5×4 cm)",
+      "pola": "depan_kanan",
+      "saku": 2,
+      "x_cm": 5.23,
+      "y_cm": 58.55,
+      "w_cm": 13.7,
+      "h_cm": 3.9,
+      "rot": 1
+    }
+  ],
+  "place": {
+    "1": {
+      "inner": 6.5,
+      "bottom": 51.9
+    },
+    "2": {
+      "inner": 7.4,
+      "bottom": 19.5
+    }
+  }
+}
