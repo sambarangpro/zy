@@ -3,7 +3,8 @@
 // perangkat & pengunjung melihat tema yang sama. Cadangannya src/config/site.json (ikut terbit).
 // ==========================================================
 import site from '@/config/site.json'
-import { cloudValue, isCloudAdmin, saveCloud } from '@/lib/cloud'
+import { cloudValue } from '@/lib/cloud'
+import { saveSite, type SiteSaved } from '@/lib/site'
 
 export type SiteTheme = 'monokrom' | 'oranye'
 
@@ -81,32 +82,10 @@ export function applyTheme(theme: SiteTheme) {
     .catch(() => {})
 }
 
-/**
- * Simpan pilihan tema untuk semua pengunjung.
- * 'cloud' = tersimpan di database (admin yang sudah masuk): semua perangkat langsung ikut.
- * 'file'  = pratinjau komputer pemilik: src/config/site.json ditulis (ikut terbit setelah commit).
- * 'failed' = tidak tersimpan di mana pun.
- */
-export async function saveTheme(theme: SiteTheme): Promise<'cloud' | 'file' | 'failed'> {
+/** Simpan pilihan tema untuk semua pengunjung. */
+export async function saveTheme(theme: SiteTheme): Promise<SiteSaved> {
   applyTheme(theme)
-  if (await isCloudAdmin()) {
-    try {
-      await saveCloud('site', { theme })
-      store.set(CLOUD_CACHE_KEY, theme)
-      return 'cloud'
-    } catch {
-      // coba file pratinjau di bawah
-    }
-  }
-  try {
-    const res = await fetch('/api/site', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ ...site, theme }),
-    })
-    if (res.ok) return 'file'
-  } catch {
-    // tidak ada server pratinjau
-  }
-  return 'failed'
+  const where = await saveSite({ theme })
+  if (where === 'cloud') store.set(CLOUD_CACHE_KEY, theme)
+  return where
 }

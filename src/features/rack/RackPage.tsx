@@ -13,7 +13,7 @@ import type { Product } from '@/lib/catalog'
 import { rupiah } from '@/lib/format'
 import { loadImage } from '@/lib/assets'
 import { fitPhotoSet } from './fitPhotos'
-import { armRackSound, playRail, setRackSound, useRackSound } from './rackSound'
+import { armRackSound, playRail, setRackSound, useRackSound, useRackVolume } from './rackSound'
 import { garmentSvg, svgDataUrl } from '@/features/garment-art/art-svg'
 import { CatalogViewer } from './CatalogViewer'
 
@@ -56,6 +56,7 @@ export function RackPage() {
   const { catalog, design, ready, setLastProductId } = useApp()
   const [items, setItems] = useState<RailGarment[] | null>(null)
   const sound = useRackSound()
+  const volume = useRackVolume()
   useEffect(armRackSound, [])
 
   const colorKey = catalog.map((p) => JSON.stringify(design(p).colors)).join('|')
@@ -97,15 +98,17 @@ export function RackPage() {
 
   return (
     <div className="relative flex flex-1 flex-col">
-      <button
-        type="button"
-        onClick={() => setRackSound(!sound)}
-        aria-label={sound ? 'Matikan suara rak' : 'Nyalakan suara rak'}
-        title={sound ? 'Matikan suara rak' : 'Nyalakan suara rak'}
-        className="absolute right-3 top-3 z-20 grid size-10 cursor-pointer place-items-center rounded-full text-muted-foreground transition-colors hover:bg-foreground/5 hover:text-foreground sm:right-5 sm:top-5 [&_svg]:size-[18px]"
-      >
-        {sound ? <Volume2 /> : <VolumeX />}
-      </button>
+      {volume > 0 && (
+        <button
+          type="button"
+          onClick={() => setRackSound(!sound)}
+          aria-label={sound ? 'Matikan suara rak' : 'Nyalakan suara rak'}
+          title={sound ? 'Matikan suara rak' : 'Nyalakan suara rak'}
+          className="absolute right-3 top-3 z-20 grid size-10 cursor-pointer place-items-center rounded-full text-muted-foreground transition-colors hover:bg-foreground/5 hover:text-foreground sm:right-5 sm:top-5 [&_svg]:size-[18px]"
+        >
+          {sound ? <Volume2 /> : <VolumeX />}
+        </button>
+      )}
       {items ? (
         <ClothingRailHero
           items={items}

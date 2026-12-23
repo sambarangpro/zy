@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useState } from 'react'
-import { Check, CloudCheck, CloudOff, ExternalLink, Images, Lock, LockOpen, Palette, RefreshCw, Ruler, Tag, UploadCloud } from 'lucide-react'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { Check, CloudCheck, CloudOff, ExternalLink, Images, Lock, LockOpen, Palette, RefreshCw, Ruler, Tag, UploadCloud, Volume2, VolumeX } from 'lucide-react'
 import { useApp } from '@/app/store'
 import { navigate } from '@/app/router'
 import { Button, Eyebrow } from '@/components/ui/button'
@@ -9,10 +9,19 @@ import { adminSignIn, adminSignOut, CLOUD_LATE_EVENT, CLOUD_SAVE_EVENT, isCloudA
 import { productIdOf } from '@/lib/catalog'
 import { ZyMark } from '@/components/brand/ZyLogo'
 import { syncThemeFromCloud, THEMES, currentTheme, saveTheme, type SiteTheme } from '@/lib/theme'
+import { saveSite, type SiteSaved } from '@/lib/site'
 import { cn } from '@/lib/utils'
+import { armRackSound, sampleRackSound, setRackSound, setRackVolume, useRackSound, useRackVolume } from '@/features/rack/rackSound'
 import { PortfolioAdmin } from './PortfolioAdmin'
 
-/** Pilihan tema situs: hitam putih atau oranye. Disimpan ke file yang ikut terbit. */
+const savedNote = (where: SiteSaved, what: string) =>
+  where === 'cloud'
+    ? `Tersimpan. Semua perangkat dan pengunjung langsung memakai ${what} ini.`
+    : where === 'file'
+      ? `Tersimpan ke file situs. Commit & push supaya semua pengunjung memakai ${what} ini.`
+      : 'Gagal menyimpan. Pastikan sudah masuk sebagai admin dan tersambung ke internet.'
+
+/** Pilihan tema situs: hitam putih atau oranye. */
 function ThemePicker() {
   const [theme, setTheme] = useState<SiteTheme>(currentTheme)
   const [note, setNote] = useState<string | null>(null)
@@ -31,13 +40,7 @@ function ThemePicker() {
     setBusy(true)
     const where = await saveTheme(next)
     setBusy(false)
-    setNote(
-      where === 'cloud'
-        ? 'Tersimpan. Semua perangkat dan pengunjung langsung memakai tema ini.'
-        : where === 'file'
-          ? 'Tersimpan ke file situs. Commit & push supaya semua pengunjung melihat tema ini.'
-          : 'Gagal menyimpan. Pastikan sudah masuk sebagai admin dan tersambung ke internet.',
-    )
+    setNote(savedNote(where, 'tema'))
   }
 
   return (
@@ -82,6 +85,74 @@ function ThemePicker() {
         })}
       </div>
       {note && <p className="mt-3 text-xs text-muted-foreground">{note}</p>}
+    </section>
+  )
+}
+
+/** Volume suara rak di beranda: digeser, langsung terdengar contohnya, lalu tersimpan untuk semua pengunjung. */
+function VolumePicker() {
+  const volume = useRackVolume()
+  const sound = useRackSound()
+  const [note, setNote] = useState<string | null>(null)
+  const job = useRef({ timer: 0, saving: false, next: null as number | null })
+  useEffect(armRackSound, [])
+
+  // Geseran beruntun disimpan bergiliran; yang terakhir selalu menang
+  const save = async (value: number) => {
+    const j = job.current
+    j.next = value
+    if (j.saving) return
+    j.saving = true
+    let where: SiteSaved = 'failed'
+    while (j.next !== null) {
+      const v: number = j.next
+      j.next = null
+      where = await saveSite({ volume: v })
+    }
+    j.saving = false
+    // Penggeser sudah bergerak lagi: kabarnya menunggu simpanan berikutnya
+    if (!j.timer) setNote(savedNote(where, 'volume'))
+  }
+
+  const change = (next: number) => {
+    setRackVolume(next)
+    setNote('Menyimpan…')
+    // Perangkat ini sedang dibisukan: nyalakan, supaya contohnya terdengar
+    if (!sound) setRackSound(true)
+    window.clearTimeout(job.current.timer)
+    job.current.timer = window.setTimeout(() => {
+      job.current.timer = 0
+      void sampleRackSound()
+      void save(next)
+    }, 400)
+  }
+
+  return (
+    <section className="paper mt-3 p-5">
+      <div className="flex items-center gap-2">
+        <Volume2 className="size-4 text-muted-foreground" />
+        <h2 className="text-sm font-semibold">Suara rak</h2>
+        <span className="ml-auto text-sm font-semibold tabular-nums">{volume ? `${volume}%` : 'Mati'}</span>
+      </div>
+      <p className="mt-1 text-xs text-muted-foreground">
+        Volume bunyi saat baju di beranda disentuh, digeser, dan diambil. Geser untuk mendengar contohnya.
+      </p>
+      <div className="mt-3 flex items-center gap-3 text-muted-foreground">
+        <VolumeX className="size-4 shrink-0" />
+        <input
+          type="range"
+          min={0}
+          max={100}
+          step={5}
+          value={volume}
+          onChange={(e) => change(Number(e.target.value))}
+          aria-label="Volume suara rak"
+          aria-valuetext={volume ? `${volume}%` : 'Mati'}
+          className="h-10 min-w-0 flex-1 cursor-pointer accent-foreground"
+        />
+        <Volume2 className="size-4 shrink-0" />
+      </div>
+      {note && <p className="mt-2 text-xs text-muted-foreground">{note}</p>}
     </section>
   )
 }
@@ -292,6 +363,7 @@ export function AdminPage() {
       <CloudStatus />
 
       <ThemePicker />
+      <VolumePicker />
       <PortfolioAdmin />
 
       <div className="zy-legacy mt-10">

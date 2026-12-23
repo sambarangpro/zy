@@ -9,12 +9,14 @@
 // ==========================================================
 import { useSyncExternalStore } from 'react'
 import type { RailSound } from '@/components/ui/product-rail-gallery'
+import { CLOUD_LATE_EVENT } from '@/lib/cloud'
+import { publishedVolume, siteVolume } from '@/lib/site'
 import soundFile from './rack-sounds.mp3'
 
 const KEY = 'zy_rack_sound'
 const RATE = 44_100
-/** Dipilih pemilik dengan telinga (paling pelan dari 5 pilihan). */
-const VOLUME = 0.05
+/** Keras pada volume 100%. */
+const LOUDEST = 0.6
 
 // ---------- Hidup / mati ----------
 
@@ -54,6 +56,37 @@ export function setRackSound(next: boolean) {
     slide(0, 0)
     void engine?.ctx.suspend()
   }
+}
+
+// ---------- Volume (diatur di Dasbor Admin, sama untuk semua pengunjung) ----------
+
+let volume = publishedVolume
+/** Telinga menangkap keras secara bertingkat: dengan kuadrat, tiap langkah penggeser terasa sama besarnya. */
+const loudness = () => LOUDEST * (volume / 100) ** 2
+
+/** Volume rak sekarang, 0 (mati) sampai 100. */
+export function useRackVolume() {
+  return useSyncExternalStore(
+    (fn) => {
+      listeners.add(fn)
+      return () => listeners.delete(fn)
+    },
+    () => volume,
+  )
+}
+
+export function setRackVolume(next: number) {
+  if (next === volume) return
+  volume = next
+  if (engine) engine.out.gain.value = loudness()
+  listeners.forEach((fn) => fn())
+}
+
+/** Contoh bunyi untuk pengaturan volume: kain tersentuh, lalu gantungan beradu. */
+export async function sampleRackSound() {
+  await waking
+  playRail({ type: 'touch', pan: 0 })
+  window.setTimeout(() => playRail({ type: 'end', strength: 0.8, pan: 0 }), 500)
 }
 
 // ---------- Potongan rekaman ----------
@@ -155,7 +188,7 @@ function draw(from: Bank, name: Name) {
 
 // ---------- Mesin suara ----------
 
-type Engine = { ctx: AudioContext; out: AudioNode; slideGain: GainNode; slidePan: StereoPannerNode }
+type Engine = { ctx: AudioContext; out: GainNode; slideGain: GainNode; slidePan: StereoPannerNode }
 
 let engine: Engine | null = null
 
@@ -168,7 +201,7 @@ function start(): Engine | null {
   if (session) session.type = 'ambient'
   const ctx = new Ctx()
   const master = ctx.createGain()
-  master.gain.value = VOLUME
+  master.gain.value = loudness()
   // Tanpa penyeimbang otomatis (compressor): alat itu mengeraskan ekor bunyi sehingga terdengar bergema
   master.connect(ctx.destination)
   const slideGain = ctx.createGain()
@@ -199,18 +232,22 @@ let waking: Promise<unknown> | null = null
 export function armRackSound() {
   const gestures = ['pointerdown', 'pointerup', 'touchend', 'click', 'keydown']
   const onGesture = () => {
-    if (on && (engine?.ctx.state !== 'running' || !bank)) wake()
+    if (on && volume && (engine?.ctx.state !== 'running' || !bank)) wake()
   }
   const onHide = () => {
     if (document.visibilityState === 'hidden') void engine?.ctx.suspend()
     else if (on) void engine?.ctx.resume().catch(() => {})
   }
-  // Ditunda sebentar supaya tidak berebut jaringan dengan foto rak
-  const early = window.setTimeout(() => on && void load(), 1500)
+  const follow = () => void siteVolume().then(setRackVolume)
+  follow()
+  window.addEventListener(CLOUD_LATE_EVENT, follow)
+  // Ditunda sebentar supaya tidak berebut jaringan dengan foto rak; volume 0 = tidak perlu diunduh
+  const early = window.setTimeout(() => void siteVolume().then((v) => void (on && v && load())), 1500)
   gestures.forEach((g) => window.addEventListener(g, onGesture, { capture: true, passive: true }))
   document.addEventListener('visibilitychange', onHide)
   return () => {
     window.clearTimeout(early)
+    window.removeEventListener(CLOUD_LATE_EVENT, follow)
     gestures.forEach((g) => window.removeEventListener(g, onGesture, { capture: true }))
     document.removeEventListener('visibilitychange', onHide)
     slide(0, 0)
@@ -279,7 +316,7 @@ function slide(speed: number, pan: number) {
 let holdUntil = 0
 
 export function playRail(sound: RailSound) {
-  if (!on || !engine) return
+  if (!on || !volume || !engine) return
   if (engine.ctx.state !== 'running' || !bank) {
     // Ketukan pertama sekaligus membangunkan suara: bunyinya menyusul begitu suara siap
     const asked = performance.now()

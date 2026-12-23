@@ -113,7 +113,7 @@ function mockupPersistencePlugin() {
         })
       })
 
-      // Setelan situs (tema) dari Dasbor Admin -> src/config/site.json (ikut terbit setelah commit).
+      // Setelan situs (tema, volume rak) dari Dasbor Admin -> src/config/site.json (ikut terbit setelah commit).
       server.middlewares.use('/api/site', (req: any, res: any) => {
         if (req.method !== 'POST') {
           res.statusCode = 405
@@ -128,8 +128,9 @@ function mockupPersistencePlugin() {
           try {
             const parsed = JSON.parse(body)
             if (!['monokrom', 'oranye'].includes(parsed?.theme)) throw new Error('Tema tidak dikenal')
+            if (!(parsed.volume >= 0 && parsed.volume <= 100)) throw new Error('Volume tidak dikenal')
             const file = path.resolve(__dirname, 'src', 'config', 'site.json')
-            fs.writeFileSync(file, JSON.stringify({ theme: parsed.theme }, null, 2) + '\n', 'utf-8')
+            fs.writeFileSync(file, JSON.stringify({ theme: parsed.theme, volume: Math.round(parsed.volume) }, null, 2) + '\n', 'utf-8')
             res.setHeader('Content-Type', 'application/json')
             res.end(JSON.stringify({ success: true }))
           } catch (err: any) {
