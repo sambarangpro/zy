@@ -139,6 +139,21 @@ export interface PocketPrices {
   locks?: Partial<Record<string, number>>
 }
 
+/** Rompi: tambahan harga per pcs untuk pilihannya, diisi di Dasbor Admin. Kosong = Rp 0. */
+export interface VestPrices {
+  /** Menurut jenis kain (info.kain.pilihan[].id). */
+  fabrics?: Partial<Record<string, number>>
+  hood?: number
+  /** Belahan V terbalik. */
+  slit?: number
+  /** Ventilasi punggung (jenis mana pun). */
+  vent?: number
+  /** Per bis / pita di badan, menurut bahannya ('kain' | 'nilon' | 'garis' | 'reflektif'). */
+  tapes?: Partial<Record<string, number>>
+  /** Reflektif di tepi, per letak ('leher' | 'lengan' | 'bawah' | 'saku'). */
+  edges?: Partial<Record<string, number>>
+}
+
 /** Ukuran satu foto sisi pada model badan (semua dalam pecahan 0–1). */
 export interface RigView {
   /** Garis tengah badan (pecahan lebar foto). */
@@ -209,6 +224,8 @@ export interface MockupTemplate {
   bisPrices?: BisPrices
   /** Jas almamater: harga saku tambahan & pengunci tutupnya. */
   pocketPrices?: PocketPrices
+  /** Rompi: tambahan harga kain, kupluk, belahan, ventilasi, bis & pita. */
+  vestPrices?: VestPrices
   /** Model 3D: tambahan harga kain lebih dari satu warna per pcs. Kosong = Rp 0. */
   colorPrices?: ColorPrices
   /** Katalog model & varian (pop-up rak → "Lihat katalog"). Path "/catalog/…" atau data URL (belum terbit). */

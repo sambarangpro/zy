@@ -1,9 +1,9 @@
 // ==========================================================
-// Mengubah saku lewat penampil 3D (jas almamater). Penampil yang menentukan letak sahnya
+// Mengubah saku lewat penampil 3D (jas almamater, rompi). Penampil yang menentukan letak sahnya
 // (tidak menabrak saku lain, lapel, kancing, atau jahitan); hasilnya disalin ke desain.
 // ==========================================================
 import type { DesignLayer, DesignPockets, PocketEntry } from '@/lib/design'
-import { cmToLayer, layerCm, sidePolaOf, SIDE_POLA, type Model3DSpec, type PocketSpot, type Viewer3D } from '@/lib/model3d'
+import { cmToLayer, layerCm, POLA_SIDE, polaFor, sidePolaOf, type Model3DSpec, type PocketSpot, type Viewer3D } from '@/lib/model3d'
 
 const round = (v: number, d = 100) => Math.round(v * d) / d
 
@@ -69,7 +69,7 @@ export function startPocket(v: Viewer3D, model: Model3DSpec, layers: DesignLayer
   const logos = layers.flatMap((l): CarriedLogo[] => {
     if (l.type === 'pita') return []
     const { cx, cy } = layerCm(model, l)
-    const index = spots.findIndex((s) => sidePolaOf(s.pola) === SIDE_POLA[l.side] && inside(s.tapak, cx, cy))
+    const index = spots.findIndex((s) => sidePolaOf(s.pola) === polaFor(model, l.side) && inside(s.tapak, cx, cy))
     return index < 0 ? [] : [{ layerId: l.id, index, count: spots.length, spot: spots[index]!, x: cx, y: cy, rotation: l.rotation }]
   })
   return { id, entry, logos }
@@ -86,8 +86,9 @@ export function carryLogos(v: Viewer3D, model: Model3DSpec, start: PocketStart):
     const r = (turn * Math.PI) / 180
     const dx = c.x - c.spot.x
     const dy = c.y - c.spot.y
-    const at = cmToLayer(model, 'front', s.x + dx * Math.cos(r) - dy * Math.sin(r), s.y + dx * Math.sin(r) + dy * Math.cos(r))
-    out.set(c.layerId, { side: 'front', ...at, rotation: round(c.rotation + turn, 10) })
+    const side = POLA_SIDE[s.pola] ?? 'front'
+    const at = cmToLayer(model, side, s.x + dx * Math.cos(r) - dy * Math.sin(r), s.y + dx * Math.sin(r) + dy * Math.cos(r))
+    out.set(c.layerId, { side, ...at, rotation: round(c.rotation + turn, 10) })
   }
   return out
 }

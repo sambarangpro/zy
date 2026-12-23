@@ -1,0 +1,5074 @@
+{
+ "nama": "Rompi lapangan (utility vest) unisex, gaya ghost mannequin",
+ "versi": "1.5",
+ "ukuran": {
+  "nama": "L",
+  "lebar_dada_cm": 55.9,
+  "panjang_badan_cm": 68.1,
+  "lebar_bahu_cm": 44.3,
+  "lebar_bawah_cm": 56.0,
+  "keliling_lubang_lengan_cm": 64.6
+ },
+ "model": {
+  "glb": "rompi_v.glb",
+  "glb_draco": "rompi_v_draco.glb",
+  "skala": "1 unit = 1 meter",
+  "segitiga": 425838,
+  "vertex": 214352
+ },
+ "kerah": {
+  "bawaan": "v",
+  "pilihan": [
+   {
+    "id": "v",
+    "nama": "Kerah V",
+    "keterangan": "Leher V tanpa daun kerah, tepinya dilapis.",
+    "gambar": "gambar_kerah/v.jpg",
+    "punya_kerah": false,
+    "area_cetak": [
+     {
+      "id": "dada_atas_kiri",
+      "nama": "Dada Atas Kiri (9×6 cm)",
+      "pola": "depan_kiri",
+      "x_cm": 41.55,
+      "y_cm": 19.9,
+      "w_cm": 9.0,
+      "h_cm": 6.0
+     },
+     {
+      "id": "dada_atas_kanan",
+      "nama": "Dada Atas Kanan (9×6 cm)",
+      "pola": "depan_kanan",
+      "x_cm": 14.06,
+      "y_cm": 19.9,
+      "w_cm": 9.0,
+      "h_cm": 6.0
+     },
+     {
+      "id": "dada_kiri",
+      "nama": "Dada Kiri (12,5×11 cm)",
+      "pola": "depan_kiri",
+      "x_cm": 38.73,
+      "y_cm": 30.73,
+      "w_cm": 12.5,
+      "h_cm": 11.0
+     },
+     {
+      "id": "dada_kanan",
+      "nama": "Dada Kanan (12,5×11 cm)",
+      "pola": "depan_kanan",
+      "x_cm": 13.38,
+      "y_cm": 30.73,
+      "w_cm": 12.5,
+      "h_cm": 11.0
+     },
+     {
+      "id": "bawah_kiri",
+      "nama": "Depan Bawah Kiri (15×15 cm)",
+      "pola": "depan_kiri",
+      "x_cm": 38.45,
+      "y_cm": 53.82,
+      "w_cm": 15.0,
+      "h_cm": 15.0
+     },
+     {
+      "id": "bawah_kanan",
+      "nama": "Depan Bawah Kanan (15×15 cm)",
+      "pola": "depan_kanan",
+      "x_cm": 11.16,
+      "y_cm": 53.82,
+      "w_cm": 15.0,
+      "h_cm": 15.0
+     },
+     {
+      "id": "punggung_atas",
+      "nama": "Punggung Atas (28×9 cm)",
+      "pola": "belakang",
+      "x_cm": 78.52,
+      "y_cm": 11.89,
+      "w_cm": 28.0,
+      "h_cm": 9.0
+     },
+     {
+      "id": "punggung",
+      "nama": "Punggung (30×30 cm)",
+      "pola": "belakang",
+      "x_cm": 77.52,
+      "y_cm": 23.96,
+      "w_cm": 30.0,
+      "h_cm": 30.0
+     },
+     {
+      "id": "punggung_bawah",
+      "nama": "Punggung Bawah (30×12 cm)",
+      "pola": "belakang",
+      "x_cm": 77.52,
+      "y_cm": 55.46,
+      "w_cm": 30.0,
+      "h_cm": 12.0
+     }
+    ],
+    "lidah": {
+     "ukuran": {
+      "panjang_cm": 12.4,
+      "lebar_cm": 4.5
+     }
+    }
+   },
+   {
+    "id": "bulat",
+    "nama": "Kerah O",
+    "keterangan": "Leher bulat tanpa daun kerah, tepinya dilapis, ritsleting sampai garis leher.",
+    "gambar": "gambar_kerah/bulat.jpg",
+    "punya_kerah": false,
+    "area_cetak": [
+     {
+      "id": "dada_atas_kiri",
+      "nama": "Dada Atas Kiri (12,5×9 cm)",
+      "pola": "depan_kiri",
+      "x_cm": 38.6,
+      "y_cm": 16.57,
+      "w_cm": 12.5,
+      "h_cm": 9.0
+     },
+     {
+      "id": "dada_atas_kanan",
+      "nama": "Dada Atas Kanan (12,5×9 cm)",
+      "pola": "depan_kanan",
+      "x_cm": 13.51,
+      "y_cm": 16.57,
+      "w_cm": 12.5,
+      "h_cm": 9.0
+     },
+     {
+      "id": "dada_kiri",
+      "nama": "Dada Kiri (12,5×11 cm)",
+      "pola": "depan_kiri",
+      "x_cm": 38.73,
+      "y_cm": 30.73,
+      "w_cm": 12.5,
+      "h_cm": 11.0
+     },
+     {
+      "id": "dada_kanan",
+      "nama": "Dada Kanan (12,5×11 cm)",
+      "pola": "depan_kanan",
+      "x_cm": 13.38,
+      "y_cm": 30.73,
+      "w_cm": 12.5,
+      "h_cm": 11.0
+     },
+     {
+      "id": "bawah_kiri",
+      "nama": "Depan Bawah Kiri (15×15 cm)",
+      "pola": "depan_kiri",
+      "x_cm": 38.45,
+      "y_cm": 53.82,
+      "w_cm": 15.0,
+      "h_cm": 15.0
+     },
+     {
+      "id": "bawah_kanan",
+      "nama": "Depan Bawah Kanan (15×15 cm)",
+      "pola": "depan_kanan",
+      "x_cm": 11.16,
+      "y_cm": 53.82,
+      "w_cm": 15.0,
+      "h_cm": 15.0
+     },
+     {
+      "id": "punggung_atas",
+      "nama": "Punggung Atas (28×9 cm)",
+      "pola": "belakang",
+      "x_cm": 78.52,
+      "y_cm": 12.26,
+      "w_cm": 28.0,
+      "h_cm": 9.0
+     },
+     {
+      "id": "punggung",
+      "nama": "Punggung (30×30 cm)",
+      "pola": "belakang",
+      "x_cm": 77.52,
+      "y_cm": 23.96,
+      "w_cm": 30.0,
+      "h_cm": 30.0
+     },
+     {
+      "id": "punggung_bawah",
+      "nama": "Punggung Bawah (30×12 cm)",
+      "pola": "belakang",
+      "x_cm": 77.52,
+      "y_cm": 55.46,
+      "w_cm": 30.0,
+      "h_cm": 12.0
+     }
+    ],
+    "lidah": {
+     "ukuran": {
+      "panjang_cm": 12.9,
+      "lebar_cm": 4.5
+     }
+    }
+   },
+   {
+    "id": "tegak",
+    "nama": "Kerah tinggi",
+    "keterangan": "Kerah berdiri mengelilingi leher, tingginya bisa diatur 2 sampai 5 cm.",
+    "gambar": "gambar_kerah/tegak.jpg",
+    "punya_kerah": true,
+    "area_cetak": [
+     {
+      "id": "dada_atas_kiri",
+      "nama": "Dada Atas Kiri (14×9 cm)",
+      "pola": "depan_kiri",
+      "x_cm": 35.99,
+      "y_cm": 16.96,
+      "w_cm": 14.0,
+      "h_cm": 9.0
+     },
+     {
+      "id": "dada_atas_kanan",
+      "nama": "Dada Atas Kanan (14×9 cm)",
+      "pola": "depan_kanan",
+      "x_cm": 14.62,
+      "y_cm": 16.96,
+      "w_cm": 14.0,
+      "h_cm": 9.0
+     },
+     {
+      "id": "dada_kiri",
+      "nama": "Dada Kiri (12,5×11 cm)",
+      "pola": "depan_kiri",
+      "x_cm": 38.73,
+      "y_cm": 30.73,
+      "w_cm": 12.5,
+      "h_cm": 11.0
+     },
+     {
+      "id": "dada_kanan",
+      "nama": "Dada Kanan (12,5×11 cm)",
+      "pola": "depan_kanan",
+      "x_cm": 13.38,
+      "y_cm": 30.73,
+      "w_cm": 12.5,
+      "h_cm": 11.0
+     },
+     {
+      "id": "bawah_kiri",
+      "nama": "Depan Bawah Kiri (15×15 cm)",
+      "pola": "depan_kiri",
+      "x_cm": 38.45,
+      "y_cm": 53.82,
+      "w_cm": 15.0,
+      "h_cm": 15.0
+     },
+     {
+      "id": "bawah_kanan",
+      "nama": "Depan Bawah Kanan (15×15 cm)",
+      "pola": "depan_kanan",
+      "x_cm": 11.16,
+      "y_cm": 53.82,
+      "w_cm": 15.0,
+      "h_cm": 15.0
+     },
+     {
+      "id": "punggung_atas",
+      "nama": "Punggung Atas (28×13 cm)",
+      "pola": "belakang",
+      "x_cm": 78.52,
+      "y_cm": 8.26,
+      "w_cm": 28.0,
+      "h_cm": 13.0
+     },
+     {
+      "id": "punggung",
+      "nama": "Punggung (30×30 cm)",
+      "pola": "belakang",
+      "x_cm": 77.52,
+      "y_cm": 23.96,
+      "w_cm": 30.0,
+      "h_cm": 30.0
+     },
+     {
+      "id": "punggung_bawah",
+      "nama": "Punggung Bawah (30×12 cm)",
+      "pola": "belakang",
+      "x_cm": 77.52,
+      "y_cm": 55.46,
+      "w_cm": 30.0,
+      "h_cm": 12.0
+     }
+    ],
+    "tinggi": {
+     "min_cm": 2.0,
+     "maks_cm": 5.0,
+     "langkah_cm": 0.5,
+     "bawaan_cm": 5.0,
+     "ritsleting_di_atas_cm": 3.0
+    },
+    "lidah": {
+     "ukuran": {
+      "panjang_cm": 15.7,
+      "lebar_cm": 4.5
+     }
+    }
+   },
+   {
+    "id": "reguler",
+    "nama": "Kerah kemeja",
+    "keterangan": "Kerah lipat berujung lancip seperti kemeja, ritsleting sampai pangkal kerah.",
+    "gambar": "gambar_kerah/reguler.jpg",
+    "punya_kerah": true,
+    "area_cetak": [
+     {
+      "id": "dada_atas_kiri",
+      "nama": "Dada Atas Kiri (13,5×8,5 cm)",
+      "pola": "depan_kiri",
+      "x_cm": 36.19,
+      "y_cm": 17.48,
+      "w_cm": 13.5,
+      "h_cm": 8.5
+     },
+     {
+      "id": "dada_atas_kanan",
+      "nama": "Dada Atas Kanan (13,5×8,5 cm)",
+      "pola": "depan_kanan",
+      "x_cm": 14.92,
+      "y_cm": 17.48,
+      "w_cm": 13.5,
+      "h_cm": 8.5
+     },
+     {
+      "id": "dada_kiri",
+      "nama": "Dada Kiri (12,5×11 cm)",
+      "pola": "depan_kiri",
+      "x_cm": 38.73,
+      "y_cm": 30.73,
+      "w_cm": 12.5,
+      "h_cm": 11.0
+     },
+     {
+      "id": "dada_kanan",
+      "nama": "Dada Kanan (12,5×11 cm)",
+      "pola": "depan_kanan",
+      "x_cm": 13.38,
+      "y_cm": 30.73,
+      "w_cm": 12.5,
+      "h_cm": 11.0
+     },
+     {
+      "id": "bawah_kiri",
+      "nama": "Depan Bawah Kiri (15×15 cm)",
+      "pola": "depan_kiri",
+      "x_cm": 38.45,
+      "y_cm": 53.82,
+      "w_cm": 15.0,
+      "h_cm": 15.0
+     },
+     {
+      "id": "bawah_kanan",
+      "nama": "Depan Bawah Kanan (15×15 cm)",
+      "pola": "depan_kanan",
+      "x_cm": 11.16,
+      "y_cm": 53.82,
+      "w_cm": 15.0,
+      "h_cm": 15.0
+     },
+     {
+      "id": "punggung_atas",
+      "nama": "Punggung Atas (28×12 cm)",
+      "pola": "belakang",
+      "x_cm": 78.52,
+      "y_cm": 9.26,
+      "w_cm": 28.0,
+      "h_cm": 12.0
+     },
+     {
+      "id": "punggung",
+      "nama": "Punggung (30×30 cm)",
+      "pola": "belakang",
+      "x_cm": 77.52,
+      "y_cm": 23.96,
+      "w_cm": 30.0,
+      "h_cm": 30.0
+     },
+     {
+      "id": "punggung_bawah",
+      "nama": "Punggung Bawah (30×12 cm)",
+      "pola": "belakang",
+      "x_cm": 77.52,
+      "y_cm": 55.46,
+      "w_cm": 30.0,
+      "h_cm": 12.0
+     }
+    ],
+    "lidah": {
+     "ukuran": {
+      "panjang_cm": 13.8,
+      "lebar_cm": 4.5
+     }
+    }
+   }
+  ]
+ },
+ "saku": {
+  "glb": "saku.glb",
+  "glb_draco": "saku_draco.glb",
+  "data": "saku.json",
+  "sela_cm": 0.3,
+  "jenis": [
+   {
+    "id": "b_dada",
+    "nama": "Saku dada rompi",
+    "nomor": null,
+    "keterangan": "Saku dada bawaan rompi: bertutup, lipit masuk di tengah.",
+    "gambar": "gambar_saku/b_dada.jpg",
+    "sudut": [
+     "bulat",
+     "miring",
+     "siku"
+    ],
+    "sudut_bawaan": "bulat",
+    "tutup": [],
+    "tutup_bawaan": null,
+    "kunci": [
+     "kancing",
+     "perekat",
+     "besi",
+     "tanpa"
+    ],
+    "kunci_bawaan": "kancing",
+    "arah": [],
+    "lipit": true,
+    "bayang": [
+     0.55,
+     0.7
+    ],
+    "ukuran": {
+     "pas": {
+      "nama": "Pas",
+      "lebar_cm": 13.2,
+      "tinggi_cm": 15.6
+     }
+    },
+    "bagian": [
+     [
+      "b_dada-badan-bulat-lipit",
+      "bulat lipit"
+     ],
+     [
+      "b_dada-badan-bulat-polos",
+      "bulat polos"
+     ],
+     [
+      "b_dada-badan-miring-lipit",
+      "miring lipit"
+     ],
+     [
+      "b_dada-badan-miring-polos",
+      "miring polos"
+     ],
+     [
+      "b_dada-badan-siku-lipit",
+      "siku lipit"
+     ],
+     [
+      "b_dada-badan-siku-polos",
+      "siku polos"
+     ],
+     [
+      "b_dada-tutup-bulat",
+      "bulat"
+     ],
+     [
+      "b_dada-tutup-bulat-dalam",
+      "bulat"
+     ],
+     [
+      "b_dada-kancing",
+      "kancing"
+     ],
+     [
+      "b_dada-jepret",
+      "besi"
+     ],
+     [
+      "b_dada-tutup-miring",
+      "miring"
+     ],
+     [
+      "b_dada-tutup-miring-dalam",
+      "miring"
+     ],
+     [
+      "b_dada-tutup-siku",
+      "siku"
+     ],
+     [
+      "b_dada-tutup-siku-dalam",
+      "siku"
+     ],
+     [
+      "b_dada-bis-bulat",
+      "bulat bertutup bis"
+     ],
+     [
+      "b_dada-bis-miring",
+      "miring bertutup bis"
+     ],
+     [
+      "b_dada-bis-siku",
+      "siku bertutup bis"
+     ]
+    ],
+    "bentuk": {
+     "bertutup": [
+      [
+       -6.8,
+       -7.8
+      ],
+      [
+       6.8,
+       -7.8
+      ],
+      [
+       6.8,
+       7.8
+      ],
+      [
+       -6.8,
+       7.8
+      ]
+     ],
+     "tanpa": [
+      [
+       -6.8,
+       -7.8
+      ],
+      [
+       6.8,
+       -7.8
+      ],
+      [
+       6.8,
+       7.8
+      ],
+      [
+       -6.8,
+       7.8
+      ]
+     ]
+    },
+    "dasar": [
+     13.2,
+     15.6,
+     5.0
+    ],
+    "batas": {
+     "lebar": [
+      8,
+      26
+     ],
+     "tinggi": [
+      8,
+      30
+     ]
+    },
+    "lentur": {
+     "x": [
+      [
+       0.9,
+       4.8,
+       1
+      ]
+     ],
+     "y": [
+      -5.9,
+      2.6
+     ],
+     "t": [
+      4.65,
+      6.7
+     ],
+     "h": 0.22,
+     "naik": 0.5
+    },
+    "area": {
+     "bertutup": [
+      [
+       -5.3,
+       -6.9
+      ],
+      [
+       5.3,
+       -6.9
+      ],
+      [
+       5.3,
+       2.4
+      ],
+      [
+       -5.3,
+       2.4
+      ]
+     ]
+    },
+    "tutup_y": [
+     2.8,
+     7.8
+    ]
+   },
+   {
+    "id": "b_bawah",
+    "nama": "Saku bawah rompi",
+    "nomor": null,
+    "keterangan": "Saku bawah bawaan rompi: besar, tutup lebar, lipit kotak di tengah.",
+    "gambar": "gambar_saku/b_bawah.jpg",
+    "sudut": [
+     "bulat",
+     "miring",
+     "siku"
+    ],
+    "sudut_bawaan": "bulat",
+    "tutup": [],
+    "tutup_bawaan": null,
+    "kunci": [
+     "kancing",
+     "perekat",
+     "besi",
+     "tanpa"
+    ],
+    "kunci_bawaan": "tanpa",
+    "arah": [],
+    "lipit": true,
+    "bayang": [
+     0.6,
+     0.8
+    ],
+    "ukuran": {
+     "pas": {
+      "nama": "Pas",
+      "lebar_cm": 18.0,
+      "tinggi_cm": 19.6
+     }
+    },
+    "bagian": [
+     [
+      "b_bawah-badan-bulat-lipit",
+      "bulat lipit"
+     ],
+     [
+      "b_bawah-badan-bulat-polos",
+      "bulat polos"
+     ],
+     [
+      "b_bawah-badan-miring-lipit",
+      "miring lipit"
+     ],
+     [
+      "b_bawah-badan-miring-polos",
+      "miring polos"
+     ],
+     [
+      "b_bawah-badan-siku-lipit",
+      "siku lipit"
+     ],
+     [
+      "b_bawah-badan-siku-polos",
+      "siku polos"
+     ],
+     [
+      "b_bawah-tutup-bulat",
+      "bulat"
+     ],
+     [
+      "b_bawah-tutup-bulat-dalam",
+      "bulat"
+     ],
+     [
+      "b_bawah-kancing",
+      "kancing"
+     ],
+     [
+      "b_bawah-jepret",
+      "besi"
+     ],
+     [
+      "b_bawah-tutup-miring",
+      "miring"
+     ],
+     [
+      "b_bawah-tutup-miring-dalam",
+      "miring"
+     ],
+     [
+      "b_bawah-tutup-siku",
+      "siku"
+     ],
+     [
+      "b_bawah-tutup-siku-dalam",
+      "siku"
+     ],
+     [
+      "b_bawah-bis-bulat",
+      "bulat bertutup bis"
+     ],
+     [
+      "b_bawah-bis-miring",
+      "miring bertutup bis"
+     ],
+     [
+      "b_bawah-bis-siku",
+      "siku bertutup bis"
+     ]
+    ],
+    "bentuk": {
+     "bertutup": [
+      [
+       -9.2,
+       -9.8
+      ],
+      [
+       9.2,
+       -9.8
+      ],
+      [
+       9.2,
+       9.8
+      ],
+      [
+       -9.2,
+       9.8
+      ]
+     ],
+     "tanpa": [
+      [
+       -9.2,
+       -9.8
+      ],
+      [
+       9.2,
+       -9.8
+      ],
+      [
+       9.2,
+       9.8
+      ],
+      [
+       -9.2,
+       9.8
+      ]
+     ]
+    },
+    "dasar": [
+     18.0,
+     19.6,
+     6.2
+    ],
+    "batas": {
+     "lebar": [
+      10,
+      26
+     ],
+     "tinggi": [
+      9,
+      30
+     ]
+    },
+    "lentur": {
+     "x": [
+      [
+       0.3,
+       1.4,
+       0.22
+      ],
+      [
+       2.7,
+       6.7,
+       0.78
+      ]
+     ],
+     "y": [
+      -7.4,
+      3.4
+     ],
+     "t": [
+      5.95,
+      8.7
+     ],
+     "h": 0.22,
+     "naik": 0.5
+    },
+    "area": {
+     "bertutup": [
+      [
+       -7.7,
+       -8.9
+      ],
+      [
+       7.7,
+       -8.9
+      ],
+      [
+       7.7,
+       3.2
+      ],
+      [
+       -7.7,
+       3.2
+      ]
+     ]
+    },
+    "tutup_y": [
+     3.6,
+     9.8
+    ]
+   },
+   {
+    "id": "b_rits",
+    "nama": "Ritsleting tipis",
+    "nomor": null,
+    "keterangan": "Bukaan ritsleting bawaan rompi, kantongnya di dalam.",
+    "gambar": "gambar_saku/b_rits.jpg",
+    "sudut": [],
+    "sudut_bawaan": null,
+    "tutup": [],
+    "tutup_bawaan": null,
+    "kunci": [],
+    "kunci_bawaan": null,
+    "arah": [
+     "mendatar",
+     "tegak"
+    ],
+    "lipit": false,
+    "bayang": [
+     0.3,
+     0.4
+    ],
+    "ukuran": {
+     "pas": {
+      "nama": "Pas",
+      "lebar_cm": 15.8,
+      "tinggi_cm": 2.5
+     }
+    },
+    "bagian": [
+     [
+      "b_rits-badan",
+      ""
+     ],
+     [
+      "b_rits-pita",
+      ""
+     ],
+     [
+      "b_rits-gigi",
+      ""
+     ],
+     [
+      "b_rits-kepala",
+      "mendatar"
+     ],
+     [
+      "b_rits-kepala-tegak",
+      "tegak"
+     ]
+    ],
+    "bentuk": {
+     "bertutup": [
+      [
+       -8.83,
+       -1.25
+      ],
+      [
+       8.83,
+       -1.25
+      ],
+      [
+       8.83,
+       1.25
+      ],
+      [
+       -8.83,
+       1.25
+      ]
+     ],
+     "tanpa": [
+      [
+       -8.83,
+       -1.25
+      ],
+      [
+       8.83,
+       -1.25
+      ],
+      [
+       8.83,
+       1.25
+      ],
+      [
+       -8.83,
+       1.25
+      ]
+     ]
+    },
+    "dasar": [
+     15.8,
+     2.5,
+     0
+    ],
+    "batas": {
+     "lebar": [
+      8,
+      23
+     ],
+     "tinggi": null
+    },
+    "lentur": {
+     "x": [
+      [
+       0.4,
+       6.4,
+       1
+      ]
+     ],
+     "naik": 0.5
+    }
+   },
+   {
+    "id": "tempel",
+    "nama": "Saku tempel",
+    "nomor": 1,
+    "keterangan": "Kain dijahit di luar, atasnya terbuka.",
+    "gambar": "gambar_saku/tempel.jpg",
+    "sudut": [
+     "bulat",
+     "miring",
+     "siku"
+    ],
+    "sudut_bawaan": "bulat",
+    "tutup": [
+     "ada",
+     "tanpa"
+    ],
+    "tutup_bawaan": "tanpa",
+    "kunci": [
+     "kancing",
+     "perekat",
+     "besi",
+     "tanpa"
+    ],
+    "kunci_bawaan": "kancing",
+    "arah": [],
+    "lipit": false,
+    "bayang": [
+     0.5,
+     0.7
+    ],
+    "ukuran": {
+     "kecil": {
+      "nama": "Kecil",
+      "lebar_cm": 12.8,
+      "tinggi_cm": 15.4
+     },
+     "besar": {
+      "nama": "Besar",
+      "lebar_cm": 17.6,
+      "tinggi_cm": 19.6
+     }
+    },
+    "bagian": [
+     [
+      "tempel-badan-bulat-tanpa",
+      "bulat tanpa"
+     ],
+     [
+      "tempel-badan-bulat-tanpa-dalam",
+      "bulat tanpa"
+     ],
+     [
+      "tempel-badan-bulat-bertutup",
+      "bulat bertutup"
+     ],
+     [
+      "tempel-badan-miring-tanpa",
+      "miring tanpa"
+     ],
+     [
+      "tempel-badan-miring-tanpa-dalam",
+      "miring tanpa"
+     ],
+     [
+      "tempel-badan-miring-bertutup",
+      "miring bertutup"
+     ],
+     [
+      "tempel-badan-siku-tanpa",
+      "siku tanpa"
+     ],
+     [
+      "tempel-badan-siku-tanpa-dalam",
+      "siku tanpa"
+     ],
+     [
+      "tempel-badan-siku-bertutup",
+      "siku bertutup"
+     ],
+     [
+      "tempel-kancing",
+      "bertutup kancing"
+     ],
+     [
+      "tempel-jepret",
+      "bertutup besi"
+     ],
+     [
+      "tempel-tutup-bulat",
+      "bulat bertutup"
+     ],
+     [
+      "tempel-tutup-bulat-dalam",
+      "bulat bertutup"
+     ],
+     [
+      "tempel-tutup-miring",
+      "miring bertutup"
+     ],
+     [
+      "tempel-tutup-miring-dalam",
+      "miring bertutup"
+     ],
+     [
+      "tempel-tutup-siku",
+      "siku bertutup"
+     ],
+     [
+      "tempel-tutup-siku-dalam",
+      "siku bertutup"
+     ],
+     [
+      "tempel-bis-bulat",
+      "bulat bertutup bis"
+     ],
+     [
+      "tempel-bis-miring",
+      "miring bertutup bis"
+     ],
+     [
+      "tempel-bis-siku",
+      "siku bertutup bis"
+     ]
+    ],
+    "bentuk": {
+     "bertutup": [
+      [
+       -7.9,
+       -8.75
+      ],
+      [
+       7.9,
+       -8.75
+      ],
+      [
+       7.9,
+       8.75
+      ],
+      [
+       -7.9,
+       8.75
+      ]
+     ],
+     "tanpa": [
+      [
+       -7.6,
+       -8.75
+      ],
+      [
+       7.6,
+       -8.75
+      ],
+      [
+       7.6,
+       7.55
+      ],
+      [
+       -7.6,
+       7.55
+      ]
+     ]
+    },
+    "dasar": [
+     15.2,
+     17.5,
+     5.4
+    ],
+    "batas": {
+     "lebar": [
+      8,
+      26
+     ],
+     "tinggi": [
+      8,
+      30
+     ]
+    },
+    "lentur": {
+     "x": [
+      [
+       0.2,
+       5.7,
+       1
+      ]
+     ],
+     "y": [
+      -6.85,
+      3.15
+     ],
+     "y0": [
+      -6.85,
+      5.05
+     ],
+     "t": [
+      5.2,
+      7.65
+     ],
+     "h": 0.22,
+     "naik": 0.5
+    },
+    "area": {
+     "bertutup": [
+      [
+       -6.5,
+       -7.65
+      ],
+      [
+       6.5,
+       -7.65
+      ],
+      [
+       6.5,
+       2.95
+      ],
+      [
+       -6.5,
+       2.95
+      ]
+     ],
+     "tanpa": [
+      [
+       -6.5,
+       -7.65
+      ],
+      [
+       6.5,
+       -7.65
+      ],
+      [
+       6.5,
+       4.95
+      ],
+      [
+       -6.5,
+       4.95
+      ]
+     ]
+    },
+    "tanpa_kurang": 1.2,
+    "tutup_y": [
+     3.35,
+     8.75
+    ]
+   },
+   {
+    "id": "tempel_tutup",
+    "nama": "Saku tempel bertutup",
+    "nomor": 2,
+    "keterangan": "Saku tempel dengan tutup.",
+    "gambar": "gambar_saku/tempel_tutup.jpg",
+    "sudut": [
+     "bulat",
+     "miring",
+     "siku"
+    ],
+    "sudut_bawaan": "miring",
+    "tutup": [
+     "ada",
+     "tanpa"
+    ],
+    "tutup_bawaan": "ada",
+    "kunci": [
+     "kancing",
+     "perekat",
+     "besi",
+     "tanpa"
+    ],
+    "kunci_bawaan": "kancing",
+    "arah": [],
+    "lipit": false,
+    "bayang": [
+     0.55,
+     0.7
+    ],
+    "ukuran": {
+     "kecil": {
+      "nama": "Kecil",
+      "lebar_cm": 12.8,
+      "tinggi_cm": 15.4
+     },
+     "besar": {
+      "nama": "Besar",
+      "lebar_cm": 17.6,
+      "tinggi_cm": 19.6
+     }
+    },
+    "bagian": [
+     [
+      "tempel-badan-bulat-tanpa",
+      "bulat tanpa"
+     ],
+     [
+      "tempel-badan-bulat-tanpa-dalam",
+      "bulat tanpa"
+     ],
+     [
+      "tempel-badan-bulat-bertutup",
+      "bulat bertutup"
+     ],
+     [
+      "tempel-badan-miring-tanpa",
+      "miring tanpa"
+     ],
+     [
+      "tempel-badan-miring-tanpa-dalam",
+      "miring tanpa"
+     ],
+     [
+      "tempel-badan-miring-bertutup",
+      "miring bertutup"
+     ],
+     [
+      "tempel-badan-siku-tanpa",
+      "siku tanpa"
+     ],
+     [
+      "tempel-badan-siku-tanpa-dalam",
+      "siku tanpa"
+     ],
+     [
+      "tempel-badan-siku-bertutup",
+      "siku bertutup"
+     ],
+     [
+      "tempel-kancing",
+      "bertutup kancing"
+     ],
+     [
+      "tempel-jepret",
+      "bertutup besi"
+     ],
+     [
+      "tempel-tutup-bulat",
+      "bulat bertutup"
+     ],
+     [
+      "tempel-tutup-bulat-dalam",
+      "bulat bertutup"
+     ],
+     [
+      "tempel-tutup-miring",
+      "miring bertutup"
+     ],
+     [
+      "tempel-tutup-miring-dalam",
+      "miring bertutup"
+     ],
+     [
+      "tempel-tutup-siku",
+      "siku bertutup"
+     ],
+     [
+      "tempel-tutup-siku-dalam",
+      "siku bertutup"
+     ],
+     [
+      "tempel-bis-bulat",
+      "bulat bertutup bis"
+     ],
+     [
+      "tempel-bis-miring",
+      "miring bertutup bis"
+     ],
+     [
+      "tempel-bis-siku",
+      "siku bertutup bis"
+     ]
+    ],
+    "bentuk": {
+     "bertutup": [
+      [
+       -7.9,
+       -8.75
+      ],
+      [
+       7.9,
+       -8.75
+      ],
+      [
+       7.9,
+       8.75
+      ],
+      [
+       -7.9,
+       8.75
+      ]
+     ],
+     "tanpa": [
+      [
+       -7.6,
+       -8.75
+      ],
+      [
+       7.6,
+       -8.75
+      ],
+      [
+       7.6,
+       7.55
+      ],
+      [
+       -7.6,
+       7.55
+      ]
+     ]
+    },
+    "dasar": [
+     15.2,
+     17.5,
+     5.4
+    ],
+    "batas": {
+     "lebar": [
+      8,
+      26
+     ],
+     "tinggi": [
+      8,
+      30
+     ]
+    },
+    "lentur": {
+     "x": [
+      [
+       0.2,
+       5.7,
+       1
+      ]
+     ],
+     "y": [
+      -6.85,
+      3.15
+     ],
+     "y0": [
+      -6.85,
+      5.05
+     ],
+     "t": [
+      5.2,
+      7.65
+     ],
+     "h": 0.22,
+     "naik": 0.5
+    },
+    "area": {
+     "bertutup": [
+      [
+       -6.5,
+       -7.65
+      ],
+      [
+       6.5,
+       -7.65
+      ],
+      [
+       6.5,
+       2.95
+      ],
+      [
+       -6.5,
+       2.95
+      ]
+     ],
+     "tanpa": [
+      [
+       -6.5,
+       -7.65
+      ],
+      [
+       6.5,
+       -7.65
+      ],
+      [
+       6.5,
+       4.95
+      ],
+      [
+       -6.5,
+       4.95
+      ]
+     ]
+    },
+    "tanpa_kurang": 1.2,
+    "tutup_y": [
+     3.35,
+     8.75
+    ]
+   },
+   {
+    "id": "lipit",
+    "nama": "Saku lipit bertutup",
+    "nomor": 3,
+    "keterangan": "Bertutup, dengan lipit di tengah.",
+    "gambar": "gambar_saku/lipit.jpg",
+    "sudut": [
+     "bulat",
+     "miring",
+     "siku"
+    ],
+    "sudut_bawaan": "bulat",
+    "tutup": [
+     "ada",
+     "tanpa"
+    ],
+    "tutup_bawaan": "ada",
+    "kunci": [
+     "kancing",
+     "perekat",
+     "besi",
+     "tanpa"
+    ],
+    "kunci_bawaan": "kancing",
+    "arah": [],
+    "lipit": false,
+    "bayang": [
+     0.55,
+     0.7
+    ],
+    "ukuran": {
+     "kecil": {
+      "nama": "Kecil",
+      "lebar_cm": 12.8,
+      "tinggi_cm": 15.4
+     },
+     "besar": {
+      "nama": "Besar",
+      "lebar_cm": 17.6,
+      "tinggi_cm": 19.6
+     }
+    },
+    "bagian": [
+     [
+      "lipit-badan-bulat-tanpa",
+      "bulat tanpa"
+     ],
+     [
+      "lipit-badan-bulat-tanpa-dalam",
+      "bulat tanpa"
+     ],
+     [
+      "lipit-badan-bulat-bertutup",
+      "bulat bertutup"
+     ],
+     [
+      "lipit-badan-miring-tanpa",
+      "miring tanpa"
+     ],
+     [
+      "lipit-badan-miring-tanpa-dalam",
+      "miring tanpa"
+     ],
+     [
+      "lipit-badan-miring-bertutup",
+      "miring bertutup"
+     ],
+     [
+      "lipit-badan-siku-tanpa",
+      "siku tanpa"
+     ],
+     [
+      "lipit-badan-siku-tanpa-dalam",
+      "siku tanpa"
+     ],
+     [
+      "lipit-badan-siku-bertutup",
+      "siku bertutup"
+     ],
+     [
+      "lipit-kancing",
+      "bertutup kancing"
+     ],
+     [
+      "lipit-jepret",
+      "bertutup besi"
+     ],
+     [
+      "lipit-tutup-bulat",
+      "bulat bertutup"
+     ],
+     [
+      "lipit-tutup-bulat-dalam",
+      "bulat bertutup"
+     ],
+     [
+      "lipit-tutup-miring",
+      "miring bertutup"
+     ],
+     [
+      "lipit-tutup-miring-dalam",
+      "miring bertutup"
+     ],
+     [
+      "lipit-tutup-siku",
+      "siku bertutup"
+     ],
+     [
+      "lipit-tutup-siku-dalam",
+      "siku bertutup"
+     ],
+     [
+      "lipit-bis-bulat",
+      "bulat bertutup bis"
+     ],
+     [
+      "lipit-bis-miring",
+      "miring bertutup bis"
+     ],
+     [
+      "lipit-bis-siku",
+      "siku bertutup bis"
+     ]
+    ],
+    "bentuk": {
+     "bertutup": [
+      [
+       -7.9,
+       -8.75
+      ],
+      [
+       7.9,
+       -8.75
+      ],
+      [
+       7.9,
+       8.75
+      ],
+      [
+       -7.9,
+       8.75
+      ]
+     ],
+     "tanpa": [
+      [
+       -7.6,
+       -8.75
+      ],
+      [
+       7.6,
+       -8.75
+      ],
+      [
+       7.6,
+       7.55
+      ],
+      [
+       -7.6,
+       7.55
+      ]
+     ]
+    },
+    "dasar": [
+     15.2,
+     17.5,
+     5.4
+    ],
+    "batas": {
+     "lebar": [
+      8,
+      26
+     ],
+     "tinggi": [
+      8,
+      30
+     ]
+    },
+    "lentur": {
+     "x": [
+      [
+       0.2,
+       1.45,
+       0.26
+      ],
+      [
+       2.25,
+       5.7,
+       0.74
+      ]
+     ],
+     "y": [
+      -6.85,
+      3.15
+     ],
+     "y0": [
+      -6.85,
+      5.05
+     ],
+     "t": [
+      5.2,
+      7.65
+     ],
+     "h": 0.22,
+     "naik": 0.5
+    },
+    "area": {
+     "bertutup": [
+      [
+       -6.5,
+       -7.65
+      ],
+      [
+       6.5,
+       -7.65
+      ],
+      [
+       6.5,
+       2.95
+      ],
+      [
+       -6.5,
+       2.95
+      ]
+     ],
+     "tanpa": [
+      [
+       -6.5,
+       -7.65
+      ],
+      [
+       6.5,
+       -7.65
+      ],
+      [
+       6.5,
+       4.95
+      ],
+      [
+       -6.5,
+       4.95
+      ]
+     ]
+    },
+    "tanpa_kurang": 1.2,
+    "tutup_y": [
+     3.35,
+     8.75
+    ]
+   },
+   {
+    "id": "kargo",
+    "nama": "Saku kargo gembung",
+    "nomor": 4,
+    "keterangan": "Sisinya berlipat, tutupnya dikunci dua kancing.",
+    "gambar": "gambar_saku/kargo.jpg",
+    "sudut": [
+     "bulat",
+     "miring",
+     "siku"
+    ],
+    "sudut_bawaan": "bulat",
+    "tutup": [
+     "ada",
+     "tanpa"
+    ],
+    "tutup_bawaan": "ada",
+    "kunci": [
+     "kancing",
+     "perekat",
+     "besi",
+     "tanpa"
+    ],
+    "kunci_bawaan": "besi",
+    "arah": [],
+    "lipit": false,
+    "bayang": [
+     0.95,
+     1.3
+    ],
+    "ukuran": {
+     "kecil": {
+      "nama": "Kecil",
+      "lebar_cm": 12.5,
+      "tinggi_cm": 15.4
+     },
+     "besar": {
+      "nama": "Besar",
+      "lebar_cm": 17.3,
+      "tinggi_cm": 19.6
+     }
+    },
+    "bagian": [
+     [
+      "kargo-sisi-bulat-bertutup",
+      "bulat bertutup"
+     ],
+     [
+      "kargo-badan-bulat-bertutup",
+      "bulat bertutup"
+     ],
+     [
+      "kargo-sisi-miring-bertutup",
+      "miring bertutup"
+     ],
+     [
+      "kargo-badan-miring-bertutup",
+      "miring bertutup"
+     ],
+     [
+      "kargo-sisi-siku-bertutup",
+      "siku bertutup"
+     ],
+     [
+      "kargo-badan-siku-bertutup",
+      "siku bertutup"
+     ],
+     [
+      "kargo-sisi-bulat-tanpa",
+      "bulat tanpa"
+     ],
+     [
+      "kargo-sisi-bulat-tanpa-dalam",
+      "bulat tanpa"
+     ],
+     [
+      "kargo-badan-bulat-tanpa",
+      "bulat tanpa"
+     ],
+     [
+      "kargo-badan-bulat-tanpa-dalam",
+      "bulat tanpa"
+     ],
+     [
+      "kargo-sisi-miring-tanpa",
+      "miring tanpa"
+     ],
+     [
+      "kargo-sisi-miring-tanpa-dalam",
+      "miring tanpa"
+     ],
+     [
+      "kargo-badan-miring-tanpa",
+      "miring tanpa"
+     ],
+     [
+      "kargo-badan-miring-tanpa-dalam",
+      "miring tanpa"
+     ],
+     [
+      "kargo-sisi-siku-tanpa",
+      "siku tanpa"
+     ],
+     [
+      "kargo-sisi-siku-tanpa-dalam",
+      "siku tanpa"
+     ],
+     [
+      "kargo-badan-siku-tanpa",
+      "siku tanpa"
+     ],
+     [
+      "kargo-badan-siku-tanpa-dalam",
+      "siku tanpa"
+     ],
+     [
+      "kargo-jepret",
+      "bertutup besi"
+     ],
+     [
+      "kargo-kancing",
+      "bertutup kancing"
+     ],
+     [
+      "kargo-tutup-bulat",
+      "bulat bertutup"
+     ],
+     [
+      "kargo-tutup-bulat-dalam",
+      "bulat bertutup"
+     ],
+     [
+      "kargo-tutup-miring",
+      "miring bertutup"
+     ],
+     [
+      "kargo-tutup-miring-dalam",
+      "miring bertutup"
+     ],
+     [
+      "kargo-tutup-siku",
+      "siku bertutup"
+     ],
+     [
+      "kargo-tutup-siku-dalam",
+      "siku bertutup"
+     ],
+     [
+      "kargo-bis-bulat",
+      "bulat bertutup bis"
+     ],
+     [
+      "kargo-bis-miring",
+      "miring bertutup bis"
+     ],
+     [
+      "kargo-bis-siku",
+      "siku bertutup bis"
+     ]
+    ],
+    "bentuk": {
+     "bertutup": [
+      [
+       -8.0,
+       -8.75
+      ],
+      [
+       8.0,
+       -8.75
+      ],
+      [
+       8.0,
+       8.75
+      ],
+      [
+       -8.0,
+       8.75
+      ]
+     ],
+     "tanpa": [
+      [
+       -8.0,
+       -8.75
+      ],
+      [
+       8.0,
+       -8.75
+      ],
+      [
+       8.0,
+       7.65
+      ],
+      [
+       -8.0,
+       7.65
+      ]
+     ]
+    },
+    "dasar": [
+     14.9,
+     17.5,
+     5.6
+    ],
+    "batas": {
+     "lebar": [
+      8,
+      26
+     ],
+     "tinggi": [
+      8,
+      30
+     ]
+    },
+    "lentur": {
+     "x": [
+      [
+       0.2,
+       5.55,
+       1
+      ]
+     ],
+     "y": [
+      -6.3,
+      2.95
+     ],
+     "y0": [
+      -6.3,
+      5.15
+     ],
+     "t": [
+      5.0,
+      7.45
+     ],
+     "h": 1.8,
+     "naik": 0.5
+    },
+    "area": {
+     "bertutup": [
+      [
+       -6.35,
+       -7.1
+      ],
+      [
+       6.35,
+       -7.1
+      ],
+      [
+       6.35,
+       2.75
+      ],
+      [
+       -6.35,
+       2.75
+      ]
+     ],
+     "tanpa": [
+      [
+       -6.35,
+       -7.1
+      ],
+      [
+       6.35,
+       -7.1
+      ],
+      [
+       6.35,
+       5.05
+      ],
+      [
+       -6.35,
+       5.05
+      ]
+     ]
+    },
+    "tanpa_kurang": 1.1,
+    "tutup_y": [
+     3.15,
+     8.75
+    ]
+   },
+   {
+    "id": "kargo_lipit",
+    "nama": "Saku kargo lipit",
+    "nomor": 5,
+    "keterangan": "Kargo gembung dengan lipit di tengah.",
+    "gambar": "gambar_saku/kargo_lipit.jpg",
+    "sudut": [
+     "bulat",
+     "miring",
+     "siku"
+    ],
+    "sudut_bawaan": "bulat",
+    "tutup": [
+     "ada",
+     "tanpa"
+    ],
+    "tutup_bawaan": "ada",
+    "kunci": [
+     "kancing",
+     "perekat",
+     "besi",
+     "tanpa"
+    ],
+    "kunci_bawaan": "besi",
+    "arah": [],
+    "lipit": false,
+    "bayang": [
+     0.95,
+     1.3
+    ],
+    "ukuran": {
+     "kecil": {
+      "nama": "Kecil",
+      "lebar_cm": 12.5,
+      "tinggi_cm": 15.4
+     },
+     "besar": {
+      "nama": "Besar",
+      "lebar_cm": 17.3,
+      "tinggi_cm": 19.6
+     }
+    },
+    "bagian": [
+     [
+      "kargo-sisi-bulat-bertutup",
+      "bulat bertutup"
+     ],
+     [
+      "kargo-badan-bulat-bertutup",
+      "bulat bertutup"
+     ],
+     [
+      "kargo-sisi-miring-bertutup",
+      "miring bertutup"
+     ],
+     [
+      "kargo-badan-miring-bertutup",
+      "miring bertutup"
+     ],
+     [
+      "kargo-sisi-siku-bertutup",
+      "siku bertutup"
+     ],
+     [
+      "kargo-badan-siku-bertutup",
+      "siku bertutup"
+     ],
+     [
+      "kargo-sisi-bulat-tanpa",
+      "bulat tanpa"
+     ],
+     [
+      "kargo-sisi-bulat-tanpa-dalam",
+      "bulat tanpa"
+     ],
+     [
+      "kargo-badan-bulat-tanpa",
+      "bulat tanpa"
+     ],
+     [
+      "kargo-badan-bulat-tanpa-dalam",
+      "bulat tanpa"
+     ],
+     [
+      "kargo-sisi-miring-tanpa",
+      "miring tanpa"
+     ],
+     [
+      "kargo-sisi-miring-tanpa-dalam",
+      "miring tanpa"
+     ],
+     [
+      "kargo-badan-miring-tanpa",
+      "miring tanpa"
+     ],
+     [
+      "kargo-badan-miring-tanpa-dalam",
+      "miring tanpa"
+     ],
+     [
+      "kargo-sisi-siku-tanpa",
+      "siku tanpa"
+     ],
+     [
+      "kargo-sisi-siku-tanpa-dalam",
+      "siku tanpa"
+     ],
+     [
+      "kargo-badan-siku-tanpa",
+      "siku tanpa"
+     ],
+     [
+      "kargo-badan-siku-tanpa-dalam",
+      "siku tanpa"
+     ],
+     [
+      "kargol-jepret",
+      "bertutup besi"
+     ],
+     [
+      "kargol-kancing",
+      "bertutup kancing"
+     ],
+     [
+      "kargol-tutup-bulat",
+      "bulat bertutup"
+     ],
+     [
+      "kargol-tutup-bulat-dalam",
+      "bulat bertutup"
+     ],
+     [
+      "kargol-tutup-miring",
+      "miring bertutup"
+     ],
+     [
+      "kargol-tutup-miring-dalam",
+      "miring bertutup"
+     ],
+     [
+      "kargol-tutup-siku",
+      "siku bertutup"
+     ],
+     [
+      "kargol-tutup-siku-dalam",
+      "siku bertutup"
+     ],
+     [
+      "kargo-lajur-bertutup",
+      "bertutup"
+     ],
+     [
+      "kargo-lajur-tanpa",
+      "tanpa"
+     ],
+     [
+      "kargol-bis-bulat",
+      "bulat bertutup bis"
+     ],
+     [
+      "kargol-bis-miring",
+      "miring bertutup bis"
+     ],
+     [
+      "kargol-bis-siku",
+      "siku bertutup bis"
+     ]
+    ],
+    "bentuk": {
+     "bertutup": [
+      [
+       -8.0,
+       -8.75
+      ],
+      [
+       8.0,
+       -8.75
+      ],
+      [
+       8.0,
+       8.75
+      ],
+      [
+       -8.0,
+       8.75
+      ]
+     ],
+     "tanpa": [
+      [
+       -8.0,
+       -8.75
+      ],
+      [
+       8.0,
+       -8.75
+      ],
+      [
+       8.0,
+       7.65
+      ],
+      [
+       -8.0,
+       7.65
+      ]
+     ]
+    },
+    "dasar": [
+     14.9,
+     17.5,
+     5.6
+    ],
+    "batas": {
+     "lebar": [
+      8,
+      26
+     ],
+     "tinggi": [
+      8,
+      30
+     ]
+    },
+    "lentur": {
+     "x": [
+      [
+       0.2,
+       1.3,
+       0.26
+      ],
+      [
+       2.25,
+       5.55,
+       0.74
+      ]
+     ],
+     "y": [
+      -6.3,
+      2.95
+     ],
+     "y0": [
+      -6.3,
+      5.15
+     ],
+     "t": [
+      5.0,
+      7.45
+     ],
+     "h": 1.8,
+     "naik": 0.5
+    },
+    "area": {
+     "bertutup": [
+      [
+       -6.35,
+       -7.1
+      ],
+      [
+       6.35,
+       -7.1
+      ],
+      [
+       6.35,
+       2.75
+      ],
+      [
+       -6.35,
+       2.75
+      ]
+     ],
+     "tanpa": [
+      [
+       -6.35,
+       -7.1
+      ],
+      [
+       6.35,
+       -7.1
+      ],
+      [
+       6.35,
+       5.05
+      ],
+      [
+       -6.35,
+       5.05
+      ]
+     ]
+    },
+    "tanpa_kurang": 1.1,
+    "tutup_y": [
+     3.15,
+     8.75
+    ]
+   },
+   {
+    "id": "rits_kantong",
+    "nama": "Saku ritsleting",
+    "nomor": 6,
+    "keterangan": "Bukaan ritsleting, kantongnya di dalam.",
+    "gambar": "gambar_saku/rits_kantong.jpg",
+    "sudut": [
+     "bulat",
+     "miring",
+     "siku"
+    ],
+    "sudut_bawaan": "bulat",
+    "tutup": [],
+    "tutup_bawaan": null,
+    "kunci": [],
+    "kunci_bawaan": null,
+    "arah": [
+     "mendatar",
+     "tegak"
+    ],
+    "lipit": false,
+    "bayang": [
+     0.3,
+     0.4
+    ],
+    "ukuran": {
+     "kecil": {
+      "nama": "Kecil",
+      "lebar_cm": 13.8,
+      "tinggi_cm": 12.8
+     },
+     "besar": {
+      "nama": "Besar",
+      "lebar_cm": 16.8,
+      "tinggi_cm": 15.1
+     }
+    },
+    "bagian": [
+     [
+      "rits-badan",
+      ""
+     ],
+     [
+      "rits-pita",
+      ""
+     ],
+     [
+      "rits-gigi",
+      ""
+     ],
+     [
+      "rits-kepala",
+      "mendatar"
+     ],
+     [
+      "rits-kepala-tegak",
+      "tegak"
+     ]
+    ],
+    "bentuk": {
+     "tanpa": [
+      [
+       -7.57,
+       -1.54
+      ],
+      [
+       7.57,
+       -1.54
+      ],
+      [
+       7.57,
+       1.54
+      ],
+      [
+       -7.57,
+       1.54
+      ]
+     ],
+     "bertutup": [
+      [
+       -7.57,
+       -1.54
+      ],
+      [
+       7.57,
+       -1.54
+      ],
+      [
+       7.57,
+       1.54
+      ],
+      [
+       -7.57,
+       1.54
+      ]
+     ]
+    },
+    "dasar": [
+     15.3,
+     14.0,
+     0
+    ],
+    "batas": {
+     "lebar": [
+      10,
+      26
+     ],
+     "tinggi": [
+      8,
+      28
+     ]
+    },
+    "lentur": {
+     "x": [
+      [
+       0.5,
+       4.55,
+       1
+      ]
+     ],
+     "y": [
+      -9.9,
+      -1.8
+     ],
+     "naik": 0.0
+    },
+    "jahit": {
+     "bulat": [
+      [
+       [
+        -7.65,
+        -10.8
+       ],
+       [
+        -7.63,
+        -10.98
+       ],
+       [
+        -7.58,
+        -11.14
+       ],
+       [
+        -7.5,
+        -11.3
+       ],
+       [
+        -7.39,
+        -11.44
+       ],
+       [
+        -7.25,
+        -11.55
+       ],
+       [
+        -7.09,
+        -11.63
+       ],
+       [
+        -6.93,
+        -11.68
+       ],
+       [
+        -6.75,
+        -11.7
+       ],
+       [
+        6.75,
+        -11.7
+       ],
+       [
+        6.93,
+        -11.68
+       ],
+       [
+        7.09,
+        -11.63
+       ],
+       [
+        7.25,
+        -11.55
+       ],
+       [
+        7.39,
+        -11.44
+       ],
+       [
+        7.5,
+        -11.3
+       ],
+       [
+        7.58,
+        -11.14
+       ],
+       [
+        7.63,
+        -10.98
+       ],
+       [
+        7.65,
+        -10.8
+       ],
+       [
+        7.65,
+        1.4
+       ],
+       [
+        7.63,
+        1.58
+       ],
+       [
+        7.58,
+        1.74
+       ],
+       [
+        7.5,
+        1.9
+       ],
+       [
+        7.39,
+        2.04
+       ],
+       [
+        7.25,
+        2.15
+       ],
+       [
+        7.09,
+        2.23
+       ],
+       [
+        6.93,
+        2.28
+       ],
+       [
+        6.75,
+        2.3
+       ],
+       [
+        -6.75,
+        2.3
+       ],
+       [
+        -6.93,
+        2.28
+       ],
+       [
+        -7.09,
+        2.23
+       ],
+       [
+        -7.25,
+        2.15
+       ],
+       [
+        -7.39,
+        2.04
+       ],
+       [
+        -7.5,
+        1.9
+       ],
+       [
+        -7.58,
+        1.74
+       ],
+       [
+        -7.63,
+        1.58
+       ],
+       [
+        -7.65,
+        1.4
+       ],
+       [
+        -7.65,
+        -10.8
+       ]
+      ],
+      [
+       [
+        -7.05,
+        -10.56
+       ],
+       [
+        -7.04,
+        -10.67
+       ],
+       [
+        -7.01,
+        -10.77
+       ],
+       [
+        -6.96,
+        -10.86
+       ],
+       [
+        -6.89,
+        -10.94
+       ],
+       [
+        -6.81,
+        -11.01
+       ],
+       [
+        -6.72,
+        -11.06
+       ],
+       [
+        -6.62,
+        -11.09
+       ],
+       [
+        -6.51,
+        -11.1
+       ],
+       [
+        6.51,
+        -11.1
+       ],
+       [
+        6.62,
+        -11.09
+       ],
+       [
+        6.72,
+        -11.06
+       ],
+       [
+        6.81,
+        -11.01
+       ],
+       [
+        6.89,
+        -10.94
+       ],
+       [
+        6.96,
+        -10.86
+       ],
+       [
+        7.01,
+        -10.77
+       ],
+       [
+        7.04,
+        -10.67
+       ],
+       [
+        7.05,
+        -10.56
+       ],
+       [
+        7.05,
+        1.16
+       ],
+       [
+        7.04,
+        1.27
+       ],
+       [
+        7.01,
+        1.37
+       ],
+       [
+        6.96,
+        1.46
+       ],
+       [
+        6.89,
+        1.54
+       ],
+       [
+        6.81,
+        1.61
+       ],
+       [
+        6.72,
+        1.66
+       ],
+       [
+        6.62,
+        1.69
+       ],
+       [
+        6.51,
+        1.7
+       ],
+       [
+        -6.51,
+        1.7
+       ],
+       [
+        -6.62,
+        1.69
+       ],
+       [
+        -6.72,
+        1.66
+       ],
+       [
+        -6.81,
+        1.61
+       ],
+       [
+        -6.89,
+        1.54
+       ],
+       [
+        -6.96,
+        1.46
+       ],
+       [
+        -7.01,
+        1.37
+       ],
+       [
+        -7.04,
+        1.27
+       ],
+       [
+        -7.05,
+        1.16
+       ],
+       [
+        -7.05,
+        -10.56
+       ]
+      ]
+     ],
+     "miring": [
+      [
+       [
+        -7.65,
+        -10.36
+       ],
+       [
+        -7.65,
+        -10.37
+       ],
+       [
+        -7.65,
+        -10.38
+       ],
+       [
+        -7.65,
+        -10.39
+       ],
+       [
+        -7.64,
+        -10.4
+       ],
+       [
+        -7.64,
+        -10.41
+       ],
+       [
+        -7.63,
+        -10.41
+       ],
+       [
+        -7.63,
+        -10.42
+       ],
+       [
+        -7.62,
+        -10.43
+       ],
+       [
+        -6.38,
+        -11.67
+       ],
+       [
+        -6.37,
+        -11.68
+       ],
+       [
+        -6.36,
+        -11.68
+       ],
+       [
+        -6.36,
+        -11.69
+       ],
+       [
+        -6.35,
+        -11.69
+       ],
+       [
+        -6.34,
+        -11.7
+       ],
+       [
+        -6.33,
+        -11.7
+       ],
+       [
+        -6.32,
+        -11.7
+       ],
+       [
+        -6.31,
+        -11.7
+       ],
+       [
+        6.31,
+        -11.7
+       ],
+       [
+        6.32,
+        -11.7
+       ],
+       [
+        6.33,
+        -11.7
+       ],
+       [
+        6.34,
+        -11.7
+       ],
+       [
+        6.35,
+        -11.69
+       ],
+       [
+        6.36,
+        -11.69
+       ],
+       [
+        6.36,
+        -11.68
+       ],
+       [
+        6.37,
+        -11.68
+       ],
+       [
+        6.38,
+        -11.67
+       ],
+       [
+        7.62,
+        -10.43
+       ],
+       [
+        7.63,
+        -10.42
+       ],
+       [
+        7.63,
+        -10.41
+       ],
+       [
+        7.64,
+        -10.41
+       ],
+       [
+        7.64,
+        -10.4
+       ],
+       [
+        7.65,
+        -10.39
+       ],
+       [
+        7.65,
+        -10.38
+       ],
+       [
+        7.65,
+        -10.37
+       ],
+       [
+        7.65,
+        -10.36
+       ],
+       [
+        7.65,
+        0.96
+       ],
+       [
+        7.65,
+        0.97
+       ],
+       [
+        7.65,
+        0.98
+       ],
+       [
+        7.65,
+        0.99
+       ],
+       [
+        7.64,
+        1.0
+       ],
+       [
+        7.64,
+        1.01
+       ],
+       [
+        7.63,
+        1.01
+       ],
+       [
+        7.63,
+        1.02
+       ],
+       [
+        7.62,
+        1.03
+       ],
+       [
+        6.38,
+        2.27
+       ],
+       [
+        6.37,
+        2.28
+       ],
+       [
+        6.36,
+        2.28
+       ],
+       [
+        6.36,
+        2.29
+       ],
+       [
+        6.35,
+        2.29
+       ],
+       [
+        6.34,
+        2.3
+       ],
+       [
+        6.33,
+        2.3
+       ],
+       [
+        6.32,
+        2.3
+       ],
+       [
+        6.31,
+        2.3
+       ],
+       [
+        -6.31,
+        2.3
+       ],
+       [
+        -6.32,
+        2.3
+       ],
+       [
+        -6.33,
+        2.3
+       ],
+       [
+        -6.34,
+        2.3
+       ],
+       [
+        -6.35,
+        2.29
+       ],
+       [
+        -6.36,
+        2.29
+       ],
+       [
+        -6.36,
+        2.28
+       ],
+       [
+        -6.37,
+        2.28
+       ],
+       [
+        -6.38,
+        2.27
+       ],
+       [
+        -7.62,
+        1.03
+       ],
+       [
+        -7.63,
+        1.02
+       ],
+       [
+        -7.63,
+        1.01
+       ],
+       [
+        -7.64,
+        1.01
+       ],
+       [
+        -7.64,
+        1.0
+       ],
+       [
+        -7.65,
+        0.99
+       ],
+       [
+        -7.65,
+        0.98
+       ],
+       [
+        -7.65,
+        0.97
+       ],
+       [
+        -7.65,
+        0.96
+       ],
+       [
+        -7.65,
+        -10.36
+       ]
+      ],
+      [
+       [
+        -7.05,
+        -10.11
+       ],
+       [
+        -7.05,
+        -10.12
+       ],
+       [
+        -7.05,
+        -10.13
+       ],
+       [
+        -7.05,
+        -10.14
+       ],
+       [
+        -7.04,
+        -10.15
+       ],
+       [
+        -7.04,
+        -10.16
+       ],
+       [
+        -7.03,
+        -10.17
+       ],
+       [
+        -7.03,
+        -10.17
+       ],
+       [
+        -7.02,
+        -10.18
+       ],
+       [
+        -6.13,
+        -11.07
+       ],
+       [
+        -6.12,
+        -11.08
+       ],
+       [
+        -6.12,
+        -11.08
+       ],
+       [
+        -6.11,
+        -11.09
+       ],
+       [
+        -6.1,
+        -11.09
+       ],
+       [
+        -6.09,
+        -11.1
+       ],
+       [
+        -6.08,
+        -11.1
+       ],
+       [
+        -6.07,
+        -11.1
+       ],
+       [
+        -6.06,
+        -11.1
+       ],
+       [
+        6.06,
+        -11.1
+       ],
+       [
+        6.07,
+        -11.1
+       ],
+       [
+        6.08,
+        -11.1
+       ],
+       [
+        6.09,
+        -11.1
+       ],
+       [
+        6.1,
+        -11.09
+       ],
+       [
+        6.11,
+        -11.09
+       ],
+       [
+        6.12,
+        -11.08
+       ],
+       [
+        6.12,
+        -11.08
+       ],
+       [
+        6.13,
+        -11.07
+       ],
+       [
+        7.02,
+        -10.18
+       ],
+       [
+        7.03,
+        -10.17
+       ],
+       [
+        7.03,
+        -10.17
+       ],
+       [
+        7.04,
+        -10.16
+       ],
+       [
+        7.04,
+        -10.15
+       ],
+       [
+        7.05,
+        -10.14
+       ],
+       [
+        7.05,
+        -10.13
+       ],
+       [
+        7.05,
+        -10.12
+       ],
+       [
+        7.05,
+        -10.11
+       ],
+       [
+        7.05,
+        0.71
+       ],
+       [
+        7.05,
+        0.72
+       ],
+       [
+        7.05,
+        0.73
+       ],
+       [
+        7.05,
+        0.74
+       ],
+       [
+        7.04,
+        0.75
+       ],
+       [
+        7.04,
+        0.76
+       ],
+       [
+        7.03,
+        0.77
+       ],
+       [
+        7.03,
+        0.77
+       ],
+       [
+        7.02,
+        0.78
+       ],
+       [
+        6.13,
+        1.67
+       ],
+       [
+        6.12,
+        1.68
+       ],
+       [
+        6.12,
+        1.68
+       ],
+       [
+        6.11,
+        1.69
+       ],
+       [
+        6.1,
+        1.69
+       ],
+       [
+        6.09,
+        1.7
+       ],
+       [
+        6.08,
+        1.7
+       ],
+       [
+        6.07,
+        1.7
+       ],
+       [
+        6.06,
+        1.7
+       ],
+       [
+        -6.06,
+        1.7
+       ],
+       [
+        -6.07,
+        1.7
+       ],
+       [
+        -6.08,
+        1.7
+       ],
+       [
+        -6.09,
+        1.7
+       ],
+       [
+        -6.1,
+        1.69
+       ],
+       [
+        -6.11,
+        1.69
+       ],
+       [
+        -6.12,
+        1.68
+       ],
+       [
+        -6.12,
+        1.68
+       ],
+       [
+        -6.13,
+        1.67
+       ],
+       [
+        -7.02,
+        0.78
+       ],
+       [
+        -7.03,
+        0.77
+       ],
+       [
+        -7.03,
+        0.77
+       ],
+       [
+        -7.04,
+        0.76
+       ],
+       [
+        -7.04,
+        0.75
+       ],
+       [
+        -7.05,
+        0.74
+       ],
+       [
+        -7.05,
+        0.73
+       ],
+       [
+        -7.05,
+        0.72
+       ],
+       [
+        -7.05,
+        0.71
+       ],
+       [
+        -7.05,
+        -10.11
+       ]
+      ]
+     ],
+     "siku": [
+      [
+       [
+        -7.65,
+        -11.62
+       ],
+       [
+        -7.65,
+        -11.64
+       ],
+       [
+        -7.64,
+        -11.65
+       ],
+       [
+        -7.64,
+        -11.66
+       ],
+       [
+        -7.63,
+        -11.68
+       ],
+       [
+        -7.61,
+        -11.69
+       ],
+       [
+        -7.6,
+        -11.69
+       ],
+       [
+        -7.59,
+        -11.7
+       ],
+       [
+        -7.57,
+        -11.7
+       ],
+       [
+        7.57,
+        -11.7
+       ],
+       [
+        7.59,
+        -11.7
+       ],
+       [
+        7.6,
+        -11.69
+       ],
+       [
+        7.61,
+        -11.69
+       ],
+       [
+        7.63,
+        -11.68
+       ],
+       [
+        7.64,
+        -11.66
+       ],
+       [
+        7.64,
+        -11.65
+       ],
+       [
+        7.65,
+        -11.64
+       ],
+       [
+        7.65,
+        -11.62
+       ],
+       [
+        7.65,
+        2.22
+       ],
+       [
+        7.65,
+        2.24
+       ],
+       [
+        7.64,
+        2.25
+       ],
+       [
+        7.64,
+        2.26
+       ],
+       [
+        7.63,
+        2.28
+       ],
+       [
+        7.61,
+        2.29
+       ],
+       [
+        7.6,
+        2.29
+       ],
+       [
+        7.59,
+        2.3
+       ],
+       [
+        7.57,
+        2.3
+       ],
+       [
+        -7.57,
+        2.3
+       ],
+       [
+        -7.59,
+        2.3
+       ],
+       [
+        -7.6,
+        2.29
+       ],
+       [
+        -7.61,
+        2.29
+       ],
+       [
+        -7.63,
+        2.28
+       ],
+       [
+        -7.64,
+        2.26
+       ],
+       [
+        -7.64,
+        2.25
+       ],
+       [
+        -7.65,
+        2.24
+       ],
+       [
+        -7.65,
+        2.22
+       ],
+       [
+        -7.65,
+        -11.62
+       ]
+      ],
+      [
+       [
+        -7.05,
+        -11.02
+       ],
+       [
+        -7.05,
+        -11.04
+       ],
+       [
+        -7.04,
+        -11.05
+       ],
+       [
+        -7.04,
+        -11.06
+       ],
+       [
+        -7.03,
+        -11.08
+       ],
+       [
+        -7.01,
+        -11.09
+       ],
+       [
+        -7.0,
+        -11.09
+       ],
+       [
+        -6.99,
+        -11.1
+       ],
+       [
+        -6.97,
+        -11.1
+       ],
+       [
+        6.97,
+        -11.1
+       ],
+       [
+        6.99,
+        -11.1
+       ],
+       [
+        7.0,
+        -11.09
+       ],
+       [
+        7.01,
+        -11.09
+       ],
+       [
+        7.03,
+        -11.08
+       ],
+       [
+        7.04,
+        -11.06
+       ],
+       [
+        7.04,
+        -11.05
+       ],
+       [
+        7.05,
+        -11.04
+       ],
+       [
+        7.05,
+        -11.02
+       ],
+       [
+        7.05,
+        1.62
+       ],
+       [
+        7.05,
+        1.64
+       ],
+       [
+        7.04,
+        1.65
+       ],
+       [
+        7.04,
+        1.66
+       ],
+       [
+        7.03,
+        1.68
+       ],
+       [
+        7.01,
+        1.69
+       ],
+       [
+        7.0,
+        1.69
+       ],
+       [
+        6.99,
+        1.7
+       ],
+       [
+        6.97,
+        1.7
+       ],
+       [
+        -6.97,
+        1.7
+       ],
+       [
+        -6.99,
+        1.7
+       ],
+       [
+        -7.0,
+        1.69
+       ],
+       [
+        -7.01,
+        1.69
+       ],
+       [
+        -7.03,
+        1.68
+       ],
+       [
+        -7.04,
+        1.66
+       ],
+       [
+        -7.04,
+        1.65
+       ],
+       [
+        -7.05,
+        1.64
+       ],
+       [
+        -7.05,
+        1.62
+       ],
+       [
+        -7.05,
+        -11.02
+       ]
+      ]
+     ]
+    }
+   },
+   {
+    "id": "bobok",
+    "nama": "Saku bobok (paspoal)",
+    "nomor": 7,
+    "keterangan": "Celah dengan dua bibir kain tipis.",
+    "gambar": "gambar_saku/bobok.jpg",
+    "sudut": [],
+    "sudut_bawaan": null,
+    "tutup": [],
+    "tutup_bawaan": null,
+    "kunci": [],
+    "kunci_bawaan": null,
+    "arah": [],
+    "lipit": false,
+    "bayang": [
+     0.3,
+     0.4
+    ],
+    "ukuran": {
+     "kecil": {
+      "nama": "Kecil",
+      "lebar_cm": 11.5,
+      "tinggi_cm": 1.5
+     },
+     "besar": {
+      "nama": "Besar",
+      "lebar_cm": 14.0,
+      "tinggi_cm": 1.5
+     }
+    },
+    "bagian": [
+     [
+      "bobok-badan",
+      ""
+     ],
+     [
+      "bobok-celah",
+      ""
+     ]
+    ],
+    "bentuk": {
+     "tanpa": [
+      [
+       -6.65,
+       -1.0
+      ],
+      [
+       6.65,
+       -1.0
+      ],
+      [
+       6.65,
+       1.0
+      ],
+      [
+       -6.65,
+       1.0
+      ]
+     ],
+     "bertutup": [
+      [
+       -6.65,
+       -1.0
+      ],
+      [
+       6.65,
+       -1.0
+      ],
+      [
+       6.65,
+       1.0
+      ],
+      [
+       -6.65,
+       1.0
+      ]
+     ]
+    },
+    "dasar": [
+     12.8,
+     1.5,
+     0
+    ],
+    "batas": {
+     "lebar": [
+      7,
+      24
+     ],
+     "tinggi": null
+    },
+    "lentur": {
+     "x": [
+      [
+       0.4,
+       5.8,
+       1
+      ]
+     ],
+     "naik": 0.5
+    },
+    "jahit": [
+     [
+      [
+       -6.66,
+       -0.9
+      ],
+      [
+       -6.66,
+       -0.92
+      ],
+      [
+       -6.65,
+       -0.94
+      ],
+      [
+       -6.64,
+       -0.96
+      ],
+      [
+       -6.63,
+       -0.97
+      ],
+      [
+       -6.62,
+       -0.98
+      ],
+      [
+       -6.6,
+       -0.99
+      ],
+      [
+       -6.58,
+       -1.0
+      ],
+      [
+       -6.56,
+       -1.0
+      ],
+      [
+       6.56,
+       -1.0
+      ],
+      [
+       6.58,
+       -1.0
+      ],
+      [
+       6.6,
+       -0.99
+      ],
+      [
+       6.62,
+       -0.98
+      ],
+      [
+       6.63,
+       -0.97
+      ],
+      [
+       6.64,
+       -0.96
+      ],
+      [
+       6.65,
+       -0.94
+      ],
+      [
+       6.66,
+       -0.92
+      ],
+      [
+       6.66,
+       -0.9
+      ],
+      [
+       6.66,
+       0.9
+      ],
+      [
+       6.66,
+       0.92
+      ],
+      [
+       6.65,
+       0.94
+      ],
+      [
+       6.64,
+       0.96
+      ],
+      [
+       6.63,
+       0.97
+      ],
+      [
+       6.62,
+       0.98
+      ],
+      [
+       6.6,
+       0.99
+      ],
+      [
+       6.58,
+       1.0
+      ],
+      [
+       6.56,
+       1.0
+      ],
+      [
+       -6.56,
+       1.0
+      ],
+      [
+       -6.58,
+       1.0
+      ],
+      [
+       -6.6,
+       0.99
+      ],
+      [
+       -6.62,
+       0.98
+      ],
+      [
+       -6.63,
+       0.97
+      ],
+      [
+       -6.64,
+       0.96
+      ],
+      [
+       -6.65,
+       0.94
+      ],
+      [
+       -6.66,
+       0.92
+      ],
+      [
+       -6.66,
+       0.9
+      ],
+      [
+       -6.66,
+       -0.9
+      ]
+     ]
+    ]
+   },
+   {
+    "id": "bobok_tutup",
+    "nama": "Saku bobok bertutup",
+    "nomor": 8,
+    "keterangan": "Celah bobok yang ditutup kain.",
+    "gambar": "gambar_saku/bobok_tutup.jpg",
+    "sudut": [
+     "bulat",
+     "miring",
+     "siku"
+    ],
+    "sudut_bawaan": "bulat",
+    "tutup": [],
+    "tutup_bawaan": null,
+    "kunci": [
+     "kancing",
+     "perekat",
+     "besi",
+     "tanpa"
+    ],
+    "kunci_bawaan": "tanpa",
+    "arah": [],
+    "lipit": false,
+    "bayang": [
+     0.55,
+     0.7
+    ],
+    "ukuran": {
+     "kecil": {
+      "nama": "Kecil",
+      "lebar_cm": 13.1,
+      "tinggi_cm": 6.0
+     },
+     "besar": {
+      "nama": "Besar",
+      "lebar_cm": 15.2,
+      "tinggi_cm": 6.6
+     }
+    },
+    "bagian": [
+     [
+      "bobokt-badan",
+      ""
+     ],
+     [
+      "bobokt-celah",
+      ""
+     ],
+     [
+      "bobokt-tutup-bulat",
+      "bulat"
+     ],
+     [
+      "bobokt-tutup-bulat-dalam",
+      "bulat"
+     ],
+     [
+      "bobokt-kancing",
+      "kancing"
+     ],
+     [
+      "bobokt-jepret",
+      "besi"
+     ],
+     [
+      "bobokt-tutup-miring",
+      "miring"
+     ],
+     [
+      "bobokt-tutup-miring-dalam",
+      "miring"
+     ],
+     [
+      "bobokt-tutup-siku",
+      "siku"
+     ],
+     [
+      "bobokt-tutup-siku-dalam",
+      "siku"
+     ],
+     [
+      "bobokt-bis-bulat",
+      "bulat bertutup bis"
+     ],
+     [
+      "bobokt-bis-miring",
+      "miring bertutup bis"
+     ],
+     [
+      "bobokt-bis-siku",
+      "siku bertutup bis"
+     ]
+    ],
+    "bentuk": {
+     "tanpa": [
+      [
+       -7.3,
+       -2.93
+      ],
+      [
+       7.3,
+       -2.93
+      ],
+      [
+       7.3,
+       3.35
+      ],
+      [
+       -7.3,
+       3.35
+      ]
+     ],
+     "bertutup": [
+      [
+       -7.3,
+       -2.93
+      ],
+      [
+       7.3,
+       -2.93
+      ],
+      [
+       7.3,
+       3.35
+      ],
+      [
+       -7.3,
+       3.35
+      ]
+     ]
+    },
+    "dasar": [
+     14.1,
+     6.3,
+     0
+    ],
+    "batas": {
+     "lebar": [
+      8,
+      24
+     ],
+     "tinggi": [
+      4.5,
+      10
+     ]
+    },
+    "lentur": {
+     "x": [
+      [
+       0.4,
+       5.2,
+       1
+      ]
+     ],
+     "y": [
+      -1.08,
+      1.55
+     ],
+     "naik": 0.5
+    },
+    "jahit": [
+     [
+      [
+       -7.25,
+       3.33
+      ],
+      [
+       7.25,
+       3.33
+      ]
+     ]
+    ],
+    "tutup_y": [
+     -2.93,
+     2.47
+    ]
+   },
+   {
+    "id": "miring",
+    "nama": "Saku miring",
+    "nomor": 9,
+    "keterangan": "Bukaan miring dengan satu bibir lebar.",
+    "gambar": "gambar_saku/miring.jpg",
+    "sudut": [],
+    "sudut_bawaan": null,
+    "tutup": [],
+    "tutup_bawaan": null,
+    "kunci": [],
+    "kunci_bawaan": null,
+    "arah": [],
+    "lipit": false,
+    "bayang": [
+     0.45,
+     0.6
+    ],
+    "ukuran": {
+     "kecil": {
+      "nama": "Kecil",
+      "lebar_cm": 3.0,
+      "tinggi_cm": 12.8
+     },
+     "besar": {
+      "nama": "Besar",
+      "lebar_cm": 3.0,
+      "tinggi_cm": 15.2
+     }
+    },
+    "bagian": [
+     [
+      "miring-badan",
+      ""
+     ],
+     [
+      "miring-badan-dalam",
+      ""
+     ],
+     [
+      "miring-celah",
+      ""
+     ]
+    ],
+    "bentuk": {
+     "tanpa": [
+      [
+       -0.51,
+       7.14
+      ],
+      [
+       -3.35,
+       6.32
+      ],
+      [
+       0.51,
+       -7.14
+      ],
+      [
+       3.35,
+       -6.32
+      ]
+     ],
+     "bertutup": [
+      [
+       -0.51,
+       7.14
+      ],
+      [
+       -3.35,
+       6.32
+      ],
+      [
+       0.51,
+       -7.14
+      ],
+      [
+       3.35,
+       -6.32
+      ]
+     ]
+    },
+    "dasar": [
+     3.0,
+     14.0,
+     0
+    ],
+    "batas": {
+     "lebar": null,
+     "tinggi": [
+      10,
+      22
+     ]
+    },
+    "lentur": {
+     "x": [],
+     "y": [
+      -5.8,
+      5.8
+     ],
+     "naik": 0.5,
+     "m": [
+      -0.961262,
+      -0.275637,
+      -0.275637,
+      0.961262
+     ]
+    },
+    "jahit": [
+     [
+      [
+       -3.46,
+       5.98
+      ],
+      [
+       -3.95,
+       5.63
+      ],
+      [
+       -4.44,
+       5.29
+      ],
+      [
+       -4.92,
+       4.95
+      ],
+      [
+       -5.41,
+       4.6
+      ],
+      [
+       -5.9,
+       4.26
+      ],
+      [
+       -6.38,
+       3.91
+      ],
+      [
+       -6.8,
+       3.49
+      ],
+      [
+       -7.12,
+       2.99
+      ],
+      [
+       -7.32,
+       2.43
+      ],
+      [
+       -7.4,
+       1.84
+      ],
+      [
+       -7.36,
+       1.25
+      ],
+      [
+       -7.23,
+       0.67
+      ],
+      [
+       -7.1,
+       0.09
+      ],
+      [
+       -6.97,
+       -0.5
+      ],
+      [
+       -6.84,
+       -1.08
+      ],
+      [
+       -6.71,
+       -1.66
+      ],
+      [
+       -6.58,
+       -2.24
+      ],
+      [
+       -6.45,
+       -2.82
+      ],
+      [
+       -6.32,
+       -3.4
+      ],
+      [
+       -6.19,
+       -3.98
+      ],
+      [
+       -6.06,
+       -4.56
+      ],
+      [
+       -5.93,
+       -5.15
+      ],
+      [
+       -5.8,
+       -5.73
+      ],
+      [
+       -5.67,
+       -6.31
+      ],
+      [
+       -5.52,
+       -6.89
+      ],
+      [
+       -5.29,
+       -7.43
+      ],
+      [
+       -4.94,
+       -7.91
+      ],
+      [
+       -4.5,
+       -8.3
+      ],
+      [
+       -3.97,
+       -8.58
+      ],
+      [
+       -3.39,
+       -8.72
+      ],
+      [
+       -2.8,
+       -8.72
+      ],
+      [
+       -2.22,
+       -8.62
+      ],
+      [
+       -1.64,
+       -8.48
+      ],
+      [
+       -1.06,
+       -8.34
+      ],
+      [
+       -0.48,
+       -8.2
+      ],
+      [
+       0.1,
+       -8.06
+      ],
+      [
+       0.68,
+       -7.92
+      ],
+      [
+       0.99,
+       -7.48
+      ],
+      [
+       0.67,
+       -6.99
+      ]
+     ]
+    ]
+   },
+   {
+    "id": "bibir",
+    "nama": "Saku bibir dada",
+    "nomor": 10,
+    "keterangan": "Satu bibir mendatar, lubangnya di atas.",
+    "gambar": "gambar_saku/bibir.jpg",
+    "sudut": [],
+    "sudut_bawaan": null,
+    "tutup": [],
+    "tutup_bawaan": null,
+    "kunci": [],
+    "kunci_bawaan": null,
+    "arah": [],
+    "lipit": false,
+    "bayang": [
+     0.45,
+     0.6
+    ],
+    "ukuran": {
+     "kecil": {
+      "nama": "Kecil",
+      "lebar_cm": 11.4,
+      "tinggi_cm": 2.8
+     },
+     "besar": {
+      "nama": "Besar",
+      "lebar_cm": 14.0,
+      "tinggi_cm": 2.8
+     }
+    },
+    "bagian": [
+     [
+      "bibir-badan",
+      ""
+     ],
+     [
+      "bibir-badan-dalam",
+      ""
+     ],
+     [
+      "bibir-celah",
+      ""
+     ]
+    ],
+    "bentuk": {
+     "tanpa": [
+      [
+       -6.35,
+       1.42
+      ],
+      [
+       -6.35,
+       -1.42
+      ],
+      [
+       6.35,
+       -1.42
+      ],
+      [
+       6.35,
+       1.42
+      ]
+     ],
+     "bertutup": [
+      [
+       -6.35,
+       1.42
+      ],
+      [
+       -6.35,
+       -1.42
+      ],
+      [
+       6.35,
+       -1.42
+      ],
+      [
+       6.35,
+       1.42
+      ]
+     ]
+    },
+    "dasar": [
+     12.7,
+     2.8,
+     0
+    ],
+    "batas": {
+     "lebar": [
+      7,
+      20
+     ],
+     "tinggi": null
+    },
+    "lentur": {
+     "x": [
+      [
+       0.4,
+       5.15,
+       1
+      ]
+     ],
+     "naik": 0.5
+    }
+   },
+   {
+    "id": "pulpen",
+    "nama": "Saku pulpen",
+    "nomor": 11,
+    "keterangan": "Saku tempel bersekat tiga untuk pulpen.",
+    "gambar": "gambar_saku/pulpen.jpg",
+    "sudut": [
+     "bulat",
+     "miring",
+     "siku"
+    ],
+    "sudut_bawaan": "bulat",
+    "tutup": [],
+    "tutup_bawaan": null,
+    "kunci": [],
+    "kunci_bawaan": null,
+    "arah": [],
+    "lipit": false,
+    "bayang": [
+     0.5,
+     0.7
+    ],
+    "ukuran": {
+     "kecil": {
+      "nama": "Kecil",
+      "lebar_cm": 9.6,
+      "tinggi_cm": 12.8
+     },
+     "besar": {
+      "nama": "Besar",
+      "lebar_cm": 11.5,
+      "tinggi_cm": 15.4
+     }
+    },
+    "bagian": [
+     [
+      "pulpen-badan-bulat",
+      "bulat"
+     ],
+     [
+      "pulpen-badan-bulat-dalam",
+      "bulat"
+     ],
+     [
+      "pulpen-badan-miring",
+      "miring"
+     ],
+     [
+      "pulpen-badan-miring-dalam",
+      "miring"
+     ],
+     [
+      "pulpen-badan-siku",
+      "siku"
+     ],
+     [
+      "pulpen-badan-siku-dalam",
+      "siku"
+     ]
+    ],
+    "bentuk": {
+     "tanpa": [
+      [
+       -5.28,
+       -7.04
+      ],
+      [
+       5.28,
+       -7.04
+      ],
+      [
+       5.28,
+       7.04
+      ],
+      [
+       -5.28,
+       7.04
+      ]
+     ],
+     "bertutup": [
+      [
+       -5.28,
+       -7.04
+      ],
+      [
+       5.28,
+       -7.04
+      ],
+      [
+       5.28,
+       7.04
+      ],
+      [
+       -5.28,
+       7.04
+      ]
+     ]
+    },
+    "dasar": [
+     10.56,
+     14.08,
+     0
+    ],
+    "batas": {
+     "lebar": [
+      7,
+      18
+     ],
+     "tinggi": [
+      8,
+      20
+     ]
+    },
+    "lentur": {
+     "x": [
+      [
+       0.2,
+       1.14,
+       0.3333333333333333
+      ],
+      [
+       2.38,
+       3.93,
+       0.6666666666666666
+      ]
+     ],
+     "y": [
+      -5.39,
+      4.74
+     ],
+     "h": 0.22,
+     "naik": 0.5
+    }
+   }
+  ],
+  "sudut": {
+   "bulat": "Sudut bulat",
+   "miring": "Sudut miring",
+   "siku": "Sudut siku"
+  },
+  "kunci": {
+   "kancing": "Kancing",
+   "perekat": "Perekat",
+   "besi": "Kancing besi",
+   "tanpa": "Tanpa"
+  },
+  "warna": {
+   "saku": "Kain saku",
+   "tutup": "Tutup saku",
+   "kancing": "Kancing",
+   "besi": "Kancing besi",
+   "ritsleting": "Ritsleting"
+  },
+  "bawaan": [
+   {
+    "jenis": "b_dada",
+    "ukuran": "pas",
+    "sudut": "bulat",
+    "lipit": true,
+    "pasangan": true,
+    "pola": "depan_kiri",
+    "x": 45.05,
+    "y": 35.84
+   },
+   {
+    "jenis": "b_rits",
+    "ukuran": "pas",
+    "sudut": "tetap",
+    "lipit": false,
+    "pasangan": true,
+    "pola": "depan_kiri",
+    "x": 45.89,
+    "y": 47.41
+   },
+   {
+    "jenis": "b_bawah",
+    "ukuran": "pas",
+    "sudut": "bulat",
+    "lipit": true,
+    "pasangan": true,
+    "pola": "depan_kiri",
+    "x": 45.99,
+    "y": 60.81
+   }
+  ],
+  "tempat": [
+   {
+    "nama": "Dada",
+    "pola": "depan_kiri",
+    "x": 45.05,
+    "y": 35.84
+   },
+   {
+    "nama": "Tengah",
+    "pola": "depan_kiri",
+    "x": 45.89,
+    "y": 47.41
+   },
+   {
+    "nama": "Bawah",
+    "pola": "depan_kiri",
+    "x": 45.99,
+    "y": 60.81
+   },
+   {
+    "nama": "Punggung atas",
+    "pola": "belakang",
+    "x": 104.52,
+    "y": 34.0
+   },
+   {
+    "nama": "Punggung bawah",
+    "pola": "belakang",
+    "x": 105.52,
+    "y": 58.0
+   }
+  ],
+  "api": "getSaku(), setSaku(daftar | null), tambahSaku({ jenis, ukuran, lebar, tinggi, sudut, tutup, kunci, arah, lipit, warna, pasangan, pola, x, y }), ubahSaku(id, {..}), geserSaku(id, { pola, x, y }), hapusSaku(id), ukuranSaku(id)",
+  "keterangan": "ukuran dan bentuk dalam cm, titik nol di tengah saku, y ke atas; x, y di susunan = pusat saku di kanvas; pasangan = juga di sisi seberang (dicerminkan); sudut berlaku untuk saku dan tutupnya; lebar & tinggi null = ukuran normal; kunci = pengunci tutup (perekat: dari luar hanya tampak jahitan kotak bersilang); arah = saku ritsleting mendatar atau tegak (kepala ritsleting di atas); warna = { saku, tutup, kancing, besi, ritsleting } khusus saku itu, null = ikut warna umum; lentur = bagian polos yang merentang saat ukuran diubah"
+ },
+ "bis": {
+  "jenis": {
+   "tanpa": "Tanpa",
+   "reflektif": "Reflektif"
+  },
+  "letak": {
+   "leher": "Leher & tepi depan",
+   "lengan": "Lubang lengan",
+   "bawah": "Ujung bawah",
+   "saku": "Tutup saku"
+  },
+  "lebar_cm": [
+   1.0,
+   3.0
+  ],
+  "bawaan": {
+   "jenis": "tanpa",
+   "letak": {
+    "leher": true,
+    "lengan": true,
+    "bawah": true,
+    "saku": false
+   },
+   "lebar_cm": 2.0
+  },
+  "api": "setBis({ jenis, letak: { leher, lengan, bawah, saku }, lebarCm }), getBis()",
+  "keterangan": "reflektif di tepi: pita 3D setebal 1,2 mm yang membungkus tepi kain; di tutup saku selalu 0,8 cm"
+ },
+ "pita": {
+  "bahan": {
+   "nilon": {
+    "nama": "Nilon",
+    "lebar_cm": [
+     1.5,
+     6.0
+    ],
+    "lebar_bawaan": 4.0,
+    "arah": [
+     "mendatar"
+    ]
+   },
+   "garis": {
+    "nama": "Nilon bergaris reflektif",
+    "lebar_cm": [
+     2.0,
+     6.0
+    ],
+    "lebar_bawaan": 4.0,
+    "arah": [
+     "mendatar"
+    ]
+   },
+   "reflektif": {
+    "nama": "Reflektif",
+    "lebar_cm": [
+     1.0,
+     5.0
+    ],
+    "lebar_bawaan": 2.5,
+    "arah": [
+     "mendatar",
+     "tegak"
+    ]
+   },
+   "kain": {
+    "nama": "Bis kain",
+    "lebar_cm": [
+     1.0,
+     5.0
+    ],
+    "lebar_bawaan": 2.5,
+    "arah": [
+     "mendatar",
+     "tegak"
+    ],
+    "warna": "#2f3340"
+   }
+  },
+  "sisi": {
+   "keduanya": "Keliling",
+   "depan": "Depan saja",
+   "belakang": "Belakang saja"
+  },
+  "warna": "#26272a",
+  "maks": 8,
+  "api": "tambahPita({ bahan, arah, tinggi | x, panjangCm, sisi, lebarCm, warna, tepi: { posisi, warna, lebarCm } }) -> id, ubahPita(id, {..}), geserPita(id, { pola, x, y }), hapusPita(id), getPita(), setPita(daftar | null), ukuranPita(id); setNightView(true | false)",
+  "keterangan": "pita 3D yang dijahit di badan sebelum saku, jadi lewat di bawah saku. bahan: nilon & garis = nilon tenun (mendatar saja), reflektif, kain = bis dari kain yang sama dengan badan, dijahit di kedua sisi, warnanya bebas; tinggi = cm dari ujung bawah rompi ke tengah pita, x = cm dari garis tengah ke tengah pita tegak di bahu (selalu kiri & kanan), boleh sampai tepi bahu: di dada pita menyusuri lubang lengan supaya tidak terpotong, lalu lurus ke bawah (ukuranPita(id): batas.letak, tepiBahu, bawah = cm dari garis tengah di dada ke bawah), panjangCm null = sampai ujung bawah; tepi = kain stabilo pada pita reflektif (posisi 'atas' pada pita tegak = sisi luar)"
+ },
+ "lidah_bahu": {
+  "ukuran": {
+   "panjang_cm": 12.4,
+   "lebar_cm": 4.5
+  },
+  "bawaan": false,
+  "api": "setLidahBahu(true | false), getLidahBahu(); warna: setPartColor('LidahBahu', hex)",
+  "keterangan": "lidah kain berlapis di kedua bahu, dijahit di kampuh lengan, ujung runcing berkancing"
+ },
+ "belahan": {
+  "nama": "Belahan V terbalik",
+  "bawaan": false,
+  "berbiaya": true,
+  "panjang_cm": 17.0,
+  "puncak_cm": 15.8,
+  "lebar_cm": 2.2,
+  "dalam_cm": 0.3,
+  "jahitan_cm": 0.66,
+  "api": "setBelahan(true | false) -> false bila saku punggung tidak punya tempat lain, getBelahan(); letakSaku('belahan') = tapaknya di kanvas",
+  "keterangan": "belahan V terbalik di tengah bawah punggung, pilihan dengan biaya tambahan (bawaan: tidak dipakai; harganya diisi admin di situs). panjang = dari ujung bawah sampai ujung atas lipatannya, puncak = tinggi bukaannya, lebar = bukaan di ujung bawah, jahitan = jarak jahitan tindas dari tepi bukaan. Saku, pita dan reflektif menyesuaikan sendiri; area cetak yang terpotong belahan tidak ditawarkan selama belahan dipakai"
+ },
+ "depan": {
+  "tutup": {
+   "ritsleting": "Ritsleting",
+   "kancing": "Kancing"
+  },
+  "kancing": {
+   "kancing": "Kancing biasa",
+   "besi": "Kancing besi"
+  },
+  "warna": {
+   "kancing": "Kancing",
+   "besi": "Kancing besi"
+  },
+  "bawaan": {
+   "tutup": "ritsleting",
+   "kancing": "kancing",
+   "penutup": false
+  },
+  "lidah": {
+   "nama": "Lidah kancing",
+   "dari_cm": -1.6,
+   "sampai_cm": 1.6
+  },
+  "penutup": {
+   "nama": "Kain penutup",
+   "dari_cm": -2.2,
+   "sampai_cm": 2.8
+  },
+  "jarak_kancing_cm": 9.0,
+  "api": "setDepan({ tutup, kancing, penutup, warna: { kancing, besi } }), getDepan() -> tambahannya lebarCm & jumlahKancing",
+  "keterangan": "tengah depan: ritsleting penuh (bawaan) atau kancing di lidah kain dari sisi kiri pemakai; penutup = kain tambahan yang lebih lebar dari sisi kiri pemakai, menutupi ritsleting atau kancingnya. dari, sampai = cm dari garis tengah (+ = sisi kiri pemakai): kainnya terusan pola depan_kiri melewati garis tengah, jadi desain di kanvas pola menyambung ke atasnya. Saku, pita, reflektif dan garis jahitan menyesuaikan sendiri"
+ },
+ "ventilasi": {
+  "jenis": {
+   "tanpa": "Tanpa",
+   "utuh": "Lurus, 1 lubang",
+   "lurus": "Lurus, 2 lubang",
+   "lancip": "Punggung lancip",
+   "tegak": "Celah tegak kiri & kanan"
+  },
+  "bawaan": {
+   "utuh": {
+    "y": 25.0
+   },
+   "lurus": {
+    "y": 25.0
+   },
+   "lancip": {
+    "y": 24.0
+   },
+   "tegak": {
+    "x": 15.5,
+    "y": 32.5,
+    "panjang": 17.0
+   }
+  },
+  "batas": {
+   "utuh": [
+    23.0,
+    56.0
+   ],
+   "lurus": [
+    23.0,
+    56.0
+   ],
+   "lancip": [
+    22.5,
+    49.0
+   ],
+   "panjang": [
+    8.0,
+    30.0
+   ]
+  },
+  "dalam_lancip_cm": 7.0,
+  "warna": "#1b1c1f",
+  "api": "setVentilasi({ jenis, utuh: { y }, lurus: { y }, lancip: { y }, tegak: { x, y, panjang }, warna }), getVentilasi(); letakSaku('ventilasi') = tapaknya di kanvas",
+  "keterangan": "celah jalan udara di punggung: kain atas menumpang di kain bawah dan tepinya terangkat sedikit, puring jala di baliknya. utuh = satu lubang mendatar dari ujung ke ujung, tanpa jahitan di tengah; lurus = mendatar, dikunci jahitan di tengah (dua lubang); lancip = tepinya meruncing di tengah (y = tinggi tepi di kanvas, cm); tegak = sepasang di dekat lubang lengan (x = cm dari tengah punggung, y = pusat, panjang)"
+ },
+ "kain": {
+  "pilihan": [
+   {
+    "id": "drill",
+    "nama": "Drill",
+    "keterangan": "Alur miring halus, permukaannya rata. Kain rompi yang biasa dipakai.",
+    "gambar": "gambar_kain/drill.jpg"
+   },
+   {
+    "id": "ripstop",
+    "nama": "Ripstop",
+    "keterangan": "Kotak-kotak kecil 0,5 cm dari benang yang lebih tebal, jadi tidak mudah robek.",
+    "gambar": "gambar_kain/ripstop.jpg",
+    "kotak_cm": 0.5
+   }
+  ],
+  "bawaan": "drill",
+  "berbiaya": true,
+  "api": "setKain('drill' | 'ripstop') -> id yang terpasang, getKain(), kainPilihan",
+  "keterangan": "jenis kain untuk seluruh rompi: badan, saku, tutup saku, kerah, lidah bahu, kupluk, kain penutup dan bis kain; furing jala, nilon, reflektif dan ritsleting tidak berubah, begitu juga warna, sablon dan bordir. kotak_cm = jarak garis kotak ripstop (dibuat penampil, tanpa berkas tambahan). berbiaya = harga tiap jenis kain diisi admin di situs, boleh 0; paket tidak menyimpan harga"
+ },
+ "kupluk": {
+  "nama": "Kupluk",
+  "bawaan": false,
+  "berbiaya": true,
+  "keadaan": {
+   "punggung": "Di punggung",
+   "dipakai": "Di kepala",
+   "lepas": "Dilepas"
+  },
+  "keadaan_bawaan": "punggung",
+  "tambah_tinggi_cm": 30,
+  "api": "await setKupluk(null | true | { keadaan }), getKupluk() -> null | { keadaan }; warna: setPartColor('Kupluk' | 'KuplukDalam', hex)",
+  "keterangan": "kupluk (tudung) tiga potong yang dipasang dan dilepas dengan ritsleting di balik kerah, pilihan dengan biaya tambahan (bawaan: tidak dipakai; harganya diisi admin di situs). keadaan hanya cara menampilkannya: pesanannya sama. Separuh ritsletingnya dijahit di rompi, jadi tetap terlihat saat kupluk dilepas. Kupluk di punggung menutupi sebagian area cetak Punggung Atas. Bentuk per kerah ada di kerah.pilihan[..].kupluk"
+ },
+ "pilihan": {
+  "garis_jahitan": {
+   "depan": {
+    "nama": "Garis jahitan mendatar di dada",
+    "pola": [
+     "depan_kanan",
+     "depan_kiri"
+    ],
+    "x_acuan_cm": 45.5,
+    "y_atas_pola_cm": 3.0,
+    "turun_cm": {
+     "bawaan": 24.06,
+     "min": 12.0,
+     "maks": 64.0
+    },
+    "aktif_bawaan": false,
+    "bagian_warna": "BadanAtasDepan"
+   },
+   "belakang": {
+    "nama": "Garis jahitan mendatar di punggung",
+    "pola": [
+     "belakang"
+    ],
+    "x_acuan_cm": 92.52,
+    "y_atas_pola_cm": 3.0,
+    "turun_cm": {
+     "bawaan": 19.45,
+     "min": 10.0,
+     "maks": 54.0
+    },
+    "aktif_bawaan": false,
+    "bagian_warna": "BadanAtasBelakang"
+   },
+   "api": "setSeam('depan' | 'belakang', { on, heightCm, color }), getSeam(sisi)",
+   "keterangan": "heightCm = jarak turun dari titik bahu tertinggi (tepi atas pola) dalam cm. Rompinya sendiri polos: tanpa garis ini tidak ada jahitan melintang di dada maupun punggung. Kain badan di atas garis bisa diberi warna sendiri (bagian_warna); tanpa warna sendiri ikut warna Badan. Garis punggung menyatu dengan tepi celah ventilasi mendatar bila jaraknya dekat."
+  }
+ },
+ "bagian": [
+  {
+   "id": "Badan",
+   "nama": "Badan (depan, belakang, lapisan leher, lipatan belahan)",
+   "material_luar": "Badan_Luar",
+   "pola": [
+    "depan_kiri",
+    "depan_kanan",
+    "belakang"
+   ]
+  },
+  {
+   "id": "Saku",
+   "nama": "Saku",
+   "material_luar": "Saku_Luar",
+   "pola": [
+    "depan_kiri",
+    "depan_kanan",
+    "belakang"
+   ]
+  },
+  {
+   "id": "TutupSaku",
+   "nama": "Tutup saku",
+   "material_luar": "TutupSaku_Luar",
+   "pola": [
+    "depan_kiri",
+    "depan_kanan",
+    "belakang"
+   ]
+  },
+  {
+   "id": "Kerah",
+   "nama": "Kerah (kerah tinggi & kerah kemeja)",
+   "material_luar": "Kerah_Luar",
+   "pola": []
+  },
+  {
+   "id": "LidahBahu",
+   "nama": "Lidah bahu",
+   "material_luar": "LidahBahu_Luar",
+   "pola": []
+  },
+  {
+   "id": "Kupluk",
+   "nama": "Kupluk (kain luar)",
+   "material_luar": "Kupluk_Luar",
+   "pola": []
+  },
+  {
+   "id": "KuplukDalam",
+   "nama": "Bagian dalam kupluk",
+   "material_luar": "KuplukDalam_Luar",
+   "pola": []
+  },
+  {
+   "id": "Kancing",
+   "nama": "Kancing",
+   "material_luar": "Kancing_Luar",
+   "pola": []
+  },
+  {
+   "id": "Ritsleting",
+   "nama": "Ritsleting (pita & gigi)",
+   "material_luar": "Ritsleting_Luar",
+   "pola": []
+  },
+  {
+   "id": "Kepala",
+   "nama": "Kepala ritsleting (logam)",
+   "material_luar": "Kepala_Luar",
+   "pola": []
+  },
+  {
+   "id": "Furing",
+   "nama": "Furing jala (bagian dalam)",
+   "material_dalam": "Furing_Dalam",
+   "pola": []
+  }
+ ],
+ "atlas": {
+  "sisi_cm": 150.0,
+  "px_per_cm_2048": 13.653,
+  "px_per_cm_4096": 27.307,
+  "keterangan": "UV glTF 0..1 menutupi 150×150 cm. x ke kanan, y ke bawah (sama dengan koordinat kanvas). Kiri/kanan = sisi pemakai."
+ },
+ "pola": {
+  "depan_kanan": {
+   "rect_cm": [
+    3.0,
+    3.0,
+    27.8,
+    73.03
+   ],
+   "garis_tengah_x_cm": 31.25,
+   "nama": "Depan kanan"
+  },
+  "depan_kiri": {
+   "rect_cm": [
+    33.81,
+    3.0,
+    27.8,
+    73.03
+   ],
+   "garis_tengah_x_cm": 33.36,
+   "nama": "Depan kiri"
+  },
+  "belakang": {
+   "rect_cm": [
+    64.61,
+    3.0,
+    55.82,
+    72.87
+   ],
+   "garis_tengah_x_cm": 92.52,
+   "titik_leher_cm": [
+    92.52,
+    8.29
+   ],
+   "nama": "Belakang"
+  }
+ },
+ "area_cetak": [
+  {
+   "id": "dada_atas_kiri",
+   "nama": "Dada Atas Kiri (9×6 cm)",
+   "pola": "depan_kiri",
+   "x_cm": 41.55,
+   "y_cm": 19.9,
+   "w_cm": 9.0,
+   "h_cm": 6.0
+  },
+  {
+   "id": "dada_atas_kanan",
+   "nama": "Dada Atas Kanan (9×6 cm)",
+   "pola": "depan_kanan",
+   "x_cm": 14.06,
+   "y_cm": 19.9,
+   "w_cm": 9.0,
+   "h_cm": 6.0
+  },
+  {
+   "id": "dada_kiri",
+   "nama": "Dada Kiri (12,5×11 cm)",
+   "pola": "depan_kiri",
+   "x_cm": 38.73,
+   "y_cm": 30.73,
+   "w_cm": 12.5,
+   "h_cm": 11.0
+  },
+  {
+   "id": "dada_kanan",
+   "nama": "Dada Kanan (12,5×11 cm)",
+   "pola": "depan_kanan",
+   "x_cm": 13.38,
+   "y_cm": 30.73,
+   "w_cm": 12.5,
+   "h_cm": 11.0
+  },
+  {
+   "id": "bawah_kiri",
+   "nama": "Depan Bawah Kiri (15×15 cm)",
+   "pola": "depan_kiri",
+   "x_cm": 38.45,
+   "y_cm": 53.82,
+   "w_cm": 15.0,
+   "h_cm": 15.0
+  },
+  {
+   "id": "bawah_kanan",
+   "nama": "Depan Bawah Kanan (15×15 cm)",
+   "pola": "depan_kanan",
+   "x_cm": 11.16,
+   "y_cm": 53.82,
+   "w_cm": 15.0,
+   "h_cm": 15.0
+  },
+  {
+   "id": "punggung_atas",
+   "nama": "Punggung Atas (28×9 cm)",
+   "pola": "belakang",
+   "x_cm": 78.52,
+   "y_cm": 11.89,
+   "w_cm": 28.0,
+   "h_cm": 9.0
+  },
+  {
+   "id": "punggung",
+   "nama": "Punggung (30×30 cm)",
+   "pola": "belakang",
+   "x_cm": 77.52,
+   "y_cm": 23.96,
+   "w_cm": 30.0,
+   "h_cm": 30.0
+  },
+  {
+   "id": "punggung_bawah",
+   "nama": "Punggung Bawah (30×12 cm)",
+   "pola": "belakang",
+   "x_cm": 77.52,
+   "y_cm": 55.46,
+   "w_cm": 30.0,
+   "h_cm": 12.0
+  }
+ ],
+ "tekstur": {
+  "jahitan_normal": {
+   "2k": "tekstur/jahitan_normal_v_2k.png",
+   "4k": "tekstur/jahitan_normal_v_2k.png"
+  },
+  "tenun_normal": "tekstur/tenun_normal.png",
+  "tile_cm": 1.2,
+  "masker_pola": "tekstur/masker_pola_v_2k.png"
+ }
+}

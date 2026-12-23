@@ -1,6 +1,6 @@
 // Alat bantu titik cetak di editor 3D Admin: penggaris cm & garis sejajar (menempel saat diseret).
 import type { PrintZone, ViewSide } from '@/types'
-import { SIDE_POLA, type Model3DSpec } from '@/lib/model3d'
+import { polaFor, type Model3DSpec } from '@/lib/model3d'
 
 /** Kotak pola satu sisi + titik acuan (cm di atlas): garis tengah baju & titik leher (lengan: tepi atas/bahu). */
 export interface ZoneFrame {
@@ -15,7 +15,7 @@ export interface ZoneFrame {
 }
 
 export function zoneFrame(model: Model3DSpec, side: ViewSide): ZoneFrame {
-  const p = model.info.pola[SIDE_POLA[side]]!
+  const p = model.info.pola[polaFor(model, side)]!
   const [rx, ry, rw, rh] = p.rect_cm
   return { rx, ry, rw, rh, ox: p.garis_tengah_x_cm ?? rx + rw / 2, oy: p.titik_leher_cm?.[1] ?? p.titik_bahu_cm?.[1] ?? ry }
 }

@@ -8,6 +8,7 @@ import type { Design, DesignLayer, DesignReflective, PocketEntry } from '@/lib/d
 import { colorGroups } from '@/lib/colorGroups'
 import { NON_FABRIC_SLOTS, reflectivePlacements } from '@/lib/model3d'
 import { bisPlaces, hasFlap, pocketsOf } from '@/lib/pockets'
+import { vestEdges, vestInfo, vestOf } from '@/lib/vest'
 
 export const SIZES = ['S', 'M', 'L', 'XL', 'XXL', '3XL', 'Custom'] as const
 export type Size = (typeof SIZES)[number]
@@ -31,14 +32,30 @@ const SIZE_TIERS = [
   { maxW: Infinity, label: 'A3+ (32×48 cm)', price: 45000 },
 ]
 
+/**
+ * Bahan yang ditawarkan & harga bajunya per pcs dengan bahan itu.
+ * Rompi: kain yang bisa ditampilkan di 3D-nya, harga dasar + tambahan tiap kain dari Dasbor Admin.
+ */
 export function fabricsFor(product: Product): FabricOption[] {
+  if (product.model3d?.vest)
+    return vestInfo(product.model3d).kain.pilihan.map((k) => ({
+      id: k.id,
+      name: k.nama,
+      category: product.category,
+      description: k.keterangan,
+      basePrice: product.basePrice + (product.vestPrices?.fabrics?.[k.id] ?? 0),
+    }))
   const list = FABRICS.filter((f) => f.category === product.category)
   return list.length ? list : FABRICS.filter((f) => f.category === 'kemeja')
 }
 
+/** Bahan desain ini bila dipilih di Studio (rompi); produk lain memilihnya di halaman pesanan. */
+export const designFabric = (product: Product, design: Pick<Design, 'vest'>) => vestOf(product.model3d, design.vest)?.kain
+
 /** Harga kain: harga dasar produk + selisih bahan yang dipilih terhadap bahan termurah. */
 export function garmentPrice(product: Product, fabricId?: string) {
   const list = fabricsFor(product)
+  if (product.model3d?.vest) return list.find((f) => f.id === fabricId)?.basePrice ?? Math.min(...list.map((f) => f.basePrice))
   const cheapest = Math.min(...list.map((f) => f.basePrice))
   const fabric = list.find((f) => f.id === fabricId) ?? list.find((f) => f.basePrice === cheapest)
   return product.basePrice + Math.max(0, (fabric?.basePrice ?? cheapest) - cheapest)
@@ -118,6 +135,21 @@ export function pocketCostPerPcs(product: Product, design: Pick<Design, 'pockets
   return over((e) => kinds[e.jenis] ?? 0) + over((e) => (hasFlap(model, e) ? (locks[e.kunci] ?? 0) : 0))
 }
 
+/** Pilihan rompi yang menambah harga per pcs (kain sudah masuk harga bahan); hanya yang dipakai. */
+export function vestCosts(product: Product, design: Pick<Design, 'vest'>): LayerPrice[] {
+  const model = product.model3d
+  const v = vestOf(model, design.vest)
+  if (!model || !v) return []
+  const p = product.vestPrices ?? {}
+  return [
+    { label: 'Kupluk', price: v.kupluk ? (p.hood ?? 0) : 0 },
+    { label: vestInfo(model).belahan.nama, price: v.belahan ? (p.slit ?? 0) : 0 },
+    { label: 'Ventilasi punggung', price: v.ventilasi.jenis !== 'tanpa' ? (p.vent ?? 0) : 0 },
+    { label: 'Bis & pita', price: v.pita.reduce((n, t) => n + (p.tapes?.[t.bahan] ?? 0), 0) },
+    { label: 'Reflektif di tepi', price: vestEdges(model, v).reduce((n, k) => n + (p.edges?.[k] ?? 0), 0) },
+  ]
+}
+
 /** Tambahan harga menurut jumlah warna kain (3 warna tidak pernah lebih murah dari 2 warna). */
 export function colorPriceFor(product: Product, count: number) {
   const { two = 0, more = 0 } = product.colorPrices ?? {}
@@ -125,18 +157,18 @@ export function colorPriceFor(product: Product, count: number) {
 }
 
 /** Jumlah warna kain desain ini (kancing & furing tidak dihitung) dan tambahan harganya per pcs. */
-export function fabricColors(product: Product, design: Pick<Design, 'colors' | 'seams' | 'pockets'>) {
+export function fabricColors(product: Product, design: Pick<Design, 'colors' | 'seams' | 'pockets' | 'vest'>) {
   const fabric = { ...product, colorSlots: product.colorSlots.filter((s) => !NON_FABRIC_SLOTS.includes(s.key)) }
   const count = colorGroups(fabric, design).length
   return { count, label: count >= 3 ? 'Kain 3 warna atau lebih' : `Kain ${count} warna`, price: colorPriceFor(product, count) }
 }
 
 /** Bagian desain yang memengaruhi harga baju (di luar sablon/bordir). */
-export type GarmentDesign = Pick<Design, 'colors' | 'seams' | 'reflective' | 'bis' | 'pockets'>
+export type GarmentDesign = Pick<Design, 'colors' | 'seams' | 'reflective' | 'bis' | 'pockets' | 'vest'>
 
-/** Tambahan pada baju (warna kain, pita reflektif melingkar, saku, bis), masuk harga baju per pcs. */
+/** Tambahan pada baju (warna kain, pita reflektif melingkar, saku, bis, pilihan rompi), masuk harga baju per pcs. */
 export function trimCostPerPcs(product: Product, design: GarmentDesign) {
-  return fabricColors(product, design).price + reflectiveCostPerPcs(product, design.reflective) + pocketCostPerPcs(product, design) + bisCostPerPcs(product, design)
+  return fabricColors(product, design).price + reflectiveCostPerPcs(product, design.reflective) + pocketCostPerPcs(product, design) + bisCostPerPcs(product, design) + vestCosts(product, design).reduce((n, c) => n + c.price, 0)
 }
 
 /** Tambahan baju yang ditulis sebagai baris sendiri di rincian harga (hanya yang ada harganya). */
@@ -145,6 +177,7 @@ export function garmentExtras(product: Product, design: GarmentDesign): LayerPri
     fabricColors(product, design),
     { label: 'Tambahan saku', price: pocketCostPerPcs(product, design) },
     { label: 'Bis', price: bisCostPerPcs(product, design) },
+    ...vestCosts(product, design),
   ].flatMap(({ label, price }) => (price > 0 ? [{ label, price }] : []))
 }
 
@@ -162,7 +195,7 @@ export function discountTier(product: Product, qty: number) {
 export interface Quote {
   qty: number
   garment: number
-  /** Bagian dari `garment` yang ditulis sendiri: kain lebih dari satu warna, saku, bis. */
+  /** Bagian dari `garment` yang ditulis sendiri: kain lebih dari satu warna, saku, bis, pilihan rompi. */
   extras: LayerPrice[]
   print: number
   unit: number

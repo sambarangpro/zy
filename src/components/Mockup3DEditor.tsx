@@ -1,16 +1,17 @@
 // ==========================================================
-// Editor owner untuk mockup 3D bawaan (kaos, PDH, jas). Tidak ada foto atau masker yang
+// Editor owner untuk mockup 3D bawaan (kaos, PDH, jas, rompi). Tidak ada foto atau masker yang
 // diunggah: bentuk baju & letak bawaan titik cetak dari modelnya. Yang diatur di sini:
 // nama, kategori, deskripsi, warna dasar, harga, diskon, harga tambahan (lengan, teknik,
-// pita reflektif, bis), serta nama, harga, letak, dan ukuran tiap titik cetak.
+// pita reflektif, bis, saku, pilihan rompi), serta nama, harga, letak, dan ukuran tiap titik cetak.
 // Pratinjau 3D-nya memakai penampil yang sama dengan Studio pelanggan.
 // ==========================================================
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Box, Eye, Move, Plus, RotateCcw, Save, Trash2, Upload, X } from 'lucide-react'
-import type { BisPrices, CatalogPhoto, ColorPrices, MockupTemplate, PocketPrices, PrintZone, ViewSide } from '@/types'
-import { MODELS_3D, modelVariant, NON_FABRIC_SLOTS, POLA_SIDE, SIDE_POLA, SIDE_VIEW, SLEEVE_LABEL, sleevesOf, zoneOnSleeve, zones3d, type Model3DKey, type SleeveId, type Viewer3D } from '@/lib/model3d'
+import type { BisPrices, CatalogPhoto, ColorPrices, MockupTemplate, PocketPrices, PrintZone, VestPrices, ViewSide } from '@/types'
+import { MODELS_3D, modelVariant, NON_FABRIC_SLOTS, POLA_SIDE, polaFor, SIDE_POLA, SIDE_VIEW, SLEEVE_LABEL, sleevesOf, zoneOnSleeve, zones3d, type Model3DKey, type SleeveId, type Viewer3D } from '@/lib/model3d'
 import { SIDE_LABEL, zonesOf3D, zonesOnSleeve } from '@/lib/catalog'
 import { pocketInfo, pocketName } from '@/lib/pockets'
+import { vestInfo } from '@/lib/vest'
 import { assetUrl } from '@/lib/assets'
 import { isTouch } from '@/lib/utils'
 import { FINISHES, FINISH_LABEL, type Finish } from '@/lib/design'
@@ -119,6 +120,9 @@ export function Mockup3DEditor({ item, onClose, onSave }: Props) {
   // Jas: harga per saku (jenis) & pengunci tutupnya
   const [pocketPrices, setPocketPrices] = useState<PocketPrices>(item.pocketPrices ?? {})
   const pockets = model.pockets ? pocketInfo(model) : null
+  // Rompi: tambahan harga kain, kupluk, belahan, ventilasi, bis & pita
+  const vest = model.vest ? vestInfo(model) : null
+  const [vestPrices, setVestPrices] = useState<VestPrices>(item.vestPrices ?? {})
   const lockIds = pockets ? Object.keys(pockets.kunci).filter((id) => id !== 'tanpa') : []
   // Tambahan harga kain lebih dari satu warna
   const [colorPrices, setColorPrices] = useState<ColorPrices>(item.colorPrices ?? {})
@@ -214,7 +218,7 @@ export function Mockup3DEditor({ item, onClose, onSave }: Props) {
     setZones((prev) => prev.map((z) => (z.id === id ? { ...z, ...patch } : z)))
 
   /** Ukuran kotak pola satu sisi (cm), dari lengan yang dipratinjau. */
-  const polaRect = (s: ViewSide) => view.info.pola[SIDE_POLA[s]]!.rect_cm
+  const polaRect = (s: ViewSide) => view.info.pola[polaFor(view, s)]!.rect_cm
   /** Letak & ukuran titik dalam cm (pusat dari kiri-atas pola). */
   const zoneCm = (z: PrintZone) => {
     const [, , rw, rh] = polaRect(z.side)
@@ -401,6 +405,16 @@ export function Mockup3DEditor({ item, onClose, onSave }: Props) {
               locks: Object.fromEntries(lockIds.map((id) => [id, Number(pocketPrices.locks?.[id]) || 0])),
             }
           : item.pocketPrices,
+        vestPrices: vest
+          ? {
+              fabrics: Object.fromEntries(vest.kain.pilihan.map((k) => [k.id, Number(vestPrices.fabrics?.[k.id]) || 0])),
+              hood: Number(vestPrices.hood) || 0,
+              slit: Number(vestPrices.slit) || 0,
+              vent: Number(vestPrices.vent) || 0,
+              tapes: Object.fromEntries(Object.keys(vest.pita.bahan).map((k) => [k, Number(vestPrices.tapes?.[k]) || 0])),
+              edges: Object.fromEntries(Object.keys(vest.bis.letak).map((k) => [k, Number(vestPrices.edges?.[k]) || 0])),
+            }
+          : item.vestPrices,
         colorPrices: { two: Number(colorPrices.two) || 0, more: Number(colorPrices.more) || 0 },
         createdAt: item.createdAt || Date.now(),
       },
@@ -759,7 +773,7 @@ export function Mockup3DEditor({ item, onClose, onSave }: Props) {
               <div>
                 <p className="text-[12px] font-semibold">Harga saku</p>
                 <p className="text-[10px] text-muted-foreground">
-                  Harga per saku; saku kanan & kiri dihitung 2. Susunan awal ({model.pockets!.list.map((e) => `${e.pasangan ? 2 : 1} ${pocketName(model, e).toLowerCase()}`).join(' + ')}) sudah termasuk harga jas. Bila pelanggan menambah atau mengganti saku, hanya selisihnya yang ditambahkan per pcs. Mengurangi saku tidak mengurangi harga.
+                  Harga per saku; saku kanan & kiri dihitung 2. Susunan awal ({model.pockets!.list.map((e) => `${e.pasangan ? 2 : 1} ${pocketName(model, e).toLowerCase()}`).join(' + ')}) sudah termasuk harga {model.label}. Bila pelanggan menambah atau mengganti saku, hanya selisihnya yang ditambahkan per pcs. Mengurangi saku tidak mengurangi harga.
                 </p>
               </div>
               {pockets.jenis.map((k) => (
@@ -779,6 +793,43 @@ export function Mockup3DEditor({ item, onClose, onSave }: Props) {
                 </div>
               ))}
               <p className="text-[10px] text-muted-foreground">Sablon atau bordir di atas saku memakai harga titik {zones.filter((z) => z.id === 'z3_kantong_kiri' || z.id === 'z3_kantong_kanan').map((z) => z.name).join(' dan ')} di bagian Titik cetak & harga.</p>
+            </section>
+          )}
+
+          {vest && (
+            <section className="space-y-2 border-b border-border p-4">
+              <div>
+                <p className="text-[12px] font-semibold">Harga pilihan rompi</p>
+                <p className="text-[10px] text-muted-foreground">
+                  Ditambahkan ke harga dasar per pcs bila pelanggan memilihnya. Kerah, tengah depan, kain penutup, dan lidah bahu tidak menambah harga.
+                </p>
+              </div>
+              {(
+                [
+                  ['Bahan kain', vest.kain.pilihan.map((k) => [k.nama, vestPrices.fabrics?.[k.id], (v) => setVestPrices((p) => ({ ...p, fabrics: { ...p.fabrics, [k.id]: v } }))])],
+                  [
+                    'Tambahan',
+                    [
+                      [vest.kupluk.nama, vestPrices.hood, (v) => setVestPrices((p) => ({ ...p, hood: v }))],
+                      [vest.belahan.nama, vestPrices.slit, (v) => setVestPrices((p) => ({ ...p, slit: v }))],
+                      ['Ventilasi punggung', vestPrices.vent, (v) => setVestPrices((p) => ({ ...p, vent: v }))],
+                    ],
+                  ],
+                  ['Bis & pita, per garis', Object.entries(vest.pita.bahan).map(([id, b]) => [b.nama, vestPrices.tapes?.[id], (v) => setVestPrices((p) => ({ ...p, tapes: { ...p.tapes, [id]: v } }))])],
+                  ['Reflektif di tepi, per letak', Object.entries(vest.bis.letak).map(([id, nama]) => [nama, vestPrices.edges?.[id], (v) => setVestPrices((p) => ({ ...p, edges: { ...p.edges, [id]: v } }))])],
+                ] as [title: string, rows: [name: string, value: number | undefined, set: (v: number) => void][]][]
+              ).map(([title, rows]) => (
+                <div key={title} className="space-y-1.5">
+                  <p className="pt-1.5 text-[10px] font-medium tracking-[0.18em] text-muted-foreground uppercase">{title}</p>
+                  {rows.map(([name, value, set]) => (
+                    <div key={name} className="flex items-center justify-between gap-2 rounded-xl border border-border bg-card px-2.5 py-2">
+                      <span className="min-w-0 truncate text-[12px] font-semibold">{name}</span>
+                      <PriceInput value={value ?? 0} onChange={set} label={`Tambahan harga ${title.toLowerCase()} ${name}`} />
+                    </div>
+                  ))}
+                </div>
+              ))}
+              <p className="text-[10px] text-muted-foreground">Pita kiri & kanan dihitung satu garis.</p>
             </section>
           )}
 
@@ -839,7 +890,7 @@ export function Mockup3DEditor({ item, onClose, onSave }: Props) {
                 Ubah nama dan harga tiap titik. Ketuk satu titik untuk mengatur ukurannya, lalu seret kotaknya di model 3D untuk memindahkan. Ketuk Tambah untuk membuat titik baru di sisi itu.
               </p>
             </div>
-            {SIDES.map((s) => {
+            {SIDES.filter((s) => model.info.pola[SIDE_POLA[s]]).map((s) => {
               const list = zones.filter((z) => z.side === s)
               return (
                 <div key={s} className="space-y-1.5">

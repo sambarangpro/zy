@@ -162,9 +162,9 @@ export interface DesignBis {
 export type SavedBis = Partial<DesignBis> & { pockets?: boolean; pocketShape?: BisShape }
 
 // ---------------------------------------------------------------
-// Saku yang bisa dipilih & digeser (jas almamater). Isi `list` sama dengan getSaku() di alma3d.js.
+// Saku yang bisa dipilih & digeser (jas almamater, rompi). Isi `list` sama dengan getSaku() di penampilnya.
 // ---------------------------------------------------------------
-export type PocketColorKey = 'saku' | 'tutup' | 'kancing' | 'besi'
+export type PocketColorKey = 'saku' | 'tutup' | 'kancing' | 'besi' | 'ritsleting'
 export interface PocketEntry {
   id: number
   jenis: string
@@ -172,8 +172,11 @@ export interface PocketEntry {
   sudut: string
   tutup: string
   kunci: string
-  /** Kemiringan (derajat, positif = ujung ke arah samping badan naik). */
-  putar: number
+  /** Jas: kemiringan (derajat, positif = ujung ke arah samping badan naik). Rompi tidak punya. */
+  putar?: number
+  /** Rompi: arah saku ritsleting ('mendatar' | 'tegak' | 'tetap') & lipit di tengah saku. */
+  arah?: string
+  lipit?: boolean
   /** Ukuran sendiri (cm); null = ukuran normal. */
   lebar: number | null
   tinggi: number | null
@@ -202,8 +205,66 @@ export interface PocketArea {
 export interface DesignPockets {
   list: PocketEntry[]
   areas: PocketArea[]
-  /** Per id saku: jarak tepi dalam ke garis tengah depan & tepi bawah ke ujung bawah jas (cm). */
+  /** Per id saku: jarak tepi dalam ke garis tengah & tepi bawah ke ujung bawah bajunya (cm). */
   place: Record<string, { inner: number; bottom: number }>
+}
+
+// ---------------------------------------------------------------
+// Pilihan rompi (penampil rompi3d.js 1.5). Bentuk isinya sama dengan getter di penampilnya.
+// ---------------------------------------------------------------
+export type TapeCloth = 'kain' | 'nilon' | 'garis' | 'reflektif'
+/** Satu pita / bis yang dijahit di badan (getPita). */
+export interface VestTape {
+  id: string
+  bahan: TapeCloth
+  arah: 'mendatar' | 'tegak'
+  sisi: 'keduanya' | 'depan' | 'belakang'
+  lebarCm: number
+  warna: string
+  /** Kain stabilo di tepi pita reflektif ('atas' pada pita tegak = sisi luar). */
+  tepi: { posisi: ReflectiveEdgePosition; warna: 'oranye' | 'hijau'; lebarCm: number }
+  /** Pita tegak: null = sampai ujung bawah. */
+  panjangCm: number | null
+  /** Pita mendatar: cm dari ujung bawah ke tengah pita. */
+  tinggi: number | null
+  /** Pita tegak: cm dari garis tengah di bahu. */
+  x: number | null
+}
+export type VestVent = 'tanpa' | 'utuh' | 'lurus' | 'lancip' | 'tegak'
+export type VestEdge = 'leher' | 'lengan' | 'bawah' | 'saku'
+export type HoodState = 'punggung' | 'dipakai' | 'lepas'
+export interface DesignVest {
+  kain: string
+  kerah: string
+  /** Hanya kerah tinggi (cm). */
+  tinggiKerah: number | null
+  depan: { tutup: 'ritsleting' | 'kancing'; kancing: 'kancing' | 'besi'; penutup: boolean }
+  /** null = tanpa kupluk; selain itu cara menampilkannya (pesanannya sama). */
+  kupluk: HoodState | null
+  lidahBahu: boolean
+  belahan: boolean
+  ventilasi: {
+    jenis: VestVent
+    utuh: { y: number }
+    lurus: { y: number }
+    lancip: { y: number }
+    tegak: { x: number; y: number; panjang: number }
+    /** Warna puring jala di balik celahnya. */
+    warna: string
+  }
+  /** Reflektif di tepi kain. */
+  bis: { jenis: 'tanpa' | 'reflektif'; letak: Record<VestEdge, boolean>; lebarCm: number }
+  pita: VestTape[]
+  /** Hitungan penampil untuk pesanan, agar halaman pesanan tidak perlu memuat 3D. */
+  hitung: {
+    /** Banyaknya kancing depan yang tampak. */
+    kancing: number
+    /** Lebar reflektif di kerah bila lebih sempit dari yang dipilih. */
+    lebarKerahCm: number
+    /** Celah tegak digeser masuk sekian cm karena pita di tepi. */
+    celahMasuk: number
+    pita: Record<string, { geser: number; bawah?: number; tepiBahu?: boolean }>
+  }
 }
 
 export interface Design {
@@ -218,8 +279,10 @@ export interface Design {
   reflective?: DesignReflective
   /** Hanya jas almamater: bis tepi; kosong = tanpa bis. */
   bis?: SavedBis
-  /** Hanya jas almamater: saku yang sudah diubah pelanggan; kosong = susunan awal jas. */
+  /** Jas & rompi: saku yang sudah diubah pelanggan; kosong = susunan awal modelnya. */
   pockets?: DesignPockets
+  /** Hanya rompi: kain, kerah, ritsleting/kancing, kupluk, ventilasi, pita, …; kosong = bawaan. */
+  vest?: DesignVest
   updatedAt: number
 }
 

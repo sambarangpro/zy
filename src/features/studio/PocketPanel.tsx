@@ -1,17 +1,16 @@
 // ==========================================================
-// Menu Saku (jas almamater): daftar saku terpasang, lalu pengaturan saku yang dipilih.
+// Menu Saku (jas almamater, rompi): daftar saku terpasang, lalu pengaturan saku yang dipilih.
 // Semua pilihan (jenis, sudut, pengunci, batas ukuran) dibaca dari data model, tidak ditulis tetap.
 // ==========================================================
 import { Plus, RotateCcw, Trash2 } from 'lucide-react'
-import type { ReactNode } from 'react'
 import type { DesignPockets, PocketColorKey, PocketEntry } from '@/lib/design'
 import type { Model3DSpec, PocketPatch } from '@/lib/model3d'
-import { fromCenter, hasFlap, mirrored, pocketColorKeys, pocketInfo, pocketKind, pocketName, pocketPlace, pocketSide, pocketSize, POCKET_SLOT, pocketText } from '@/lib/pockets'
+import { fromCenter, hasFlap, mirrored, newPocketKind, pocketColorKeys, pocketInfo, pocketKind, pocketName, pocketPlace, pocketSide, pocketSize, POCKET_SLOT, pocketSpots, pocketText } from '@/lib/pockets'
 import { assetUrl } from '@/lib/assets'
 import { rupiah } from '@/lib/format'
 import { cn, isTouch } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
-import { ColorPick, Label, PanelTitle, Slider } from './panels'
+import { Choice, chipClass, ColorPick, Label, Note, PanelTitle, Slider } from './panels'
 
 const cm = (v: number) => `${v.toLocaleString('id-ID', { maximumFractionDigits: 1 })} cm`
 const CORNER_PATH: Record<string, string> = { bulat: 'M2 1V7Q2 12 7 12H12', miring: 'M2 1V7L7 12H12', siku: 'M2 1V12H12' }
@@ -45,7 +44,7 @@ export function PocketPanel({
   selected: PocketEntry | null
   /** Warna umum (menu Warna), dipakai saku yang tidak diberi warna sendiri. */
   colors: Record<string, string>
-  /** Jas 3D sudah tampil; sebelum itu saku belum bisa diubah. */
+  /** Baju 3D sudah tampil; sebelum itu saku belum bisa diubah. */
   ready: boolean
   /** Kabar setelah perubahan, mis. sakunya digeser supaya muat. */
   note: string
@@ -66,17 +65,12 @@ export function PocketPanel({
 }) {
   const info = pocketInfo(model)
   const now = cost(pockets.list)
-  const addCost = diff(cost([...pockets.list, { jenis: 'bibir', pasangan: false } as PocketEntry]) - now)
+  const addCost = diff(cost([...pockets.list, { jenis: newPocketKind(model), pasangan: false } as PocketEntry]) - now)
   return (
     <div>
-      <PanelTitle hint={`Pilih saku di daftar atau ketuk di jas, lalu ${isTouch ? 'geser' : 'seret'} sakunya langsung di jas. Kanan dan kiri dilihat dari pemakainya.`}>Saku</PanelTitle>
+      <PanelTitle hint={`Pilih saku di daftar atau ketuk di ${model.label}, lalu ${isTouch ? 'geser' : 'seret'} sakunya langsung di ${model.label}. Kanan dan kiri dilihat dari pemakainya.`}>Saku</PanelTitle>
 
-      {/* Tetap terlihat saat panel digulir: kabarnya bisa datang dari tombol mana pun */}
-      {note && (
-        <p role="status" className="sticky top-0 z-10 mb-3 rounded-2xl border border-foreground/15 bg-background px-3 py-2 text-xs leading-relaxed shadow-sm">
-          {note}
-        </p>
-      )}
+      <Note>{note}</Note>
 
       <ul className="space-y-1.5">
         {pockets.list.map((p) => {
@@ -89,20 +83,20 @@ export function PocketPanel({
                 <span className="min-w-0 flex-1">
                   <span className="block truncate text-sm">{pocketName(model, p)}</span>
                   <span className="flex items-center gap-1.5 text-[0.7rem] text-muted-foreground">
-                    {pocketPlace(p)}
+                    {pocketPlace(model, p)}
                     {own.map((k) => (
                       <span key={k} title={info.warna[k]} className="size-3 rounded-full border border-foreground/15" style={{ background: p.warna![k] }} />
                     ))}
                   </span>
                 </span>
               </button>
-              <button onClick={() => onRemove(p.id)} disabled={!ready} aria-label={`Hapus ${pocketName(model, p)} ${pocketPlace(p)}`} className="mr-1.5 grid size-9 shrink-0 cursor-pointer place-items-center rounded-full text-foreground/50 hover:bg-foreground/5 hover:text-foreground disabled:opacity-40">
+              <button onClick={() => onRemove(p.id)} disabled={!ready} aria-label={`Hapus ${pocketName(model, p)} ${pocketPlace(model, p)}`} className="mr-1.5 grid size-9 shrink-0 cursor-pointer place-items-center rounded-full text-foreground/50 hover:bg-foreground/5 hover:text-foreground disabled:opacity-40">
                 <Trash2 className="size-4" />
               </button>
             </li>
           )
         })}
-        {!pockets.list.length && <li className="rounded-2xl border border-dashed border-border px-3 py-4 text-center text-xs text-muted-foreground">Jas ini tanpa saku.</li>}
+        {!pockets.list.length && <li className="rounded-2xl border border-dashed border-border px-3 py-4 text-center text-xs text-muted-foreground"><span className="capitalize">{model.label}</span> ini tanpa saku.</li>}
       </ul>
 
       <div className="mt-3 flex flex-wrap gap-2">
@@ -126,29 +120,6 @@ export function PocketPanel({
           price={(patch) => diff(cost(pockets.list.map((p) => (p.id === e.id ? { ...p, ...patch } : p))) - now)}
           onChange={onChange} onSide={onSide} onSplit={onSplit} onMove={onMove} onCommit={onCommit} />
       )}
-    </div>
-  )
-}
-
-const chipClass = (on: boolean) =>
-  cn(
-    'inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-full border px-3 text-xs transition-colors',
-    on ? 'border-foreground bg-foreground text-background' : 'border-foreground/12 hover:border-foreground/35',
-  )
-
-function Choice<T extends string>({ label, options, value, onPick, icon }: { label: string; options: [id: T, name: string, extra?: string][]; value: string; onPick: (v: T) => void; icon?: (v: T) => ReactNode }) {
-  return (
-    <div>
-      <Label>{label}</Label>
-      <div role="radiogroup" aria-label={label} className="flex flex-wrap gap-1.5">
-        {options.map(([id, name, extra]) => (
-          <button key={id} role="radio" aria-checked={value === id} onClick={() => onPick(id)} className={chipClass(value === id)}>
-            {icon?.(id)}
-            {name}
-            {extra && <span className="tabular-nums opacity-65">{extra}</span>}
-          </button>
-        ))}
-      </div>
     </div>
   )
 }
@@ -180,10 +151,13 @@ function PocketFields({
   const info = pocketInfo(model)
   const kind = pocketKind(model, e)
   const size = pocketSize(model, e)
-  const side: PocketSideChoice = e.pasangan ? 'keduanya' : pocketSide(e.pola)
-  /** Tempat siap pakai (untuk sisi kiri); saku kanan memakai cerminnya. */
-  const spots = info.tempat.map((t) => ({ ...t, ...(side === 'kanan' ? mirrored(model, t) : {}) }))
-  const spot = spots.find((t) => Math.hypot(fromCenter(model, t) - fromCenter(model, e), t.y - e.y) < 2)
+  const side = e.pasangan ? 'keduanya' : pocketSide(model, e)
+  /** Tempat siap pakai; untuk saku satu sisi dipakai cerminnya bila tempat itu ada di sisi seberang. */
+  const spots = pocketSpots(model).map((t) => {
+    const at = pocketSide(model, t)
+    return { ...t, ...((side === 'kanan' || side === 'kiri') && at !== 'tengah' && at !== side ? mirrored(model, t) : {}) }
+  })
+  const spot = spots.find((t) => (t.pola === 'belakang') === (e.pola === 'belakang') && Math.hypot(fromCenter(model, t) - fromCenter(model, e), t.y - e.y) < 2)
   const half = (v: number, up: boolean) => (up ? Math.ceil(v * 2) : Math.floor(v * 2)) / 2
   const { lebar, tinggi } = size.limits
   return (
@@ -223,6 +197,7 @@ function PocketFields({
           ]}
           onPick={onSide}
         />
+        {side === 'tengah' && <p className="text-xs text-muted-foreground">Sekarang satu saku di tengah punggung.</p>}
         {e.pasangan && (
           <button onClick={onSplit} className="cursor-pointer text-xs text-muted-foreground underline underline-offset-4 hover:text-foreground">
             Pisahkan kanan & kiri, supaya bisa berbeda
@@ -239,7 +214,7 @@ function PocketFields({
             </button>
           ))}
         </div>
-        <p className="mt-2 text-xs leading-relaxed text-muted-foreground">Atau {isTouch ? 'geser' : 'seret'} sakunya langsung di jas.</p>
+        <p className="mt-2 text-xs leading-relaxed text-muted-foreground">Atau {isTouch ? 'geser' : 'seret'} sakunya langsung di {model.label}.</p>
       </div>
 
       {kind.sudut.length > 0 && (
@@ -257,6 +232,20 @@ function PocketFields({
           }
         />
       )}
+      {!!kind.arah?.length && (
+        <Choice label="Arah ritsleting" value={e.arah ?? ''} options={kind.arah.map((a) => [a, a.replace(/^./, (c) => c.toUpperCase())])} onPick={(arah) => onChange({ arah })} />
+      )}
+      {kind.lipit && (
+        <Choice
+          label="Lipit di tengah saku"
+          value={e.lipit ? 'ya' : 'tidak'}
+          options={[
+            ['ya', 'Pakai lipit'],
+            ['tidak', 'Polos'],
+          ]}
+          onPick={(v) => onChange({ lipit: v === 'ya' })}
+        />
+      )}
       {kind.tutup.length > 0 && (
         <Choice
           label="Tutup saku"
@@ -271,7 +260,9 @@ function PocketFields({
       {hasFlap(model, e) && <Choice label="Pengunci tutup" value={e.kunci} options={kind.kunci.map((k) => [k, info.kunci[k] ?? k, price({ kunci: k })])} onPick={(kunci) => onChange({ kunci })} />}
 
       <div className="space-y-3">
-        <Choice label="Ukuran" value={size.custom ? '' : e.ukuran} options={Object.entries(kind.ukuran).map(([id, u]) => [id, u.nama])} onPick={(ukuran) => onChange({ ukuran })} />
+        {(Object.keys(kind.ukuran).length > 1 || size.custom) && (
+          <Choice label="Ukuran" value={size.custom ? '' : e.ukuran} options={Object.entries(kind.ukuran).map(([id, u]) => [id, u.nama])} onPick={(ukuran) => onChange({ ukuran })} />
+        )}
         {lebar && <Slider label="Lebar" value={size.width} min={half(lebar[0], true)} max={half(lebar[1], false)} step={0.5} format={cm} onChange={(v) => onChange({ lebar: v }, true)} onCommit={onCommit} />}
         {tinggi && (
           <Slider
@@ -285,16 +276,18 @@ function PocketFields({
             onCommit={onCommit}
           />
         )}
-        <Slider
-          label="Kemiringan"
-          value={e.putar}
-          min={-info.putar_maks}
-          max={info.putar_maks}
-          step={0.5}
-          format={(v) => (v ? `${Math.abs(v).toLocaleString('id-ID')}°, ujung samping ${v > 0 ? 'naik' : 'turun'}` : 'Lurus')}
-          onChange={(v) => onChange({ putar: v }, true)}
-          onCommit={onCommit}
-        />
+        {!!info.putar_maks && (
+          <Slider
+            label="Kemiringan"
+            value={e.putar ?? 0}
+            min={-info.putar_maks}
+            max={info.putar_maks}
+            step={0.5}
+            format={(v) => (v ? `${Math.abs(v).toLocaleString('id-ID')}°, ujung samping ${v > 0 ? 'naik' : 'turun'}` : 'Lurus')}
+            onChange={(v) => onChange({ putar: v }, true)}
+            onCommit={onCommit}
+          />
+        )}
       </div>
 
       <div>

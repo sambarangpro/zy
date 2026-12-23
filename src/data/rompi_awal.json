@@ -1,0 +1,210 @@
+{
+  "vest": {
+    "kain": "drill",
+    "kerah": "v",
+    "tinggiKerah": null,
+    "depan": {
+      "tutup": "ritsleting",
+      "kancing": "kancing",
+      "penutup": false
+    },
+    "kupluk": null,
+    "lidahBahu": true,
+    "belahan": false,
+    "ventilasi": {
+      "jenis": "tanpa",
+      "utuh": {
+        "y": 25
+      },
+      "lurus": {
+        "y": 25
+      },
+      "lancip": {
+        "y": 24
+      },
+      "tegak": {
+        "x": 15.5,
+        "y": 32.5,
+        "panjang": 17
+      },
+      "warna": "#1b1c1f"
+    },
+    "bis": {
+      "jenis": "tanpa",
+      "letak": {
+        "leher": true,
+        "lengan": true,
+        "bawah": true,
+        "saku": false
+      },
+      "lebarCm": 2
+    },
+    "pita": [],
+    "hitung": {
+      "kancing": 0,
+      "lebarKerahCm": 2,
+      "celahMasuk": 0,
+      "pita": {}
+    }
+  },
+  "pockets": {
+    "list": [
+      {
+        "jenis": "b_dada",
+        "ukuran": "pas",
+        "sudut": "bulat",
+        "lipit": true,
+        "pasangan": true,
+        "pola": "depan_kiri",
+        "x": 45.05,
+        "y": 35.84,
+        "id": 1,
+        "tutup": "tetap",
+        "kunci": "kancing",
+        "arah": "tetap",
+        "warna": null,
+        "lebar": null,
+        "tinggi": null
+      },
+      {
+        "jenis": "b_rits",
+        "ukuran": "pas",
+        "sudut": "tetap",
+        "lipit": false,
+        "pasangan": true,
+        "pola": "depan_kiri",
+        "x": 45.89,
+        "y": 47.41,
+        "id": 2,
+        "tutup": "tetap",
+        "kunci": "tetap",
+        "arah": "mendatar",
+        "warna": null,
+        "lebar": null,
+        "tinggi": null
+      },
+      {
+        "jenis": "b_bawah",
+        "ukuran": "pas",
+        "sudut": "bulat",
+        "lipit": true,
+        "pasangan": true,
+        "pola": "depan_kiri",
+        "x": 45.99,
+        "y": 60.81,
+        "id": 3,
+        "tutup": "tetap",
+        "kunci": "tanpa",
+        "arah": "tetap",
+        "warna": null,
+        "lebar": null,
+        "tinggi": null
+      }
+    ],
+    "areas": [
+      {
+        "id": "dada_atas_kiri",
+        "nama": "Dada Atas Kiri (9×6 cm)",
+        "pola": "depan_kiri",
+        "x_cm": 41.55,
+        "y_cm": 19.9,
+        "w_cm": 9,
+        "h_cm": 6
+      },
+      {
+        "id": "dada_atas_kanan",
+        "nama": "Dada Atas Kanan (9×6 cm)",
+        "pola": "depan_kanan",
+        "x_cm": 14.06,
+        "y_cm": 19.9,
+        "w_cm": 9,
+        "h_cm": 6
+      },
+      {
+        "id": "punggung_atas",
+        "nama": "Punggung Atas (28×9 cm)",
+        "pola": "belakang",
+        "x_cm": 78.52,
+        "y_cm": 11.89,
+        "w_cm": 28,
+        "h_cm": 9
+      },
+      {
+        "id": "punggung",
+        "nama": "Punggung (30×30 cm)",
+        "pola": "belakang",
+        "x_cm": 77.52,
+        "y_cm": 23.96,
+        "w_cm": 30,
+        "h_cm": 30
+      },
+      {
+        "id": "punggung_bawah",
+        "nama": "Punggung Bawah (30×12 cm)",
+        "pola": "belakang",
+        "x_cm": 77.52,
+        "y_cm": 55.46,
+        "w_cm": 30,
+        "h_cm": 12
+      },
+      {
+        "id": "saku_1depan_kiri",
+        "nama": "Di saku dada kiri (10,5×9,5 cm)",
+        "pola": "depan_kiri",
+        "saku": 1,
+        "x_cm": 39.88,
+        "y_cm": 33.44,
+        "w_cm": 10.6,
+        "h_cm": 9.3,
+        "rot": -3
+      },
+      {
+        "id": "saku_1depan_kanan",
+        "nama": "Di saku dada kanan (10,5×9,5 cm)",
+        "pola": "depan_kanan",
+        "saku": 1,
+        "x_cm": 14.13,
+        "y_cm": 33.44,
+        "w_cm": 10.6,
+        "h_cm": 9.3,
+        "rot": 3
+      },
+      {
+        "id": "saku_3depan_kiri",
+        "nama": "Di saku bawah kiri (15,5×12 cm)",
+        "pola": "depan_kiri",
+        "saku": 3,
+        "x_cm": 38.37,
+        "y_cm": 57.61,
+        "w_cm": 15.4,
+        "h_cm": 12.1,
+        "rot": -2
+      },
+      {
+        "id": "saku_3depan_kanan",
+        "nama": "Di saku bawah kanan (15,5×12 cm)",
+        "pola": "depan_kanan",
+        "saku": 3,
+        "x_cm": 10.85,
+        "y_cm": 57.61,
+        "w_cm": 15.4,
+        "h_cm": 12.1,
+        "rot": 1
+      }
+    ],
+    "place": {
+      "1": {
+        "inner": 4.5,
+        "bottom": 32
+      },
+      "2": {
+        "inner": 3.7,
+        "bottom": 27
+      },
+      "3": {
+        "inner": 3.2,
+        "bottom": 5.2
+      }
+    }
+  }
+}

@@ -8,8 +8,9 @@ import { CATEGORY_LABEL, productFor, productLabel, SIDE_LABEL, type Product } fr
 import { finishNotes, techniqueLabel, type Design } from '@/lib/design'
 import { activeSeams, pitaText, reflectiveText } from '@/lib/model3d'
 import { bisText, pocketTexts } from '@/lib/pockets'
+import { vestOf, vestTexts } from '@/lib/vest'
 import { colorGroups, colorName } from '@/lib/colorGroups'
-import { fabricsFor, layerPrice, quote, SIZES, SIZE_SURCHARGE, type Size, type Quote } from '@/lib/pricing'
+import { designFabric, fabricsFor, layerPrice, quote, SIZES, SIZE_SURCHARGE, type Size, type Quote } from '@/lib/pricing'
 import { rupiah, uid } from '@/lib/format'
 import { cn } from '@/lib/utils'
 import { SHOP } from '@/config/shop'
@@ -27,7 +28,7 @@ export function sizesOf(order: OrderDraft): Partial<Record<Size, number>> {
 }
 
 export function OrderPage() {
-  const { product: find, lastProductId, design: designOf, order, setOrder } = useApp()
+  const { product: find, lastProductId, design: designOf, saveDesign, order, setOrder } = useApp()
   const base = find(lastProductId)
   const design = base ? designOf(base) : undefined
   // Kaos: harga, titik cetak & pratinjau mengikuti lengan yang dipilih di Studio
@@ -45,12 +46,15 @@ export function OrderPage() {
       </div>
     )
   }
-  return <OrderForm product={product} design={design} order={order} setOrder={setOrder} />
+  return <OrderForm product={product} design={design} onDesign={saveDesign} order={order} setOrder={setOrder} />
 }
 
-function OrderForm({ product, design, order, setOrder }: { product: Product; design: Design; order: OrderDraft; setOrder: (fn: (o: OrderDraft) => OrderDraft) => void }) {
+function OrderForm({ product, design, onDesign, order, setOrder }: { product: Product; design: Design; onDesign: (d: Design) => void; order: OrderDraft; setOrder: (fn: (o: OrderDraft) => OrderDraft) => void }) {
   const fabrics = fabricsFor(product)
-  const fabricId = fabrics.some((f) => f.id === order.fabricId) ? order.fabricId! : fabrics[0]!.id
+  // Rompi: kainnya bagian dari desain (terlihat di 3D), jadi pilihan di sini dan di Studio selalu sama
+  const vest = vestOf(product.model3d, design.vest)
+  const wanted = designFabric(product, design) ?? order.fabricId
+  const fabricId = fabrics.some((f) => f.id === wanted) ? wanted! : fabrics[0]!.id
   const fabric = fabrics.find((f) => f.id === fabricId)!
   const sizes = sizesOf(order)
   const q = quote(product, design.layers, sizes, fabricId, design)
@@ -59,6 +63,7 @@ function OrderForm({ product, design, order, setOrder }: { product: Product; des
   const [sending, setSending] = useState(false)
   const cheapest = Math.min(...fabrics.map((f) => f.basePrice))
   const update = (p: Partial<OrderDraft>) => setOrder((o) => ({ ...o, ...p }))
+  const pickFabric = (id: string) => (vest ? id !== vest.kain && onDesign({ ...design, vest: { ...vest, kain: id }, updatedAt: Date.now() }) : update({ fabricId: id }))
   const setCustomer = (p: Partial<OrderDraft['customer']>) => setOrder((o) => ({ ...o, customer: { ...o.customer, ...p } }))
 
   const number = useMemo(() => {
@@ -137,6 +142,13 @@ function OrderForm({ product, design, order, setOrder }: { product: Product; des
                     </span>
                   )}
                 </div>
+                {vest && (
+                  <ul className="mt-1.5 list-disc space-y-0.5 rounded-2xl border border-border bg-card py-1.5 pr-3 pl-7 text-xs">
+                    {vestTexts(product.model3d, design).map((t) => (
+                      <li key={t}>{t}</li>
+                    ))}
+                  </ul>
+                )}
                 {pocketTexts(product.model3d, design.pockets).map((p, i) => (
                   <p key={i} className="mt-1.5 rounded-2xl border border-border bg-card px-3 py-1.5 text-xs">
                     <span className="block font-medium">{p.title}</span>
@@ -170,7 +182,7 @@ function OrderForm({ product, design, order, setOrder }: { product: Product; des
               {fabrics.map((f) => (
                 <button
                   key={f.id}
-                  onClick={() => update({ fabricId: f.id })}
+                  onClick={() => pickFabric(f.id)}
                   className={cn('cursor-pointer rounded-2xl border p-4 text-left transition-colors', f.id === fabricId ? 'border-foreground bg-card' : 'border-border hover:border-foreground/35')}
                 >
                   <span className="flex items-start justify-between gap-3">
@@ -423,6 +435,9 @@ function buildMessage({ product, design, order, sizes, q, fabricName, number }: 
   if (pita) lines.push(pita)
   const bis = bisText(product.model3d, design)
   if (bis) lines.push(bis)
+  const vest = vestTexts(product.model3d, design)
+  if (vest.length) lines.push('Pilihan model:')
+  for (const t of vest) lines.push(`• ${t}`)
   const pockets = pocketTexts(product.model3d, design.pockets)
   if (pockets.length) lines.push('Saku:')
   for (const p of pockets) lines.push(`• ${p.title}${p.detail ? `: ${p.detail}` : ''}`)

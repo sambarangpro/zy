@@ -1,23 +1,26 @@
 // ==========================================================
-// Saku yang bisa dipilih & digeser (jas almamater, alma3d.js 1.3+): daftar pilihan, ukuran,
+// Saku yang bisa dipilih & digeser (jas almamater, rompi): daftar pilihan, ukuran,
 // titik cetak di atas saku, warna, bis saku, dan kalimat untuk pesanan. Semua dari data model
 // (info.saku) dan dari desain, jadi halaman pesanan & harga tidak perlu memuat modul 3D.
 // Mengubah sakunya sendiri (menambah, menggeser, …) ada di features/studio/pocketOps.ts.
 // ==========================================================
-import type { PrintZone } from '@/types'
-import type { BisShape, Design, DesignPockets, PocketColorKey, PocketEntry } from '@/lib/design'
-import { BIS_OPTIONS, bisOf, bisSleeveMaxCm, cm, cmToLayer, POLA_SIDE, SIDE_POLA, type Model3DSpec, type Pola } from '@/lib/model3d'
+import type { PrintZone, ViewSide } from '@/types'
+import type { BisShape, Design, DesignPockets, PocketArea, PocketColorKey, PocketEntry } from '@/lib/design'
+import { adminPocketAreas, BIS_OPTIONS, bisOf, bisSleeveMaxCm, cm, cmToLayer, POLA_SIDE, SIDE_POLA, type Model3DSpec, type Pola } from '@/lib/model3d'
 
 /** Satu jenis saku (info.saku.jenis). */
 export interface PocketKind {
   id: string
   nama: string
-  nomor: number
+  nomor: number | null
   keterangan: string
   gambar: string
   sudut: string[]
   tutup: string[]
   kunci: string[]
+  /** Rompi: saku ritsleting bisa mendatar atau tegak; lipit = bisa diberi lipit di tengah. */
+  arah?: string[]
+  lipit?: boolean
   ukuran: Record<string, { nama: string; lebar_cm: number; tinggi_cm: number }>
   batas: { lebar: [number, number] | null; tinggi: [number, number] | null }
   /** Tinggi yang hilang bila sakunya tanpa tutup (cm). */
@@ -27,7 +30,8 @@ export interface PocketKind {
 }
 
 export interface PocketInfo {
-  putar_maks: number
+  /** Batas kemiringan (derajat); kosong = sakunya tidak bisa dimiringkan (rompi). */
+  putar_maks?: number
   jenis: PocketKind[]
   sudut: Record<string, string>
   kunci: Record<string, string>
@@ -69,6 +73,15 @@ export function pocketSize(model: Model3DSpec, e: PocketEntry) {
   }
 }
 
+/** Saku yang ditawarkan tombol "Tambah saku"; jenisnya langsung bisa diganti. */
+export const newPocketKind = (model: Model3DSpec) => (model.vest ? 'tempel_tutup' : 'bibir')
+
+/** Tempat siap pakai di menu Saku. Rompi ditambah satu tempat tunggal di tengah punggung. */
+export const pocketSpots = (model: Model3DSpec): PocketInfo['tempat'] => [
+  ...pocketInfo(model).tempat,
+  ...(model.vest ? [{ nama: 'Punggung tengah', pola: 'belakang' as Pola, x: centerX(model, 'belakang'), y: 40 }] : []),
+]
+
 const centerX = (model: Model3DSpec, pola: Pola) => model.info.pola[pola]?.garis_tengah_x_cm ?? 0
 const OPPOSITE: Record<string, Pola> = { depan_kiri: 'depan_kanan', depan_kanan: 'depan_kiri' }
 /** Letak cermin di sisi seberang. */
@@ -76,12 +89,17 @@ export const mirrored = (model: Model3DSpec, { pola, x }: { pola: Pola; x: numbe
   const other = OPPOSITE[pola] ?? pola
   return { pola: other, x: centerX(model, other) - (x - centerX(model, pola)) }
 }
-/** Jarak pusat saku dari garis tengah depan (cm). */
+/** Jarak pusat saku dari garis tengah polanya (cm). */
 export const fromCenter = (model: Model3DSpec, e: Pick<PocketEntry, 'pola' | 'x'>) => Math.abs(e.x - centerX(model, e.pola))
 
-export const pocketSide = (pola: Pola): 'kiri' | 'kanan' => (pola === 'depan_kiri' ? 'kiri' : 'kanan')
-const areaWord = (y: number) => (y < 40 ? 'dada' : y < 52 ? 'tengah' : 'bawah')
-export const pocketPlace = (e: PocketEntry) => `${areaWord(e.y)} ${e.pasangan ? 'kanan & kiri' : pocketSide(e.pola)}`
+/** Kiri / kanan dilihat dari pemakainya; saku tunggal di punggung bisa tepat di tengah. */
+export const pocketSide = (model: Model3DSpec, e: { pola: Pola; x: number }): 'kiri' | 'kanan' | 'tengah' => {
+  if (e.pola !== 'belakang') return e.pola === 'depan_kiri' ? 'kiri' : 'kanan'
+  const d = e.x - centerX(model, e.pola)
+  return Math.abs(d) <= 1 ? 'tengah' : d > 0 ? 'kanan' : 'kiri'
+}
+const areaWord = (model: Model3DSpec, e: PocketEntry) => (e.pola === 'belakang' ? 'punggung' : e.y < (model.vest ? 44 : 40) ? 'dada' : e.y < 52 ? 'tengah' : 'bawah')
+export const pocketPlace = (model: Model3DSpec, e: PocketEntry) => `${areaWord(model, e)} ${e.pasangan ? 'kanan & kiri' : pocketSide(model, e)}`
 export const pocketName = (model: Model3DSpec, e: PocketEntry) => pocketKind(model, e).nama
 
 // ---------- Warna ----------
@@ -89,19 +107,24 @@ export const pocketName = (model: Model3DSpec, e: PocketEntry) => pocketKind(mod
 export function pocketColorKeys(model: Model3DSpec, e: PocketEntry): PocketColorKey[] {
   const flap = hasFlap(model, e)
   const keys: PocketColorKey[] = []
-  if (e.jenis !== 'bobok_tutup') keys.push('saku')
+  // Jas: di bawah tutup saku bobok tidak ada kain saku yang terlihat
+  if (model.vest || e.jenis !== 'bobok_tutup') keys.push('saku')
   if (flap) keys.push('tutup')
+  if (pocketKind(model, e).arah?.length) keys.push('ritsleting')
   if (flap && (e.kunci === 'kancing' || e.kunci === 'besi')) keys.push(e.kunci)
   return keys
 }
 /** Slot warna umum (menu Warna) untuk tiap bagian saku. */
-export const POCKET_SLOT: Record<PocketColorKey, string> = { saku: 'pocket', tutup: 'flap', kancing: 'buttons', besi: 'snaps' }
+export const POCKET_SLOT: Record<PocketColorKey, string> = { saku: 'pocket', tutup: 'flap', kancing: 'buttons', besi: 'snaps', ritsleting: 'zipper' }
 const POCKET_ONLY = ['pocket', 'flap', 'snaps']
+
+/** Ada saku yang memakai warna umum slot ini (tidak diberi warna sendiri). */
+export const pocketUsesSlot = (model: Model3DSpec, pockets: DesignPockets, slot: string) =>
+  pockets.list.some((e) => pocketColorKeys(model, e).some((k) => POCKET_SLOT[k] === slot && !e.warna?.[k]))
 
 /** Slot warna umum yang terpakai: "Tutup saku" hilang bila tak ada saku bertutup yang ikut warna umum. */
 export function pocketSlotUsed(model: Model3DSpec, pockets: DesignPockets, slot: string) {
-  if (!POCKET_ONLY.includes(slot)) return true
-  return pockets.list.some((e) => pocketColorKeys(model, e).some((k) => POCKET_SLOT[k] === slot && !e.warna?.[k]))
+  return !POCKET_ONLY.includes(slot) || pocketUsesSlot(model, pockets, slot)
 }
 
 /** Kain saku yang diberi warna sendiri, untuk daftar warna & hitungan warna kain. */
@@ -111,31 +134,46 @@ export function pocketFabricColors(model: Model3DSpec | undefined, saved?: Desig
   return p.list.flatMap((e) =>
     pocketColorKeys(model, e).flatMap((k) => {
       const hex = (k === 'saku' || k === 'tutup') && e.warna?.[k]
-      return hex ? [{ label: `${k === 'tutup' ? 'Tutup saku' : 'Saku'} ${pocketPlace(e)}`, hex }] : []
+      return hex ? [{ label: `${k === 'tutup' ? 'Tutup saku' : 'Saku'} ${pocketPlace(model, e)}`, hex }] : []
     }),
   )
 }
 
 // ---------- Titik cetak ----------
 /** Titik bawaan Admin yang harganya berlaku untuk cetak di atas saku mana pun di sisi itu. */
-const PRICE_ZONE = { kiri: 'z3_kantong_kiri', kanan: 'z3_kantong_kanan' }
+const PRICE_ZONE = { kiri: 'z3_kantong_kiri', kanan: 'z3_kantong_kanan', tengah: 'z3_kantong_kiri' }
 const isPocketZone = (z: PrintZone) => z.id === PRICE_ZONE.kiri || z.id === PRICE_ZONE.kanan
+
+/** Kotak satu area cetak dalam persen pola sisinya. */
+function areaBox(model: Model3DSpec, side: ViewSide, a: PocketArea) {
+  const [, , rw, rh] = model.info.pola[SIDE_POLA[side]]!.rect_cm
+  const p = cmToLayer(model, side, a.x_cm + a.w_cm / 2, a.y_cm + a.h_cm / 2)
+  return { x: p.x * 100, y: p.y * 100, width: (a.w_cm / rw) * 100, height: (a.h_cm / rh) * 100 }
+}
 
 /**
  * Titik cetak untuk susunan saku ini: titik badan yang tidak tertutup saku + titik di atas tiap saku.
- * Susunan awal (belum diubah pelanggan) memakai titik dari Dasbor Admin apa adanya.
+ * Susunan awal (belum diubah pelanggan) memakai titik dari Dasbor Admin apa adanya; pada rompi ditambah
+ * titik di sakunya yang lain, tanpa titik badan yang tertutup saku.
  */
-export function pocketZones(model: Model3DSpec, zones: PrintZone[], saved?: DesignPockets): PrintZone[] {
+export function pocketZones(model: Model3DSpec, zones: PrintZone[], design?: DesignPockets): PrintZone[] {
+  const saved = design ?? (model.vest && model.pockets)
   if (!model.pockets || !saved) return zones
+  const asAdmin = design ? [] : adminPocketAreas(saved)
+  // Rompi: kotak cetak badan ikut kerah yang dipakai
+  const placed = model.vest ? saved.areas : []
   const open = new Set(saved.areas.filter((a) => a.saku == null).map((a) => `z3_${a.id}`))
   const builtin = new Set(model.info.area_cetak.map((a) => `z3_${a.id}`))
-  const body = zones.filter((z) => !isPocketZone(z) && (z.custom || !builtin.has(z.id) || open.has(z.id)))
+  const body = zones
+    .filter((z) => (isPocketZone(z) ? asAdmin.length > 0 : z.custom || !builtin.has(z.id) || open.has(z.id)))
+    .map((z) => {
+      const a = !z.custom && !isPocketZone(z) && placed.find((p) => p.saku == null && `z3_${p.id}` === z.id)
+      return a ? { ...z, ...areaBox(model, z.side, a), maxSizeCm: /\(([^)]+)\)/.exec(a.nama)?.[1] } : z
+    })
   const used = new Map<string, number>()
   const onPockets = saved.areas.flatMap((a): PrintZone[] => {
     const side = POLA_SIDE[a.pola]
-    if (a.saku == null || !side) return []
-    const [, , rw, rh] = model.info.pola[SIDE_POLA[side]]!.rect_cm
-    const p = cmToLayer(model, side, a.x_cm + a.w_cm / 2, a.y_cm + a.h_cm / 2)
+    if (a.saku == null || !side || asAdmin.includes(a)) return []
     // "Di tutup saku bawah kiri (12,6×3,8 cm)" → nama & ukuran; nama kembar diberi nomor
     const base = a.nama.replace(/^Di\s+/i, '').replace(/\s*\(.*\)\s*$/, '')
     const n = (used.get(base) ?? 0) + 1
@@ -145,11 +183,8 @@ export function pocketZones(model: Model3DSpec, zones: PrintZone[], saved?: Desi
         id: `z3_${a.id}`,
         name: `${base.charAt(0).toUpperCase()}${base.slice(1)}${n > 1 ? ` ${n}` : ''}`,
         side,
-        price: zones.find((z) => z.id === PRICE_ZONE[pocketSide(a.pola)])?.price ?? 0,
-        x: p.x * 100,
-        y: p.y * 100,
-        width: (a.w_cm / rw) * 100,
-        height: (a.h_cm / rh) * 100,
+        price: zones.find((z) => z.id === PRICE_ZONE[pocketSide(model, { pola: a.pola, x: a.x_cm + a.w_cm / 2 })])?.price ?? 0,
+        ...areaBox(model, side, a),
         rotationZ: a.rot || undefined,
         maxSizeCm: /\(([^)]+)\)/.exec(a.nama)?.[1],
         enableAutoClipping: true,
@@ -203,16 +238,18 @@ export function pocketText(model: Model3DSpec, pockets: DesignPockets, e: Pocket
   const parts = [
     `${cm1(s.width)} × ${cm1(s.height)} cm${s.custom ? ' (ukuran khusus)' : ''}`,
     k.sudut.length > 0 && info.sudut[e.sudut]?.toLowerCase(),
+    !!k.arah?.length && `ritsleting ${e.arah}`,
+    k.lipit && (e.lipit ? 'berlipit di tengah' : 'tanpa lipit'),
     k.tutup.length > 0 && (e.tutup === 'tanpa' ? 'tanpa tutup' : 'pakai tutup'),
     hasFlap(model, e) && (e.kunci === 'tanpa' ? 'tutup tanpa pengunci' : `pengunci ${info.kunci[e.kunci]?.toLowerCase()}`),
-    e.putar !== 0 && `miring ${tilt(e.putar)}`,
+    !!e.putar && `miring ${tilt(e.putar)}`,
     own.length > 0 && `warna khusus: ${own.map((c) => `${info.warna[c].toLowerCase()} ${e.warna![c]!.toUpperCase()}`).join(', ')}`,
-    at && `tepi dalam ±${cm1(at.inner)} cm dari garis tengah, tepi bawah ±${cm1(at.bottom)} cm dari ujung bawah jas`,
+    at && `${!e.pasangan && pocketSide(model, e) === 'tengah' ? 'tepat di tengah' : `tepi dalam ±${cm1(at.inner)} cm dari garis tengah`}, tepi bawah ±${cm1(at.bottom)} cm dari ujung bawah ${model.label}`,
   ].filter(Boolean)
-  return { title: `${k.nama}, ${pocketPlace(e)}`, detail: parts.join(', ') }
+  return { title: `${k.nama}${model.vest && k.nomor ? ` (no. ${k.nomor})` : ''}, ${pocketPlace(model, e)}`, detail: parts.join(', ') }
 }
 
-/** Semua saku desain ini (model tanpa pilihan saku = kosong; jas tanpa saku = satu baris keterangan). */
+/** Semua saku desain ini (model tanpa pilihan saku = kosong; semua saku dihapus = satu baris keterangan). */
 export function pocketTexts(model: Model3DSpec | undefined, saved?: DesignPockets): { title: string; detail: string }[] {
   const p = pocketsOf(model, saved)
   if (!model || !p) return []

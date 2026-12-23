@@ -27,7 +27,8 @@ function portfolioColors(product: Product, item: PortfolioItem): Record<string, 
     else if (label.includes('saku')) pick = c.pocket ?? c.body
     else if (slot.key === 'trim') pick = label.includes('kancing') || label.includes('scotlite') ? c.accent : c.collar
     else pick = c.body
-    if (pick) colors[slot.key] = pick
+    // Bagian yang sudah mengikuti badan (rompi) tidak perlu diberi warna sendiri
+    if (pick && !(slot.follow && pick === c.body)) colors[slot.key] = pick
   }
   return colors
 }

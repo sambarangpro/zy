@@ -103,8 +103,8 @@ export function ColorPanel({
   onPreview: (key: string, hex: string) => void
   onCommit: () => void
   onSet: (key: string, hex: string) => void
-  /** Slot yang bisa "ikut warna badan": true bila sudah diberi warna sendiri. */
-  follow?: { set: Record<string, boolean>; onFollow: (key: string) => void }
+  /** Slot yang bisa ikut warna bagian lain: true bila sudah diberi warna sendiri; `source` = yang diikuti (kosong = badan). */
+  follow?: { set: Record<string, boolean>; source?: Record<string, string>; onFollow: (key: string) => void }
   /** Bagian tambahan tepat setelah Badan, mis. bagian di atas garis jahitan yang aktif ("Dada atas"). */
   extraParts?: { key: string; label: string }[]
   /** Bagian yang langsung dipilih saat panel dibuka (mis. dari menu Garis). */
@@ -233,7 +233,7 @@ export function ColorPanel({
           disabled={!follow.set[slot]}
           className="mt-2 w-full cursor-pointer rounded-full border border-foreground/12 py-2 text-xs transition-colors hover:border-foreground/35 disabled:cursor-default disabled:opacity-45 disabled:hover:border-foreground/12"
         >
-          {follow.set[slot] ? 'Samakan dengan warna badan' : 'Mengikuti warna badan'}
+          {follow.set[slot] ? 'Samakan dengan warna' : 'Mengikuti warna'} {follow.source?.[slot] ?? 'badan'}
         </button>
       )}
 
@@ -336,7 +336,7 @@ export function PitaPanel({
   const full = pieces.layers.length >= pieces.max
   return (
     <div>
-      <PanelTitle hint="Pita perak yang memantulkan cahaya di malam hari. Tekan ikon bulan di atas kanvas untuk melihat pantulannya.">Pita reflektif</PanelTitle>
+      <PanelTitle hint="Pita perak yang memantulkan cahaya di malam hari. Untuk melihat pantulannya, tekan ikon matahari di atas kanvas, lalu nyalakan Cahaya malam.">Pita reflektif</PanelTitle>
 
       <Label>Lebar & tepi (semua pita)</Label>
       <div className="space-y-4 rounded-2xl border border-border bg-card px-3 py-3">
@@ -468,17 +468,52 @@ export function PitaPanel({
 }
 
 /** Saklar bulat yang sama dengan Garis & Pita. */
-function Toggle({ on, label, onClick }: { on: boolean; label: string; onClick: () => void }) {
+export function Toggle({ on, label, disabled, onClick }: { on: boolean; label: string; disabled?: boolean; onClick: () => void }) {
   return (
     <button
       role="switch"
       aria-checked={on}
       aria-label={label}
+      disabled={disabled}
       onClick={onClick}
-      className={cn('relative h-6 w-11 shrink-0 cursor-pointer rounded-full transition-colors', on ? 'bg-foreground' : 'bg-foreground/15')}
+      className={cn('relative h-6 w-11 shrink-0 cursor-pointer rounded-full transition-colors disabled:cursor-wait', on ? 'bg-foreground' : 'bg-foreground/15')}
     >
       <span className={cn('absolute top-0.5 left-0.5 size-5 rounded-full bg-background shadow transition-transform', on && 'translate-x-5')} />
     </button>
+  )
+}
+
+export const chipClass = (on: boolean) =>
+  cn(
+    'inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-full border px-3 text-xs transition-colors disabled:cursor-wait',
+    on ? 'border-foreground bg-foreground text-background' : 'border-foreground/12 hover:border-foreground/35',
+  )
+
+/** Pilihan satu dari beberapa (jas, rompi); `extra` = tambahan harganya. */
+export function Choice<T extends string>({ label, options, value, disabled, onPick, icon }: { label: string; options: [id: T, name: string, extra?: string][]; value: string; disabled?: boolean; onPick: (v: T) => void; icon?: (v: T) => ReactNode }) {
+  return (
+    <div>
+      <Label>{label}</Label>
+      <div role="radiogroup" aria-label={label} className="flex flex-wrap gap-1.5">
+        {options.map(([id, name, extra]) => (
+          <button key={id} role="radio" aria-checked={value === id} disabled={disabled} onClick={() => onPick(id)} className={chipClass(value === id)}>
+            {icon?.(id)}
+            {name}
+            {extra && <span className="tabular-nums opacity-65">{extra}</span>}
+          </button>
+        ))}
+      </div>
+    </div>
+  )
+}
+
+/** Kabar sesudah perubahan, tetap terlihat saat panel digulir (bisa datang dari tombol mana pun). */
+export function Note({ children }: { children: string }) {
+  if (!children) return null
+  return (
+    <p role="status" className="sticky top-0 z-10 mb-3 rounded-2xl border border-foreground/15 bg-background px-3 py-2 text-xs leading-relaxed shadow-sm">
+      {children}
+    </p>
   )
 }
 
