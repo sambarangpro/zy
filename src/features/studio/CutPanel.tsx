@@ -1,5 +1,5 @@
 // ==========================================================
-// Menu Potong: bentuk siap pakai, garis yang digambar sendiri (alatnya juga tampil sebagai bilah di atas kanvas),
+// Menu Potong (PDH & kemeja): bentuk siap pakai (hanya kemeja), garis yang digambar sendiri (alatnya juga tampil sebagai bilah di atas kanvas),
 // bis di sepanjang garisnya, dan warna tiap potongan kain. Yang dijalankan ada di useCuts.
 // ==========================================================
 import type { ReactNode } from 'react'
@@ -76,33 +76,35 @@ export function CutPanel({
             <ColorPick label="Pilih bebas" value={a.color} onPreview={a.pickColor} onCommit={() => {}} />
             <span className="min-w-0 truncate text-xs text-muted-foreground">{swatchOf(a.color)?.name ?? a.color.toUpperCase()}</span>
           </div>
-          <p className="mt-2 text-xs leading-relaxed text-muted-foreground">Dipakai bentuk siap pakai dan alat Warnai di bawah ini.</p>
+          <p className="mt-2 text-xs leading-relaxed text-muted-foreground">Dipakai {info.bentuk.length > 0 ? 'bentuk siap pakai' : 'garis yang baru digambar'} dan alat Warnai di bawah ini.</p>
         </div>
 
-        <div>
-          <Label>Bentuk siap pakai</Label>
-          <div className="grid grid-cols-4 gap-2 lg:grid-cols-3">
-            {info.bentuk.map((b) => {
-              const on = a.groups.some((g) => g.shape === b.id)
-              return (
-                <button
-                  key={b.id}
-                  aria-pressed={on}
-                  disabled={busy}
-                  onClick={() => a.toggleShape(b.id)}
-                  className={cn('flex cursor-pointer flex-col rounded-2xl border p-1 text-center transition-colors disabled:cursor-wait', on ? 'border-foreground' : 'border-border bg-card hover:border-foreground/35')}
-                >
-                  <img src={assetUrl(model.baseUrl + b.gambar)} alt="" loading="lazy" className="aspect-square w-full rounded-xl object-cover" />
-                  <span className="mt-1 w-full pb-0.5 text-[0.68rem] leading-tight">{b.nama}</span>
-                </button>
-              )
-            })}
+        {info.bentuk.length > 0 && (
+          <div>
+            <Label>Bentuk siap pakai</Label>
+            <div className="grid grid-cols-4 gap-2 lg:grid-cols-3">
+              {info.bentuk.map((b) => {
+                const on = a.groups.some((g) => g.shape === b.id)
+                return (
+                  <button
+                    key={b.id}
+                    aria-pressed={on}
+                    disabled={busy}
+                    onClick={() => a.toggleShape(b.id)}
+                    className={cn('flex cursor-pointer flex-col rounded-2xl border p-1 text-center transition-colors disabled:cursor-wait', on ? 'border-foreground' : 'border-border bg-card hover:border-foreground/35')}
+                  >
+                    <img src={assetUrl(model.baseUrl + b.gambar)} alt="" loading="lazy" className="aspect-square w-full rounded-xl object-cover" />
+                    <span className="mt-1 w-full pb-0.5 text-[0.68rem] leading-tight">{b.nama}</span>
+                  </button>
+                )
+              })}
+            </div>
+            <p className="mt-2 text-xs leading-relaxed text-muted-foreground">Boleh lebih dari satu. Tekan sekali lagi untuk melepasnya.</p>
           </div>
-          <p className="mt-2 text-xs leading-relaxed text-muted-foreground">Boleh lebih dari satu. Tekan sekali lagi untuk melepasnya.</p>
-        </div>
+        )}
 
         <div>
-          <Label>Gambar sendiri di bajunya</Label>
+          <Label>{info.bentuk.length > 0 ? 'Gambar sendiri di bajunya' : 'Gambar di bajunya'}</Label>
           <div className="flex flex-wrap gap-1.5">
             {TOOLS.map((t) => (
               <button key={t.id} aria-pressed={a.tool === t.id} disabled={busy} onClick={() => a.start(t.id)} className={chipClass(a.tool === t.id)}>

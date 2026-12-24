@@ -43,7 +43,7 @@ interface Stage3DProps {
   vest?: Design['vest']
   /** PDH & kemeja: kerah, bis kain, dan pilihan khususnya masing-masing. */
   shirt?: Design['shirt']
-  /** Potongan warna desain ini (kemeja). */
+  /** Potongan warna desain ini (PDH & kemeja). */
   cuts?: Design['cuts']
   /** Garis jahitan atau ujung bawah ikut membagi potongannya: hitungan baru untuk rencana `from`. */
   onCuts?: (from: DesignCuts, now: DesignCuts) => void

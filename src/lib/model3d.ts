@@ -69,6 +69,8 @@ export interface SeamState {
   maxCm: number
   pola: Pola
   part: string
+  /** PDH: garis punggung yang mengikuti tepi celah ventilasi (tidak lurus di yCm). */
+  menyatu?: boolean
 }
 
 export interface Model3DInfo {
@@ -92,6 +94,8 @@ export interface Model3DInfo {
   bagian?: { id: string }[]
   tekstur: Record<string, unknown>
   pilihan?: { garis_jahitan?: Partial<Record<SeamSide, SeamInfo>> }
+  /** Garis tepi tiap pola (cm di atlas); hanya di data lengkap yang dimuat penampil. */
+  garis_pola?: Record<Pola, [number, number][]>
   [key: string]: unknown
 }
 /** Nama lama (kaos3d.d.ts). */
@@ -124,7 +128,7 @@ export interface PocketSpot {
   cermin: boolean
   tapak: [number, number][]
   ruang: [number, number][]
-  /** Kemeja, saku berwarna lebih dari satu: letak ujung tiap sambungan & ukuran tiap potongan kainnya (cm). */
+  /** PDH & kemeja, saku berwarna lebih dari satu: letak ujung tiap sambungan & ukuran tiap potongan kainnya (cm). */
   ukur?: Partial<Record<PocketJoin, JoinEnd[]>>
   potongan?: { kunci: PocketColorKey; warna: string; lebarCm: number; tinggiCm: number }[]
 }
@@ -141,6 +145,8 @@ export interface CutPiece {
   luasCm2: number
   tebalCm: number
   utuh: boolean
+  /** PDH: kain di atas garis jahitan badan. Kosong = penampilnya tidak menyebutkan (kemeja). */
+  atas?: boolean
 }
 /** Garis yang benar-benar dipotong, sudah dihaluskan & disambung sampai tepi kain (getGarisPotong). */
 export interface CutPath {
@@ -205,8 +211,8 @@ export interface Viewer3D {
   dispose(): void
   /** Hanya model yang punya garis jahitan badan (PDH). */
   setSeam?(side: SeamSide, opt: { on?: boolean; heightCm?: number; color?: string | null }): SeamState | null
-  /** Kemeja: `yCm` = tinggi garisnya di atlas. */
-  getSeam?(side: SeamSide): { on: boolean; color: string | null; yCm: number } | null
+  /** Rompi, PDH & kemeja: `yCm` = tinggi garisnya di atlas. */
+  getSeam?(side: SeamSide): Pick<SeamState, 'on' | 'color' | 'yCm' | 'menyatu'> | null
   /** Jas almamater: bis (list tepi) timbul. Rompi: reflektif di tepi kain (jenis, letak, lebarCm). PDH: bis kain (ClothBis + potongannya). */
   setBis?(opt: Partial<Omit<ClothBis, 'sambungan'>> & { sambungan?: Partial<NonNullable<ClothBis['sambungan']>> } & { pieces?: ReflectivePiece[]; jenis?: 'tanpa' | 'reflektif'; letak?: Partial<DesignVest['bis']['letak']>; tunda?: boolean; aktif?: boolean; warna?: string; lebarCm?: number; sakuAtas?: boolean; sakuBawah?: boolean; bentukAtas?: 'U' | 'atas'; bentukBawah?: 'U' | 'atas'; lengan?: number; lenganLetakCm?: number; lenganJarakCm?: number }): unknown
   /** Hanya model dengan pilihan saku (jas almamater, rompi, PDH). null / false = tidak ada tempat, tidak ada yang berubah. */
@@ -218,7 +224,7 @@ export interface Viewer3D {
   hapusSaku?(id: ItemId): boolean
   letakSaku?(id: ItemId): PocketSpot[]
   getAreaCetak?(): PocketArea[]
-  /** Hanya rompi (rompi3d.js 1.5); kain, kerah, lidah bahu & ventilasi juga PDH (pdh3d.js 6.4). false = tidak muat / dibatalkan pilihan yang lebih baru. */
+  /** Hanya rompi (rompi3d.js 1.5); kain, kerah, lidah bahu & ventilasi juga PDH (pdh3d.js 6.5). false = tidak muat / dibatalkan pilihan yang lebih baru. */
   getKain?(): string
   setKain?(id: string): unknown
   getKerah?(): string
@@ -235,7 +241,7 @@ export interface Viewer3D {
   setBelahan?(on: boolean): boolean
   getVentilasi?(): DesignVest['ventilasi'] & { masuk: number; turun?: number }
   setVentilasi?(opt: VentPatch): boolean
-  /** Hanya PDH 6.4: lidah punggung. false = tidak muat. `geser` = bergeser sekian cm dari letak pilihannya karena tempat itu terpakai. */
+  /** Hanya PDH: lidah punggung. false = tidak muat. `geser` = bergeser sekian cm dari letak pilihannya karena tempat itu terpakai. */
   getLidahPunggung?(): BackFlap & { geser: number }
   setLidahPunggung?(opt: Partial<BackFlap>): boolean
   getBis?(): DesignVest['bis'] & { lebarKerahCm: number }
@@ -254,11 +260,11 @@ export interface Viewer3D {
   clearDesign?(): void
   /** Hanya model dengan efek teknik: gambar satu lapisan beserta efek sablon/bordirnya. */
   drawLayer?(src: CanvasImageSource, opt: DrawLayerOptions): boolean
-  /** Hanya kemeja (kemeja3d.js 1.3): ujung bawah, dan garis tepi tiap pola yang sedang tampil (cm di atlas). */
+  /** Hanya kemeja (kemeja3d.js 1.3): ujung bawah, dan garis tepi tiap pola menurut ujung bawah itu (cm di atlas; model lain: info.garis_pola). */
   setUjungBawah?(opt: Partial<Pick<ShirtHem, 'bentuk' | 'tambahCm' | 'belahanCm'>> | null): unknown
   getUjungBawah?(): ShirtHem
   getGarisPola?(): Record<Pola, [number, number][]>
-  /** Potongan warna. Nomor garis tetap sama setelah setPotongan(); tambahBentukPotong() = null bila garisnya sudah penuh. */
+  /** Potongan warna (PDH & kemeja). Nomor garis tetap sama setelah setPotongan(); tambahBentukPotong() = null bila garisnya sudah penuh. */
   setPotongan?(opt: Pick<DesignCuts, 'garis' | 'warna'> | null): unknown
   getPotongan?(): Pick<DesignCuts, 'garis' | 'warna'>
   ubahGarisPotong?(id: number, opt: Partial<Omit<CutLine, 'id' | 'bis'>> & { bis?: Partial<NonNullable<CutLine['bis']>> | null }): boolean
@@ -359,7 +365,7 @@ export interface Model3DSpec {
   reflective?: boolean
   /** Bisa diberi bis (list tepi) timbul (jas almamater). */
   bis?: boolean
-  /** Badan & lengannya bisa dibagi garis potong, tiap potongan dengan warna sendiri (kemeja; penampilnya punya setPotongan). */
+  /** Badan & lengannya bisa dibagi garis potong, tiap potongan dengan warna sendiri (PDH & kemeja; penampilnya punya setPotongan). */
   cuts?: boolean
   /** Sakunya bisa dipilih & digeser: susunan awalnya (jas almamater, rompi, PDH, kemeja). */
   pockets?: DesignPockets
@@ -513,13 +519,13 @@ const PDH_AWAL = pdhAwal as unknown as { shirt: DesignShirt; pockets: Partial<Re
 /** Data lengan lain: yang sama untuk semua lengan (kerah, jenis saku, kain, …) diambil dari pdh.json. */
 const pdhSleeve = (raw: { saku: object }) => asInfo({ ...pdhRaw, ...raw, saku: { ...pdhRaw.saku, ...raw.saku } })
 
-/** PDH (penampil 6.4). Susunan awalnya sama dengan PDH sebelumnya, jadi desain lama tampil seperti biasa. */
+/** PDH (penampil 6.5). Susunan awalnya sama dengan PDH sebelumnya, jadi desain lama tampil seperti biasa. */
 export const PDH_LENGAN_PANJANG: Model3DSpec = {
   label: 'PDH',
   title: 'PDH 3D',
   viewer: 'pdh',
   // Folder memakai nomor versi: berkas lama yang tersimpan di browser pengunjung tidak tercampur
-  baseUrl: '/models/pdh-6.4/',
+  baseUrl: '/models/pdh-6.5/',
   info: asInfo(pdhRaw),
   variants: { panjang: asInfo(pdhRaw), gulung: pdhSleeve(pdhGulung), pendek: pdhSleeve(pdhPendek) },
   defaultSleeve: 'panjang',
@@ -553,6 +559,7 @@ export const PDH_LENGAN_PANJANG: Model3DSpec = {
   },
   effects: true,
   reflective: true,
+  cuts: true,
   pockets: PDH_AWAL.pockets.panjang,
   sleevePockets: PDH_AWAL.pockets,
   shirt: PDH_AWAL.shirt,

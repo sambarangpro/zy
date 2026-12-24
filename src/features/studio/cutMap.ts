@@ -49,15 +49,17 @@ export function drawCutMap(v: Viewer3D, model: Model3DSpec, design: Design): Cut
   /** Kain di atas garis jahitan badan: batas bawahnya & warnanya. */
   const yoke = (pola: Pola) => {
     const seam = isArm(pola) ? null : v.getSeam?.(pola as SeamSide)
-    return seam?.on ? { y: seam.yCm, color: design.colors[YOKE_KEY[pola as SeamSide]] ?? body } : null
+    return seam?.on ? { y: seam.yCm, onVent: !!seam.menyatu, color: design.colors[YOKE_KEY[pola as SeamSide]] ?? body } : null
   }
   const colorOf = (r: CutPiece) => {
     const top = yoke(r.pola)
-    return r.warna ?? (top && r.y < top.y ? top.color : base(r.pola))
+    return r.warna ?? (top && (r.atas ?? r.y < top.y) ? top.color : base(r.pola))
   }
   const pieces = cutPieces(v)
   const cuts = v.getGarisPotong!()
-  const outlines = v.getGarisPola!()
+  const outlines = v.getGarisPola?.() ?? v.info.garis_pola!
+  // PDH melukis kain di atas garis jahitannya sendiri, karena batasnya bisa mengikuti tepi celah ventilasi
+  const paintsYoke = pieces.some((r) => r.atas !== undefined)
 
   const used = new Set([...cuts, ...pieces].map((q) => q.pola))
   const sheets = cutInfo(model).pola.filter((p) => used.has(p)).map((pola) => {
@@ -100,7 +102,7 @@ export function drawCutMap(v: Viewer3D, model: Model3DSpec, design: Design): Cut
     tint.fillStyle = base(pola)
     tint.fillRect(x0, y0, x1 - x0, y1 - y0)
     const top = yoke(pola)
-    if (top) {
+    if (top && !paintsYoke) {
       tint.fillStyle = top.color
       tint.fillRect(x0, y0, x1 - x0, top.y - y0)
     }
@@ -142,7 +144,7 @@ export function drawCutMap(v: Viewer3D, model: Model3DSpec, design: Design): Cut
       trace(g, c.titik, c.tertutup)
       g.stroke()
     }
-    if (top) {
+    if (top && !top.onVent) {
       g.setLineDash([mm(1.3), mm(0.8)])
       trace(g, [[x0, top.y], [x1, top.y]])
       g.stroke()

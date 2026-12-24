@@ -1,6 +1,6 @@
 {
  "nama": "PDH lengan pendek (kemeja seragam) unisex reguler",
- "versi": "6.4",
+ "versi": "6.5",
  "ukuran": {
   "nama": "L",
   "lebar_dada_cm": 51.5,
@@ -148,7 +148,8 @@
   "dada": "polos; garis jahitan mendatar di atas saku bisa ditampilkan dan diatur tingginya: pdh.setSeam('depan', { on: true, heightCm }); bagian di atas garis bisa beda warna",
   "lengan": "lengan pendek ±27 cm dari titik bahu; ujung dilipat ke dalam 3 cm dan ditindas, tanpa manset dan belahan lengan",
   "kain": "drill atau ripstop kotak 0,5 cm: pdh.setKain('ripstop')",
-  "bis": "bis kain timbul di dada, pinggang, lengan, bahu atau potongan bebas: pdh.setBis({ on: true })",
+  "bis": "bis kain timbul di dada, pinggang, lengan, bahu atau potongan bebas, satu atau dua warna dengan sambungan miring: pdh.setBis({ on: true, color2: '#dd8a35' })",
+  "potongan": "badan dan lengan bisa dibagi garis potong bebas, tiap potongan dengan warna sendiri: pdh.tambahBentukPotong('bahu_lengkung', { warna: '#24365c' }) atau digambar langsung di baju: pdh.setModePotong('gambar', { warna })",
   "kerah_pilihan": "kerah kemeja (bawaan) atau kerah Shanghai setinggi 2 sampai 3 cm: pdh.setKerah('shanghai'), pdh.setTinggiKerah(cm)",
   "ventilasi_punggung": "bawaan tanpa; pilihan celah jalan udara di punggung dengan puring jala: mendatar 1 atau 2 lubang, lancip, atau sepasang tegak: pdh.setVentilasi({ jenis: 'utuh' })",
   "lidah_punggung": "bawaan tanpa; pilihan lidah kain kecil seperti lidah bahu di punggung kiri, kanan atau keduanya: pdh.setLidahPunggung({ sisi: 'kanan' })"
@@ -7611,7 +7612,7 @@
     "id": "bibir",
     "nama": "Saku bibir dada",
     "nomor": 10,
-    "keterangan": "Satu bibir mendatar, lubangnya di atas.",
+    "keterangan": "Satu bibir mendatar, lubangnya di atas. Tinggi bibirnya bisa diatur.",
     "gambar": "gambar_saku/bibir.jpg",
     "sudut": [],
     "sudut_bawaan": null,
@@ -7699,7 +7700,10 @@
       7,
       20
      ],
-     "tinggi": null
+     "tinggi": [
+      1.5,
+      5
+     ]
     },
     "lentur": {
      "x": [
@@ -7709,8 +7713,19 @@
        1
       ]
      ],
-     "naik": 0.5
-    }
+     "naik": 0.5,
+     "y": [
+      -1.1,
+      0.5
+     ],
+     "mulut": [
+      6.35,
+      1.42,
+      0.68
+     ]
+    },
+    "sisi_beda": true,
+    "warna_maks": 3
    },
    {
     "id": "pulpen",
@@ -8166,10 +8181,31 @@
   },
   "warna": {
    "saku": "Kain saku",
+   "saku2": "Kain saku, warna kedua",
+   "saku3": "Kain saku, warna ketiga",
    "tutup": "Tutup saku",
+   "tutup2": "Tutup saku, warna kedua",
    "kancing": "Kancing",
    "besi": "Kancing besi",
    "ritsleting": "Ritsleting"
+  },
+  "sambungan": {
+   "letak": [
+    0,
+    100
+   ],
+   "miring": [
+    -90,
+    90
+   ],
+   "bawaan": {
+    "letak": 60,
+    "miring": 40
+   },
+   "bawaan3": {
+    "letak": 80,
+    "miring": 40
+   }
   },
   "bawaan": [
    {
@@ -8222,8 +8258,8 @@
     "y": 98.88
    }
   ],
-  "api": "getSaku(), setSaku(daftar | null), tambahSaku({ jenis, ukuran, lebar, tinggi, sudut, tutup, kunci, arah, lipit, warna, pasangan, pola, x, y }), ubahSaku(id, {..}), geserSaku(id, { pola, x, y }), hapusSaku(id), ukuranSaku(id), letakSaku(id), getAreaCetak()",
-  "keterangan": "ukuran dan bentuk dalam cm, titik nol di tengah saku, y ke atas; x, y di susunan = pusat saku di kanvas; pola = depan, belakang, lengan_kiri atau lengan_kanan; pasangan = juga di sisi seberang (dicerminkan); sudut berlaku untuk saku dan tutupnya; lebar & tinggi null = ukuran normal; kunci = pengunci tutup (perekat: dari luar hanya tampak jahitan kotak bersilang); arah = saku ritsleting mendatar atau tegak (kepala ritsleting di atas); warna = { saku, tutup, kancing, besi, ritsleting } khusus saku itu, null = ikut warna umum; lentur = bagian polos yang merentang saat ukuran diubah; tampilan gantung di etalase selalu memakai dua saku dada bawaan"
+  "api": "getSaku(), setSaku(daftar | null), tambahSaku({ jenis, ukuran, lebar, tinggi, tinggiLuar, sudut, tutup, kunci, arah, lipit, warna, sambungan, ikutPotongan, pasangan, pola, x, y }), ubahSaku(id, {..}), geserSaku(id, { pola, x, y }), hapusSaku(id), ukuranSaku(id), letakSaku(id), getAreaCetak()",
+  "keterangan": "ukuran dan bentuk dalam cm, titik nol di tengah saku, y ke atas; x, y di susunan = pusat saku di kanvas; pola = depan, belakang, lengan_kiri atau lengan_kanan; pasangan = juga di sisi seberang (dicerminkan); sudut berlaku untuk saku dan tutupnya; lebar & tinggi null = ukuran normal; tinggiLuar = tinggi sisi luar bila dibedakan dari sisi dalamnya (tinggi), hanya jenis ber-sisi_beda (saku bibir), null = sama; kunci = pengunci tutup (perekat: dari luar hanya tampak jahitan kotak bersilang); arah = saku ritsleting mendatar atau tegak (kepala ritsleting di atas); warna = { saku, saku2, saku3, tutup, tutup2, kancing, besi, ritsleting } khusus saku itu, null = ikut warna umum; saku2 / tutup2 = warna kedua, bagian itu lalu disambung dari dua kain (di saku bibir: bibirnya); saku3 = warna ketiga yang menumpang di atas keduanya, hanya jenis yang warna_maks-nya 3 (saku bibir); sambungan = { saku, saku3, tutup }, masing-masing { letak, miring }: letak = 0..100 % dari sisi dalam ke sisi luar, miring = -90..90 derajat (0 = tegak, 90 / -90 = mendatar dengan warna tambahannya di bawah / di atas, + = condong ke luar di atas), tercermin sendiri di saku pasangannya; ikutPotongan = saku yang sewarna badan ikut potongan warna badan di baliknya (bawaan true); lentur = bagian polos yang merentang saat ukuran diubah; tampilan gantung di etalase selalu memakai dua saku dada bawaan"
  },
  "permukaan": {
   "berkas": "pdh_pd_permukaan.bin",
@@ -8320,11 +8356,44 @@
    },
    "widthCm": 2.5,
    "color": "#2f3340",
+   "color2": null,
+   "sambungan": {
+    "letak": 70,
+    "miring": 45,
+    "cermin": false,
+    "letakLengan": 50
+   },
    "pieces": []
   },
+  "sambungan": {
+   "letak": [
+    0,
+    100
+   ],
+   "miring": [
+    -75,
+    75
+   ]
+  },
   "berbiaya": true,
-  "api": "setBis({ on, placements: { dada, pinggang, lengan, bahu }, widthCm, color, pieces: [{ x, y, lengthCm, orient: 'mendatar' | 'tegak', pola }] }), getBis()",
-  "keterangan": "bis dari kain (warna bebas), pita timbul setebal ±1 mm yang dijahit di kedua tepinya; letaknya sama dengan pita reflektif: melingkar di dada, pinggang, lengan, atau di bahu, dan potongan bebas (pieces) seperti potongan reflektif. Boleh dipakai bersama reflektif: di tempat yang sama yang lebih sempit berada di tengah yang lebih lebar. Selalu lewat di bawah saku. berbiaya = harga diisi admin di situs, boleh 0"
+  "api": "setBis({ on, placements: { dada, pinggang, lengan, bahu }, widthCm, color, color2 (null = satu warna), sambungan: { letak, miring, cermin, letakLengan }, pieces: [{ x, y, lengthCm, orient: 'mendatar' | 'tegak', pola, warna, warna2, letak, miring }] }), getBis(); bis di sepanjang garis potong: ubahGarisPotong(id, { bis: { lebarCm, warna, warna2, letak, miring } | null })",
+  "keterangan": "bis dari kain (warna bebas), pita timbul setebal ±1 mm yang dijahit di kedua tepinya; letaknya sama dengan pita reflektif: melingkar di dada, pinggang, lengan, atau di bahu, dan potongan bebas (pieces) seperti potongan reflektif. Boleh dipakai bersama reflektif: di tempat yang sama yang lebih sempit berada di tengah yang lebih lebar. Selalu lewat di bawah saku. color2 = warna kedua, disambung miring: letak = 0..100 % dari kiri ke kanan gambar badan depan, miring = -75..75 derajat (0 = tegak lurus bisnya), cermin = tercermin di kiri dan kanan badan, letakLengan = letaknya di lengan; potongan bebas boleh memakai warna dan sambungannya sendiri. berbiaya = harga diisi admin di situs, boleh 0"
+ },
+ "potongan": {
+  "maks_garis": 16,
+  "berbiaya": true,
+  "pola": [
+   "depan",
+   "belakang",
+   "lengan_kiri",
+   "lengan_kanan"
+  ],
+  "sempit_cm": 1.8,
+  "lekuk_cm": 1.2,
+  "bentuk": [],
+  "api": "setModePotong('gambar' | 'warnai' | 'geser' | null, { warna, cermin, terus, saatBerubah, saatPilih, saatGagal }), warnaiPotongan(id, hex | null, { cermin, terus }), tambahGarisPotong({..}), ubahGarisPotong(id, {..}), hapusGarisPotong(id), urungkanPotong(), ulangiPotong(), getDaftarPotongan(), getGarisPotong(), getPeringatanPotong(), getPotongan(), setPotongan(data)",
+  "keterangan": "badan dan lengan dibagi garis potong bebas; tiap bidang di antaranya satu potongan kain dengan warna sendiri. titik garis = cm kanvas; ujung garis disambung sendiri sampai tepi kain atau garis lain; cermin = juga di sisi seberang; terus = diteruskan ke sisi badan di baliknya; jahit 'tindas' = sambungan dengan jahitan tindas 2 mm, 'tanpa' = hanya batas warna. bentuk = bentuk siap pakai. sempit_cm / lekuk_cm = batas peringatan potongan terlalu sempit / lekukan terlalu tajam untuk dijahit. turun_sisi_cm = selisih tinggi pola depan & belakang di jahitan sisi. Tampilan gantung (etalase) selalu tanpa potongan warna. berbiaya = harga per potongan diisi admin di situs, boleh 0; paket tidak menyimpan harga",
+  "turun_sisi_cm": 0.84
  },
  "pita_acuan": {
   "saku_bawah_cm": 110.956,

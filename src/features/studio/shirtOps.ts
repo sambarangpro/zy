@@ -71,7 +71,7 @@ function savedShirt(v: Viewer3D, model: Model3DSpec, bahan = model.shirt!.bahan)
   return bahan === model.shirt!.bahan && near(choices(model, now), choices(model, model.shirt!)) ? undefined : now
 }
 
-/** Saku (PDH & kemeja: juga pilihan modelnya, kemeja: juga potongan warnanya) yang sedang terpasang di penampil, siap digabung ke desain. */
+/** Saku (PDH & kemeja: juga pilihan modelnya dan potongan warnanya) yang sedang terpasang di penampil, siap digabung ke desain. */
 export const snapshotModel = (v: Viewer3D, model: Model3DSpec, prev: Pick<Design, 'shirt'>): Partial<Pick<Design, 'shirt' | 'pockets' | 'cuts'>> =>
   model.shirt
     ? { shirt: savedShirt(v, model, prev.shirt?.bahan), pockets: savedPockets(v, model), ...(model.cuts ? { cuts: snapshotCuts(v, model) } : {}) }

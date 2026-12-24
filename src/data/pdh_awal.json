@@ -39,7 +39,14 @@
         "bahu": false
       },
       "widthCm": 2.5,
-      "color": "#2f3340"
+      "color": "#2f3340",
+      "color2": null,
+      "sambungan": {
+        "letak": 70,
+        "miring": 45,
+        "cermin": false,
+        "letakLengan": 50
+      }
     },
     "hitung": {
       "celahMasuk": 0,
@@ -64,7 +71,10 @@
           "warna": null,
           "lebar": null,
           "tinggi": null,
-          "lipit": false
+          "tinggiLuar": null,
+          "lipit": false,
+          "sambungan": null,
+          "ikutPotongan": true
         }
       ],
       "areas": [
@@ -169,7 +179,10 @@
           "warna": null,
           "lebar": null,
           "tinggi": null,
-          "lipit": false
+          "tinggiLuar": null,
+          "lipit": false,
+          "sambungan": null,
+          "ikutPotongan": true
         }
       ],
       "areas": [
@@ -274,7 +287,10 @@
           "warna": null,
           "lebar": null,
           "tinggi": null,
-          "lipit": false
+          "tinggiLuar": null,
+          "lipit": false,
+          "sambungan": null,
+          "ikutPotongan": true
         }
       ],
       "areas": [

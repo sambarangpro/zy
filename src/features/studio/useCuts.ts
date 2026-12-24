@@ -7,7 +7,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import type { ViewSide } from '@/types'
 import type { CutLine, CutPiping, Design } from '@/lib/design'
 import { cutGroups, cutInfo, type CutGroup } from '@/lib/cuts'
-import { POLA_SIDE, type CutPiece, type CutTool, type CutToolOptions, type Model3DSpec, type Viewer3D } from '@/lib/model3d'
+import { POLA_SIDE, type CutPiece, type CutTool, type CutToolOptions, type Model3DSpec, type SeamSide, type Viewer3D } from '@/lib/model3d'
 import { cutNotes, cutPieces, sameCuts, snapshotCuts } from './cutOps'
 import { near } from './pocketOps'
 import type { useHistory } from './useHistory'
@@ -141,7 +141,7 @@ export function useCuts({
     if (next !== 'geser') return
     const first = line ?? saved?.[0]
     if (first) viewer.pilihGarisPotong?.(first.id)
-    else onNote('Belum ada garis. Gambar garis dulu, atau pilih bentuk siap pakai.')
+    else onNote(`Belum ada garis. Gambar garis dulu${cutInfo(model).bentuk.length ? ', atau pilih bentuk siap pakai' : ''}.`)
   }
   // Penampilnya diganti (mis. gambar 3D dimuat ulang): alatnya ikut berhenti
   useEffect(() => () => setTool(null), [viewer])
@@ -204,6 +204,17 @@ export function useCuts({
     if (live) slide(run)
     else change(run)
   }
+  /**
+   * Warna kain di atas garis jahitan diganti, padahal semua potongan di sana sudah berwarna sendiri: warnanya dilepas
+   * dulu, supaya yang baru dipilih langsung terlihat. Hasilnya digabung ke langkah yang sama; kosong = tidak ada yang dilepas.
+   */
+  const uncover = (side: SeamSide): Partial<Design> => {
+    const seam = model && ready && viewer?.getSeam?.(side)
+    const top = seam && seam.on ? viewer!.getDaftarPotongan!().filter((r) => r.pola === side && (r.atas ?? r.y < seam.yCm)) : []
+    if (!top.length || !top.every((r) => r.warna)) return {}
+    for (const r of top) viewer!.warnaiPotongan?.(r.id, null)
+    return read(viewer!, model!)
+  }
 
   return {
     ready,
@@ -231,6 +242,7 @@ export function useCuts({
     clear,
     pieces,
     paint,
+    uncover,
     commit,
     wait,
     waiting: waiting ? 'Menyiapkan warnanya, sebentar…' : '',

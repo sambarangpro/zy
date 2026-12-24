@@ -27,9 +27,9 @@ export interface PocketKind {
   tanpa_kurang?: number
   /** 'tutup' = area cetaknya ada di tutup saku. */
   area_di?: string
-  /** Kemeja, saku bibir: tinggi sisi dalam & luarnya boleh berbeda. */
+  /** PDH & kemeja, saku bibir: tinggi sisi dalam & luarnya boleh berbeda. */
   sisi_beda?: boolean
-  /** Kemeja: banyaknya warna kain sakunya (kosong = 2). */
+  /** PDH & kemeja: banyaknya warna kain sakunya (kosong = 2). */
   warna_maks?: number
 }
 
@@ -41,7 +41,7 @@ export interface PocketInfo {
   kunci: Record<string, string>
   warna: Record<PocketColorKey, string>
   tempat: { nama: string; pola: Pola; x: number; y: number }[]
-  /** Kemeja: kain sakunya bisa disambung dari beberapa warna; batas & letak awal sambungannya. */
+  /** PDH & kemeja: kain sakunya bisa disambung dari beberapa warna; batas & letak awal sambungannya. */
   sambungan?: { letak: [number, number]; miring: [number, number]; bawaan: Join; bawaan3: Join }
 }
 
@@ -78,7 +78,7 @@ export function pocketSize(model: Model3DSpec, e: PocketEntry) {
     width: e.lebar ?? normal.lebar_cm,
     height: round1((e.tinggi ?? normal.tinggi_cm) - less),
     less,
-    /** Saku bibir kemeja: tinggi sisi luarnya bila dibedakan. */
+    /** Saku bibir PDH & kemeja: tinggi sisi luarnya bila dibedakan. */
     outer: k.sisi_beda ? (e.tinggiLuar ?? null) : null,
     custom: e.lebar != null || e.tinggi != null || (e.tinggiLuar != null && e.tinggiLuar !== normal.tinggi_cm),
     limits: k.batas,

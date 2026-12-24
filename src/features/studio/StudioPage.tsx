@@ -34,7 +34,7 @@ import { LightControl, useLight } from './LightControl'
 // Kanvas 3D (three.js) hanya dimuat untuk produk yang punya model 3D.
 const Stage3D = lazy(() => import('./Stage3D').then((m) => ({ default: m.Stage3D })))
 
-/** Menu per topik: Model, Garis & Pita pada PDH dan rompi, Potong & Bis kain pada kemeja, Saku pada semuanya & jas, Bis pada jas. */
+/** Menu per topik: Model & Pita pada PDH dan rompi, Garis pada rompi, Potong pada PDH & kemeja, Bis kain pada kemeja, Saku pada semuanya & jas, Bis pada jas. */
 type Tool = 'model' | 'warna' | 'garis' | 'potong' | 'pita' | 'saku' | 'bis' | 'desain'
 
 const PocketIcon = createLucideIcon('saku', [
@@ -331,7 +331,9 @@ function Studio({ product: baseProduct, initial }: { product: Product; initial: 
     return { ...next, pockets: recolorStrips(prev.pockets, pocketOf(prev), pocketOf(next)) }
   }
   const setColor = (key: string, hex: string, live = false) => {
-    const apply = (prev: Design) => recolor(prev, { ...prev.colors, [key]: hex })
+    const seam = seamsOn.find((g) => g.colorKey === key)
+    const freed = seam ? cuts.uncover(seam.side) : {}
+    const apply = (prev: Design) => recolor({ ...prev, ...freed }, { ...prev.colors, [key]: hex })
     if (live) history.preview(apply)
     else history.update(apply)
   }
@@ -431,7 +433,7 @@ function Studio({ product: baseProduct, initial }: { product: Product; initial: 
   /** Pilihan model produk ini: rompi atau PDH (produk lain: menganggur). */
   const options = model?.shirt ? shirt : vest
   const tape = vest.tape(pocketId)
-  /** Potongan warna (kemeja). */
+  /** Potongan warna (PDH & kemeja). */
   const cuts = useCuts({
     viewer,
     model,
@@ -721,7 +723,7 @@ function Studio({ product: baseProduct, initial }: { product: Product; initial: 
       case 'potong':
         return model?.cuts ? (
           <CutPanel model={model} cuts={d.cuts} actions={cuts} colors={shownColors} bisColor={shirt.shirt?.bis.color ?? bodyColor} prices={product.cutPrices ?? {}} note={pocketNote} onFace={setSide}>
-            {seams.length > 0 && seamPanel('Sambungan mendatar bawaan bajunya, juga membagi potongan warnanya.')}
+            {seams.length > 0 && seamPanel('Sambungan mendatar di dada dan punggung, juga membagi potongan warnanya.')}
           </CutPanel>
         ) : null
       case 'pita':
@@ -852,7 +854,7 @@ function Studio({ product: baseProduct, initial }: { product: Product; initial: 
   const has: Record<Tool, boolean> = {
     model: !!vest.vest || !!shirt.shirt,
     warna: true,
-    garis: seams.length > 0 && !model?.cuts, // kemeja: garis jahitannya ada di menu Potong
+    garis: seams.length > 0 && !model?.cuts, // PDH & kemeja: garis jahitannya ada di menu Potong
     potong: !!model?.cuts,
     pita: taped || !!shirt.shirt,
     saku: !!pockets,

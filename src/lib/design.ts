@@ -112,7 +112,7 @@ export const TEXT_BOX = { padX: 0.6, padY: 0.38, stroke: 0.11, radius: 0.18 }
 export type ReflectiveOrient = 'mendatar' | 'tegak'
 export interface ReflectiveLayer extends LayerBase {
   type: 'pita'
-  /** Potongan bis kain (PDH 6.4), bukan pita reflektif: lebar & warnanya ikut pengaturan bis kain (Design.shirt.bis). */
+  /** Potongan bis kain (PDH & kemeja), bukan pita reflektif: lebar & warnanya ikut pengaturan bis kain (Design.shirt.bis). */
   cloth?: boolean
   orient: ReflectiveOrient
   /** Panjang pita (cm), paling kecil 1 cm, tanpa batas atas. */
@@ -169,7 +169,7 @@ export type SavedBis = Partial<DesignBis> & { pockets?: boolean; pocketShape?: B
 // ---------------------------------------------------------------
 // Saku yang bisa dipilih & digeser (jas almamater, rompi, PDH). Isi `list` sama dengan getSaku() di penampilnya.
 // ---------------------------------------------------------------
-/** `saku2`, `saku3`, `tutup2` = warna kedua & ketiga kain saku / tutupnya (kemeja). */
+/** `saku2`, `saku3`, `tutup2` = warna kedua & ketiga kain saku / tutupnya (PDH & kemeja). */
 export type PocketColorKey = 'saku' | 'saku2' | 'saku3' | 'tutup' | 'tutup2' | 'kancing' | 'besi' | 'ritsleting'
 /** Sambungan dua warna kain: letaknya (0–100% dari bagiannya) & kemiringannya (derajat: 0 tegak, ±90 mendatar). */
 export interface Join {
@@ -193,13 +193,13 @@ export interface PocketEntry {
   /** Ukuran sendiri (cm); null = ukuran normal. */
   lebar: number | null
   tinggi: number | null
-  /** Kemeja, saku bibir: tinggi sisi luarnya bila beda dari sisi dalam (cm). */
+  /** PDH & kemeja, saku bibir: tinggi sisi luarnya bila beda dari sisi dalam (cm). */
   tinggiLuar?: number | null
   /** Warna khusus saku ini; null = ikut warna umum. */
   warna: Partial<Record<PocketColorKey, string>> | null
-  /** Kemeja: letak sambungan pada saku yang berwarna lebih dari satu. */
+  /** PDH & kemeja: letak sambungan pada saku yang berwarna lebih dari satu. */
   sambungan?: Partial<Record<PocketJoin, Join>> | null
-  /** Kemeja: potongan warna badan menerus di saku ini, selama sakunya sewarna badan. */
+  /** PDH & kemeja: potongan warna badan menerus di saku ini, selama sakunya sewarna badan. */
   ikutPotongan?: boolean
   /** Juga dipasang di sisi seberang, dicerminkan. */
   pasangan: boolean
@@ -297,7 +297,7 @@ export interface DesignVest {
 }
 
 // ---------------------------------------------------------------
-// Pilihan PDH (penampil pdh3d.js 6.4) & kemeja (kemeja3d.js 1.3). Bentuk isinya sama dengan getter di penampilnya.
+// Pilihan PDH (penampil pdh3d.js 6.5) & kemeja (kemeja3d.js 1.3). Bentuk isinya sama dengan getter di penampilnya.
 // ---------------------------------------------------------------
 /** Lidah kain kecil berkancing di punggung (seragam petugas keamanan). */
 export interface BackFlap {
@@ -317,7 +317,7 @@ export interface ClothBis {
   placements: Record<ReflectivePlacement, boolean>
   widthCm: number
   color: string
-  /** Kemeja: warna kedua (null = satu warna) dan sambungannya. `cermin` = kiri & kanan dada bercermin, `letakLengan` = letak sambungan di bis lengan (%). */
+  /** Warna kedua (null = satu warna) dan sambungannya. `cermin` = kiri & kanan dada bercermin, `letakLengan` = letak sambungan di bis lengan (%). */
   color2?: string | null
   sambungan?: Join & { cermin: boolean; letakLengan: number }
 }

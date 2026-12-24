@@ -1,8 +1,8 @@
-// Deklarasi tipe untuk pdh3d.js 6.4 (penampil PDH 3D: lengan, kerah, kain, saku, ventilasi, lidah bahu & punggung,
-// pita reflektif, bis kain; three.js).
+// Deklarasi tipe untuk pdh3d.js 6.5 (penampil PDH 3D: lengan, kerah, kain, saku, ventilasi, lidah bahu & punggung,
+// pita reflektif, bis kain dua warna, potongan warna; three.js).
 // Modulnya disalin apa adanya dari paket_3d_pdh; perbaikan dikerjakan di paketnya.
 // Fungsi penampilnya tercatat di Viewer3D (model3d.ts).
-import type { BackFlap, ClothBis, DesignReflective, DesignVest, PocketEntry } from './design'
+import type { BackFlap, ClothBis, DesignCuts, DesignReflective, DesignVest, PocketEntry } from './design'
 import type { ReflectivePiece, SleeveId, Viewer3D } from './model3d'
 
 export const PARTS: string[]
@@ -34,6 +34,10 @@ export interface PDH3DOptions {
   shadows?: 'auto' | boolean
   /** Kanvas bisa digeser (klik kanan / Shift + seret, dua jari di HP). */
   pan?: boolean
+  /** Bagian tinggi kanvas yang diisi PDH-nya (0,45–1,5). */
+  bingkai?: number | ((width: number, height: number) => number)
+  /** false = jarak kamera tidak disesuaikan sendiri saat kanvasnya berubah ukuran (di situs: keepFraming). */
+  bingkaiOtomatis?: boolean
   colors?: Partial<Record<string, string>>
   /** 'auto' = lengan yang punya model gantung tampil tergantung; false (bawaan) = tidak pernah. */
   hanger?: 'auto' | false
@@ -55,6 +59,7 @@ export interface PDH3DOptions {
   lidahPunggung?: Partial<BackFlap> | null
   reflective?: (Partial<DesignReflective> & { pieces?: ReflectivePiece[] }) | null
   bis?: (Partial<ClothBis> & { pieces?: ReflectivePiece[] }) | null
+  potongan?: Pick<DesignCuts, 'garis' | 'warna'> | null
 }
 
 export function createPDH3D(container: HTMLElement, options?: PDH3DOptions): Promise<Viewer3D>

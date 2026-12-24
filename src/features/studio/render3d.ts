@@ -43,12 +43,14 @@ export async function createViewer(container: HTMLElement, model: Model3DSpec, {
   }
   if (model.viewer === 'pdh') {
     const { createPDH3D } = await import('@/lib/pdh3d')
-    return createPDH3D(container, { ...common, ...shirtStart(model, start) })
+    // Kanvas yang berubah ukuran diurus keepFraming(), sama dengan produk lain
+    const v = await createPDH3D(container, { ...common, bingkaiOtomatis: false, ...shirtStart(model, start) })
+    applyCuts(v, model, start ?? {})
+    return v
   }
   if (model.viewer === 'kemeja') {
     const { createKemeja3D } = await import('@/lib/kemeja3d')
     const { hanger: _h, hangerFit: _f, ...rest } = common
-    // Kanvas yang berubah ukuran diurus keepFraming(), sama dengan produk lain
     const v = await createKemeja3D(container, { ...rest, bingkaiOtomatis: false, bingkai: container.clientWidth < container.clientHeight * 0.75 ? 0.72 : 0.64, ...shirtStart(model, start) })
     applyCuts(v, model, start ?? {})
     return v
@@ -496,6 +498,8 @@ export function render3DCutMap(model: Model3DSpec, design: Design) {
   const job = queue.then(async () => {
     const { kaos } = await hiddenViewer(model, design)
     await dress(kaos, model, design)
+    // Warna kain di atas garis jahitan ikut dilukis penampilnya
+    applyColors(kaos, model, design)
     return drawCutMap(kaos, model, design)
   })
   queue = job.catch(() => null)

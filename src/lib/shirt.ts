@@ -1,5 +1,5 @@
 // ==========================================================
-// Pilihan PDH (pdh3d.js 6.4) & kemeja (kemeja3d.js 1.3): kerah, bis kain, dan tampilan kainnya; PDH juga
+// Pilihan PDH (pdh3d.js 6.5) & kemeja (kemeja3d.js 1.3): kerah, bis kain, dan tampilan kainnya; PDH juga
 // lidah bahu, ventilasi & lidah punggung, kemeja juga ujung bawah. Daftar pilihan dibaca dari data model
 // (pdh.json, kemeja.json) dan pengaturannya dari desain, jadi halaman pesanan & harga tidak perlu memuat modul 3D.
 // Mengubahnya di penampil ada di features/studio/shirtOps.ts.
@@ -28,7 +28,7 @@ export interface ShirtInfo {
     letak: Record<ReflectivePlacement, string>
     lebar_cm: [number, number]
     maks_potongan: number
-    /** Kemeja: bisnya bisa dua warna. */
+    /** Bisnya bisa dua warna. */
     sambungan?: { letak: [number, number]; miring: [number, number] }
     bawaan: ClothBis
   }
@@ -54,7 +54,12 @@ export interface ShirtInfo {
 export const shirtInfo = (model: Model3DSpec) => model.info as unknown as ShirtInfo
 
 /** Pilihan PDH / kemeja desain ini; desain yang belum mengubahnya = susunan awal. null = produk lain. */
-export const shirtOf = (model: Model3DSpec | undefined, saved?: DesignShirt): DesignShirt | null => (model?.shirt ? (saved ?? model.shirt) : null)
+export function shirtOf(model: Model3DSpec | undefined, saved?: DesignShirt): DesignShirt | null {
+  const first = model?.shirt
+  if (!first || !saved) return first ?? null
+  // Desain PDH dari sebelum versi 6.5 belum mengenal bis dua warna
+  return first.bis.sambungan && !saved.bis.sambungan ? { ...saved, bis: { ...first.bis, ...saved.bis } } : saved
+}
 
 export const shirtCollarOf = (model: Model3DSpec, s: DesignShirt) => {
   const list = shirtInfo(model).kerah.pilihan

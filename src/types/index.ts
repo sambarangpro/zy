@@ -137,7 +137,7 @@ export interface PocketPrices {
   kinds?: Partial<Record<string, number>>
   /** Menurut pengunci tutup ('kancing' | 'perekat' | 'besi'). */
   locks?: Partial<Record<string, number>>
-  /** Kemeja: tambahan untuk tiap saku yang kain atau tutupnya disambung dari beberapa warna. */
+  /** PDH & kemeja: tambahan untuk tiap saku yang kain atau tutupnya disambung dari beberapa warna. */
   colors?: number
 }
 
@@ -176,7 +176,7 @@ export interface ShirtPrices {
   clothBisPiece?: number
 }
 
-/** Model dengan potongan warna (kemeja): tambahan harga per pcs, diisi di Dasbor Admin. Kosong = Rp 0. */
+/** Model dengan potongan warna (PDH & kemeja): tambahan harga per pcs, diisi di Dasbor Admin. Kosong = Rp 0. */
 export interface CutPrices {
   /** Tiap potongan kain yang diberi warna sendiri. */
   piece?: number
