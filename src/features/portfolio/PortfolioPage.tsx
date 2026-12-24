@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { ArrowUpRight, MessageCircle, Star } from 'lucide-react'
 import { useApp } from '@/app/store'
-import { navigate } from '@/app/router'
+import { navigate, useRoute } from '@/app/router'
 import { waLink } from '@/app/Shell'
 import { Button, Chip, Eyebrow } from '@/components/ui/button'
 import { Dialog } from '@/components/ui/dialog'
@@ -142,7 +142,10 @@ export function PortfolioPage() {
   const all = usePortfolio()
   const list = useMemo(() => all ?? [], [all])
   const cats = useMemo(() => [...new Set(list.map((p) => p.category as GarmentType))], [list])
-  const [filter, setFilter] = useState<GarmentType | 'semua'>('semua')
+  // Jenis yang dipilih ada di alamat halaman (#/portofolio/jaket), karena tombol di etalase membuka jenis bajunya langsung
+  const route = useRoute()
+  const filter = cats.find((c) => route.name === 'portfolio' && c === route.category) ?? 'semua'
+  const setFilter = (category?: GarmentType) => navigate({ name: 'portfolio', category }, { replace: true })
   const items = filter === 'semua' ? list : list.filter((p) => p.category === filter)
   const totalPcs = list.reduce((n, p) => n + (p.quantity || 0), 0)
 
@@ -222,7 +225,7 @@ export function PortfolioPage() {
           </h1>
         </div>
         <div className="no-scrollbar -mx-4 flex gap-2 overflow-x-auto px-4 md:mx-0 md:px-0">
-          <Chip active={filter === 'semua'} onClick={() => setFilter('semua')}>
+          <Chip active={filter === 'semua'} onClick={() => setFilter()}>
             Semua
           </Chip>
           {cats.map((c) => (

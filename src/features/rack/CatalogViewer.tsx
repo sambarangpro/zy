@@ -1,6 +1,6 @@
 // ==========================================================
-// Katalog produk (dari rak & pop-upnya → "Lihat katalog"): foto model & varian dari editor produk,
-// lalu foto pesanan asli berjenis sama dari Portofolio (Dasbor Admin). Geser untuk foto berikutnya.
+// Katalog produk (dari pop-up rak → "Lihat katalog"): foto model & varian yang diunggah
+// pemilik di editor produk (Dasbor Admin). Geser untuk foto berikutnya.
 // ==========================================================
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'

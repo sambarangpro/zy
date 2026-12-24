@@ -9,7 +9,7 @@ export type Route =
   | { name: 'rack'; category?: string }
   | { name: 'studio'; productId?: string }
   | { name: 'order' }
-  | { name: 'portfolio' }
+  | { name: 'portfolio'; category?: string }
   | { name: 'admin' }
 
 export function parseHash(hash: string): Route {
@@ -22,7 +22,7 @@ export function parseHash(hash: string): Route {
     case 'pesan':
       return { name: 'order' }
     case 'portofolio':
-      return { name: 'portfolio' }
+      return { name: 'portfolio', category: arg ? decodeURIComponent(arg) : undefined }
     case 'admin':
       return { name: 'admin' }
     default:
@@ -37,7 +37,7 @@ export function hrefOf(route: Route): string {
     case 'order':
       return '#/pesan'
     case 'portfolio':
-      return '#/portofolio'
+      return route.category ? `#/portofolio/${encodeURIComponent(route.category)}` : '#/portofolio'
     case 'admin':
       return '#/admin'
     default:

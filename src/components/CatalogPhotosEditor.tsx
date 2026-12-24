@@ -1,7 +1,6 @@
 // ==========================================================
 // Editor produk (Dasbor Admin) → "Katalog model & varian": foto-foto yang dilihat pembeli
-// lewat tombol "Lihat katalog" di rak & pop-upnya, sebelum foto pesanan berjenis sama dari Portofolio.
-// Dipakai editor produk foto dan editor model 3D.
+// lewat tombol "Lihat katalog" di pop-up rak. Dipakai editor produk foto dan editor model 3D.
 // ==========================================================
 import { useRef, useState } from 'react'
 import { ArrowLeft, ArrowRight, ImagePlus, Trash2 } from 'lucide-react'
@@ -44,7 +43,7 @@ export function CatalogPhotosEditor({ value, onChange }: { value: CatalogPhoto[]
           Katalog model & varian ({value.length}/{MAX_CATALOG_PHOTOS})
         </p>
         <p className="text-[10px] text-muted-foreground">
-          Foto model lain, pilihan warna, atau detail jahitan. Pembeli melihatnya lewat tombol "Lihat katalog" di etalase. Beri keterangan singkat, misalnya "Biru dongker, lengan pendek". Foto pesanan berjenis sama di Portofolio ikut tampil otomatis, jadi tidak perlu diunggah lagi di sini.
+          Foto model lain, pilihan warna, atau detail jahitan. Pembeli melihatnya lewat tombol "Lihat katalog" di pop-up rak. Beri keterangan singkat, misalnya "Biru dongker, lengan pendek". Kosong = tombolnya tidak muncul. Pesanan yang sudah jadi cukup diisi di Portofolio, tidak perlu diunggah lagi di sini.
         </p>
       </div>
       <input

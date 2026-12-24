@@ -1,15 +1,15 @@
 // ==========================================================
-// BERANDA — logo, rak gantungan baju, lalu tombol Konsultasi (+ Lihat katalog baju yang di depan). Tanpa header.
+// BERANDA — logo, rak gantungan baju, lalu tombol Konsultasi (+ Portofolio & katalog baju yang di depan). Tanpa header.
 // ==========================================================
 import { useEffect, useMemo, useState } from 'react'
-import { ArrowRight, Images, MessageCircle, Volume2, VolumeX } from 'lucide-react'
+import { ArrowRight, BookImage, Images, MessageCircle, Volume2, VolumeX } from 'lucide-react'
 import ClothingRailHero, { type GarmentKind as RailKind, type RailGarment } from '@/components/ui/product-rail-gallery'
 import { useApp } from '@/app/store'
 import { navigate } from '@/app/router'
 import { Button } from '@/components/ui/button'
 import { ZyLogo } from '@/components/brand/ZyLogo'
 import { waLink } from '@/app/Shell'
-import { catalogPhotosByProduct, type Product } from '@/lib/catalog'
+import type { Product } from '@/lib/catalog'
 import { rupiah } from '@/lib/format'
 import { loadImage } from '@/lib/assets'
 import { fitPhotoSet } from './fitPhotos'
@@ -75,20 +75,29 @@ export function RackPage() {
 
   const byId = useMemo(() => new Map(catalog.map((p) => [p.id, p])), [catalog])
   const orders = usePortfolio()
-  const photos = useMemo(() => catalogPhotosByProduct(catalog, orders ?? []), [catalog, orders])
   const [catalogOf, setCatalogOf] = useState<Product | null>(null)
 
-  /** Tombol "Lihat katalog" (di bawah rak & di pop-up), bila produk itu punya foto katalog atau foto pesanan. */
-  const catalogButton = (p: Product | undefined) => {
-    const count = p && photos.get(p.id)?.length
-    return count ? (
-      <Button size="lg" variant="outline" onClick={() => setCatalogOf(p)}>
-        <Images /> <span className="sm:hidden">Katalog</span>
-        <span className="hidden sm:inline">Lihat katalog</span>
-        <span className="text-xs text-muted-foreground tabular-nums">{count}</span>
-      </Button>
-    ) : null
-  }
+  /**
+   * Tombol tambahan di bawah rak & di pop-up: "Lihat portofolio" bila ada pesanan berjenis sama (membuka halaman
+   * Portofolio untuk jenis itu), dan "Lihat katalog" bila produk itu punya foto model & varian.
+   */
+  const moreButtons = (p: Product | undefined) => (
+    <>
+      {p && orders?.some((o) => o.category === p.category) && (
+        <Button size="lg" variant="outline" onClick={() => navigate({ name: 'portfolio', category: p.category })}>
+          <BookImage /> <span className="sm:hidden">Portofolio</span>
+          <span className="hidden sm:inline">Lihat portofolio</span>
+        </Button>
+      )}
+      {p?.catalogPhotos?.length ? (
+        <Button size="lg" variant="outline" onClick={() => setCatalogOf(p)}>
+          <Images /> <span className="sm:hidden">Katalog</span>
+          <span className="hidden sm:inline">Lihat katalog</span>
+          <span className="text-xs text-muted-foreground tabular-nums">{p.catalogPhotos.length}</span>
+        </Button>
+      ) : null}
+    </>
+  )
 
   const open = (item: RailGarment) => {
     setLastProductId(item.id)
@@ -125,15 +134,15 @@ export function RackPage() {
           brand={logo}
           caption="Geser rak, sentuh baju untuk melihatnya."
           action={(current) => (
-            // Konsultasi + katalog baju yang sedang di depan rak, supaya pengunjung baru langsung
-            // melihat foto model & varian tanpa harus tahu bajunya bisa diketuk
-            <div className="flex items-center justify-center gap-3">
+            // Konsultasi + portofolio/katalog baju yang sedang di depan rak, supaya pengunjung baru langsung
+            // melihat hasil kerja ZY tanpa harus tahu bajunya bisa diketuk
+            <div className="flex flex-wrap items-center justify-center gap-3">
               <a href={waLink()} target="_blank" rel="noreferrer">
                 <Button size="lg">
                   <MessageCircle /> Konsultasi
                 </Button>
               </a>
-              {current && catalogButton(byId.get(current.id))}
+              {current && moreButtons(byId.get(current.id))}
             </div>
           )}
           detailAction={(item) => {
@@ -146,7 +155,7 @@ export function RackPage() {
                       <MessageCircle /> Konsultasi
                     </Button>
                   </a>
-                  {catalogButton(p)}
+                  {moreButtons(p)}
                   {p.basePrice > 0 && <span className="self-center text-xs text-muted-foreground">mulai {rupiah(p.basePrice)} / pcs</span>}
                 </>
               )
@@ -156,7 +165,7 @@ export function RackPage() {
                   {p && design(p).updatedAt > 0 ? 'Lanjutkan desain' : 'Desain seragam ini'}
                   <ArrowRight className="transition-transform duration-300 group-hover:translate-x-1" />
                 </Button>
-                {catalogButton(p)}
+                {moreButtons(p)}
                 {p && <span className="self-center text-xs text-muted-foreground">mulai {rupiah(p.basePrice)} / pcs</span>}
               </>
             )
@@ -167,7 +176,7 @@ export function RackPage() {
           {logo}
         </div>
       )}
-      {catalogOf && <CatalogViewer name={catalogOf.name} photos={photos.get(catalogOf.id) ?? []} onClose={() => setCatalogOf(null)} />}
+      {catalogOf?.catalogPhotos && <CatalogViewer name={catalogOf.name} photos={catalogOf.catalogPhotos} onClose={() => setCatalogOf(null)} />}
     </div>
   )
 }
