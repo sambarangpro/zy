@@ -5,13 +5,14 @@
 // Model 3D (kaos) juga tampil di Dasbor Admin sebagai mockup bawaan: nama, harga,
 // diskon, dan harga titik cetaknya diambil dari rekaman admin bila sudah disimpan.
 // ==========================================================
-import type { BisPrices, CatalogPhoto, ColorPrices, GarmentType, MockupTemplate, PocketPrices, PrintZone, VestPrices, ViewSide } from '@/types'
+import type { BisPrices, CatalogPhoto, ColorPrices, GarmentType, MockupTemplate, PocketPrices, PrintZone, ShirtPrices, VestPrices, ViewSide } from '@/types'
 import type { Design, Finish } from '@/lib/design'
 import type { GarmentKind } from '@/features/garment-art/art-data'
 import { FABRICS, PRINT_ZONES } from '@/data/garments'
 import { assetUrl } from '@/lib/assets'
 import { allZones3d, MODELS_3D, modelVariant, RAGLAN_GREY, sideScale3d, SLEEVE_LABEL, sleevesOf, zoneOnSleeve, zones3d, type Model3DKey, type Model3DSlot, type Model3DSpec, type SleeveId } from '@/lib/model3d'
 import { pocketSlotUsed, pocketsOf, pocketZones } from '@/lib/pockets'
+import { shirtOf, shirtSlotUsed } from '@/lib/shirt'
 import { vestOf, vestSlotUsed } from '@/lib/vest'
 
 export type ProductSource =
@@ -23,7 +24,7 @@ export interface ColorSlot {
   key: string
   label: string
   default: string
-  /** Rompi: mengikuti warna bagian lain selama belum diberi warna sendiri (lihat Model3DSlot). */
+  /** Mengikuti warna bagian lain selama belum diberi warna sendiri (lihat Model3DSlot). */
   follow?: Model3DSlot['follow']
 }
 
@@ -53,13 +54,15 @@ export interface Product {
   reflectivePiecePrice?: number
   /** Jas almamater: tambahan harga bis per letak per pcs (diisi di Dasbor Admin). */
   bisPrices?: BisPrices
-  /** Jas: harga saku tambahan & pengunci tutupnya. */
+  /** Jas, rompi & PDH: harga saku tambahan & pengunci tutupnya. */
   pocketPrices?: PocketPrices
   /** Rompi: tambahan harga kain, kupluk, belahan, ventilasi, bis & pita. */
   vestPrices?: VestPrices
+  /** PDH: tambahan harga kerah, ventilasi, lidah punggung & bis kain. */
+  shirtPrices?: ShirtPrices
   /** Model 3D: tambahan harga kain lebih dari satu warna per pcs (diisi di Dasbor Admin). */
   colorPrices?: ColorPrices
-  /** Kaos: lengan yang dipakai produk ini (diisi productFor). */
+  /** Kaos & PDH: lengan yang dipakai produk ini (diisi productFor). */
   sleeve?: SleeveId
   /**
    * Hanya etalase: tampil di rak & pop-up dengan tombol Konsultasi, belum bisa didesain
@@ -304,6 +307,7 @@ function artProduct(seed: ArtSeed, record?: MockupTemplate): Product {
     bisPrices: model?.bis ? record?.bisPrices : undefined,
     pocketPrices: model?.pockets ? record?.pocketPrices : undefined,
     vestPrices: model?.vest ? record?.vestPrices : undefined,
+    shirtPrices: model?.shirt ? record?.shirtPrices : undefined,
     colorPrices: model ? record?.colorPrices : undefined,
     // Foto gantungan dari admin menggantikan ilustrasi di rak
     rackFront: assetUrl(record?.hangerFrontImg),
@@ -365,10 +369,13 @@ export function builtinMockups(stored: MockupTemplate[] = []): MockupTemplate[] 
   })
 }
 
-/** Daftar mockup untuk Dasbor Admin: model 3D bawaan di depan, lalu mockup foto. */
+/**
+ * Daftar mockup untuk Dasbor Admin: model 3D bawaan di depan, lalu mockup foto. Etalase yang id-nya sama dengan
+ * model 3D-nya (rompi) sudah menjadi kartu 3D itu, jadi tidak tampil dua kali.
+ */
 export function withBuiltinMockups(stored: MockupTemplate[]): MockupTemplate[] {
   const models = builtinMockups(stored).map((b) => stored.find((m) => m.model3d === b.model3d) ?? b)
-  return [...models, ...stored.filter((m) => !m.model3d)]
+  return [...models, ...stored.filter((m) => !m.model3d && !models.some((b) => b.id === m.id))]
 }
 
 /** Id produk katalog untuk satu rekaman mockup (model 3D memakai id yang sama; foto yang digantikan → model 3D-nya). */
@@ -482,38 +489,34 @@ export function buildCatalog(mockups: MockupTemplate[]): Product[] {
   return [...rest.slice(0, mid), ...centre, ...photos, ...rest.slice(mid), ...showcase]
 }
 
-/** Jas & rompi: titik cetak & bagian warna mengikuti saku (dan pilihan rompi) yang terpasang. Hasilnya disimpan per susunan. */
+/** Jas, rompi & PDH: titik cetak & bagian warna mengikuti saku (dan pilihan model) yang terpasang. Hasilnya disimpan per susunan. */
 const pocketCache = new WeakMap<Product, WeakMap<object, WeakMap<object, Product>>>()
-function productForPockets(product: Product, model: Model3DSpec, design: Pick<Design, 'pockets' | 'vest'>): Product {
+function productForPockets(product: Product, model: Model3DSpec, design: Pick<Design, 'pockets' | 'vest' | 'shirt'>): Product {
   const pockets = pocketsOf(model, design.pockets)!
   const vest = vestOf(model, design.vest)
+  const shirt = shirtOf(model, design.shirt)
+  const options = vest ?? shirt ?? pockets
   let byProduct = pocketCache.get(product)
   if (!byProduct) pocketCache.set(product, (byProduct = new WeakMap()))
   let byPockets = byProduct.get(pockets)
   if (!byPockets) byProduct.set(pockets, (byPockets = new WeakMap()))
-  let out = byPockets.get(vest ?? pockets)
+  let out = byPockets.get(options)
   if (!out) {
     out = {
       ...product,
-      colorSlots: product.colorSlots.filter((s) => (vest ? vestSlotUsed(model, vest, pockets, s.key) : pocketSlotUsed(model, pockets, s.key))),
+      colorSlots: product.colorSlots.filter((s) => (vest ? vestSlotUsed(model, vest, pockets, s.key) : shirt ? shirtSlotUsed(model, shirt, pockets, s.key) : pocketSlotUsed(model, pockets, s.key))),
       printZones: pocketZones(model, product.printZones, design.pockets),
     }
-    byPockets.set(vest ?? pockets, out)
+    byPockets.set(options, out)
   }
   return out
 }
 
-/**
- * Produk menurut desainnya. Lengan (kaos, PDH): model, titik cetak & skala sisi dari lengan itu, dan
- * harga dasar + tambahan lengan. Saku (jas, rompi): titik cetak & bagian warna. Produk tanpa pilihan itu dikembalikan apa adanya.
- * Hasilnya disimpan, jadi pemanggilan yang sama memberi objek yang sama.
- */
+/** Kaos & PDH: model, titik cetak & skala sisi dari lengan itu, dan harga dasar + tambahan lengannya. */
 const sleeveCache = new WeakMap<Product, Map<SleeveId, Product>>()
-export function productFor(product: Product, design: Pick<Design, 'sleeve' | 'pockets' | 'vest'>): Product {
-  const base = product.model3d
-  if (base?.pockets) return productForPockets(product, base, design)
-  if (!base || !sleevesOf(base).length) return product
-  const model = modelVariant(base, design.sleeve)
+function productForSleeve(product: Product, base: Model3DSpec, sleeve?: string): Product {
+  if (!sleevesOf(base).length) return product
+  const model = modelVariant(base, sleeve)
   const id = model.sleeve!
   let byProduct = sleeveCache.get(product)
   if (!byProduct) sleeveCache.set(product, (byProduct = new Map()))
@@ -536,12 +539,22 @@ export function productFor(product: Product, design: Pick<Design, 'sleeve' | 'po
   return out
 }
 
+/**
+ * Produk menurut desainnya: lengan (kaos, PDH), lalu saku & pilihan modelnya (jas, rompi, PDH). Produk tanpa
+ * pilihan itu dikembalikan apa adanya. Hasilnya disimpan, jadi pemanggilan yang sama memberi objek yang sama.
+ */
+export function productFor(product: Product, design: Pick<Design, 'sleeve' | 'pockets' | 'vest' | 'shirt'>): Product {
+  if (!product.model3d) return product
+  const out = productForSleeve(product, product.model3d, design.sleeve)
+  return out.model3d?.pockets ? productForPockets(out, out.model3d, design) : out
+}
+
 /** Nama produk beserta lengannya ("Kaos Raglan · Lengan panjang") untuk pesanan, WhatsApp, dan lembar produksi. */
 export function productLabel(product: Product) {
   return product.sleeve ? `${product.name} · ${SLEEVE_LABEL[product.sleeve]}` : product.name
 }
 
-/** Warna awal desain baru. Bagian yang mengikuti bagian lain (rompi) sengaja tidak diisi. */
+/** Warna awal desain baru. Bagian yang mengikuti bagian lain sengaja tidak diisi. */
 export function defaultColors(product: Product): Record<string, string> {
   return Object.fromEntries(product.colorSlots.filter((s) => !s.follow).map((s) => [s.key, s.default]))
 }

@@ -10,7 +10,7 @@ import { productLabel, SIDE_LABEL, type Product } from '@/lib/catalog'
 import { finishNotes, techniqueLabel, type Design } from '@/lib/design'
 import { activeSeams, pitaText, reflectiveText } from '@/lib/model3d'
 import { bisText, pocketTexts } from '@/lib/pockets'
-import { vestTexts } from '@/lib/vest'
+import { modelTexts } from '@/lib/shirt'
 import { colorGroups, colorName } from '@/lib/colorGroups'
 import { layerPrice, SIZES, type Quote, type Size } from '@/lib/pricing'
 import { rupiah } from '@/lib/format'
@@ -145,7 +145,7 @@ export function PrintSheet({ mode, onMode, onClose, number, product, design, ord
                   {bisText(product.model3d, design)}
                 </p>
               )}
-              {vestTexts(product.model3d, design).map((t) => (
+              {modelTexts(product.model3d, design).map((t) => (
                 <p key={t} className="mt-0.5 break-inside-avoid">
                   – {t}
                 </p>

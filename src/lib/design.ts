@@ -112,6 +112,8 @@ export const TEXT_BOX = { padX: 0.6, padY: 0.38, stroke: 0.11, radius: 0.18 }
 export type ReflectiveOrient = 'mendatar' | 'tegak'
 export interface ReflectiveLayer extends LayerBase {
   type: 'pita'
+  /** Potongan bis kain (PDH 6.4), bukan pita reflektif: lebar & warnanya ikut pengaturan bis kain (Design.shirt.bis). */
+  cloth?: boolean
   orient: ReflectiveOrient
   /** Panjang pita (cm), paling kecil 1 cm, tanpa batas atas. */
   lengthCm: number
@@ -120,7 +122,10 @@ export interface ReflectiveLayer extends LayerBase {
 }
 
 export type DesignLayer = ImageLayer | TextLayer | ReflectiveLayer
+/** Potongan pita reflektif atau bis kain (bukan logo / teks). */
 export const isPita = (l: DesignLayer): l is ReflectiveLayer => l.type === 'pita'
+/** Hanya potongan pita reflektif, atau (cloth) hanya potongan bis kain. */
+export const isPiece = (l: DesignLayer, cloth = false): l is ReflectiveLayer => l.type === 'pita' && !!l.cloth === cloth
 
 /** Garis jahitan mendatar di badan (PDH 3D): sakelar + tinggi (cm turun dari bahu). */
 export interface DesignSeam {
@@ -162,7 +167,7 @@ export interface DesignBis {
 export type SavedBis = Partial<DesignBis> & { pockets?: boolean; pocketShape?: BisShape }
 
 // ---------------------------------------------------------------
-// Saku yang bisa dipilih & digeser (jas almamater, rompi). Isi `list` sama dengan getSaku() di penampilnya.
+// Saku yang bisa dipilih & digeser (jas almamater, rompi, PDH). Isi `list` sama dengan getSaku() di penampilnya.
 // ---------------------------------------------------------------
 export type PocketColorKey = 'saku' | 'tutup' | 'kancing' | 'besi' | 'ritsleting'
 export interface PocketEntry {
@@ -172,9 +177,9 @@ export interface PocketEntry {
   sudut: string
   tutup: string
   kunci: string
-  /** Jas: kemiringan (derajat, positif = ujung ke arah samping badan naik). Rompi tidak punya. */
+  /** Jas: kemiringan (derajat, positif = ujung ke arah samping badan naik). Rompi & PDH tidak punya. */
   putar?: number
-  /** Rompi: arah saku ritsleting ('mendatar' | 'tegak' | 'tetap') & lipit di tengah saku. */
+  /** Rompi & PDH: arah saku ritsleting ('mendatar' | 'tegak' | 'tetap') & lipit di tengah saku. */
   arah?: string
   lipit?: boolean
   /** Ukuran sendiri (cm); null = ukuran normal. */
@@ -205,8 +210,8 @@ export interface PocketArea {
 export interface DesignPockets {
   list: PocketEntry[]
   areas: PocketArea[]
-  /** Per id saku: jarak tepi dalam ke garis tengah & tepi bawah ke ujung bawah bajunya (cm). */
-  place: Record<string, { inner: number; bottom: number }>
+  /** Per id saku: jarak tepi dalam ke garis tengah & tepi bawah ke ujung bawah bajunya (cm). Saku di lengan: `top` = tepi atas dari puncak lengan. */
+  place: Record<string, { inner: number; bottom: number; top?: number }>
 }
 
 // ---------------------------------------------------------------
@@ -267,22 +272,60 @@ export interface DesignVest {
   }
 }
 
+// ---------------------------------------------------------------
+// Pilihan PDH (penampil pdh3d.js 6.4). Bentuk isinya sama dengan getter di penampilnya.
+// ---------------------------------------------------------------
+/** Lidah kain kecil berkancing di punggung (seragam petugas keamanan). */
+export interface BackFlap {
+  /** Dilihat dari pemakainya. */
+  sisi: 'tanpa' | 'kiri' | 'kanan' | 'keduanya'
+  arah: 'mendatar' | 'miring' | 'tegak'
+  kunci: 'kancing' | 'besi' | 'perekat'
+  panjang: number
+  lebar: number
+  /** Tengah lidah: cm dari garis tengah punggung, dan tingginya di atlas. */
+  x: number
+  y: number
+}
+/** Bis dari kain dengan warna bebas; letaknya sama dengan pita reflektif. Potongannya = lapisan 'pita' ber-`cloth`. */
+export interface ClothBis {
+  on: boolean
+  placements: Record<ReflectivePlacement, boolean>
+  widthCm: number
+  color: string
+}
+export interface DesignShirt {
+  /** Bahan yang dipilih (id di FABRICS); kosong = belum dipilih di Studio, ikut halaman pesanan. */
+  bahan?: string
+  kerah: string
+  /** Hanya kerah yang tingginya bisa diatur (cm). */
+  tinggiKerah: number | null
+  lidahBahu: boolean
+  ventilasi: DesignVest['ventilasi']
+  lidahPunggung: BackFlap
+  bis: ClothBis
+  /** Hitungan penampil untuk pesanan: celah ventilasi digeser masuk / turun sekian cm supaya tidak tertutup pita. */
+  hitung: { celahMasuk: number; celahTurun: number }
+}
+
 export interface Design {
   productId: string
   colors: Record<string, string>
   layers: DesignLayer[]
   /** Hanya model 3D yang punya garis jahitan badan; warna bagian atas ada di colors.yoke_depan / yoke_belakang. */
   seams?: Partial<Record<'depan' | 'belakang', DesignSeam>>
-  /** Pilihan lengan ('pendek' | '34' | 'panjang'); kosong = lengan bawaan produk. */
+  /** Pilihan lengan ('gulung' | 'pendek' | '34' | 'panjang'); kosong = lengan bawaan produk. */
   sleeve?: string
   /** Hanya PDH: pita reflektif; kosong = tanpa pita. */
   reflective?: DesignReflective
   /** Hanya jas almamater: bis tepi; kosong = tanpa bis. */
   bis?: SavedBis
-  /** Jas & rompi: saku yang sudah diubah pelanggan; kosong = susunan awal modelnya. */
+  /** Jas, rompi & PDH: saku yang sudah diubah pelanggan; kosong = susunan awal modelnya. */
   pockets?: DesignPockets
   /** Hanya rompi: kain, kerah, ritsleting/kancing, kupluk, ventilasi, pita, …; kosong = bawaan. */
   vest?: DesignVest
+  /** Hanya PDH: bahan, kerah, lidah bahu, ventilasi, lidah punggung, bis kain; kosong = bawaan. */
+  shirt?: DesignShirt
   updatedAt: number
 }
 
@@ -344,7 +387,7 @@ export function layerAspect(layer: DesignLayer) {
 
 /** Nama teknik satu lapisan (rinci bila ada). */
 export function techniqueLabel(layer: DesignLayer) {
-  if (layer.type === 'pita') return 'Pita reflektif'
+  if (layer.type === 'pita') return layer.cloth ? 'Bis kain' : 'Pita reflektif'
   return layer.finish ? FINISH_LABEL[layer.finish] : layer.technique === 'bordir' ? 'Bordir' : 'Sablon'
 }
 

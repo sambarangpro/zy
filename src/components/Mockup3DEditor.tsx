@@ -2,18 +2,19 @@
 // Editor owner untuk mockup 3D bawaan (kaos, PDH, jas, rompi). Tidak ada foto atau masker yang
 // diunggah: bentuk baju & letak bawaan titik cetak dari modelnya. Yang diatur di sini:
 // nama, kategori, deskripsi, warna dasar, harga, diskon, harga tambahan (lengan, teknik,
-// pita reflektif, bis, saku, pilihan rompi), serta nama, harga, letak, dan ukuran tiap titik cetak.
+// pita reflektif, bis, saku, pilihan rompi & PDH), serta nama, harga, letak, dan ukuran tiap titik cetak.
 // Pratinjau 3D-nya memakai penampil yang sama dengan Studio pelanggan.
 // ==========================================================
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Box, Eye, Move, Plus, RotateCcw, Save, Trash2, Upload, X } from 'lucide-react'
-import type { BisPrices, CatalogPhoto, ColorPrices, MockupTemplate, PocketPrices, PrintZone, VestPrices, ViewSide } from '@/types'
-import { MODELS_3D, modelVariant, NON_FABRIC_SLOTS, POLA_SIDE, polaFor, SIDE_POLA, SIDE_VIEW, SLEEVE_LABEL, sleevesOf, zoneOnSleeve, zones3d, type Model3DKey, type SleeveId, type Viewer3D } from '@/lib/model3d'
+import type { BisPrices, CatalogPhoto, ColorPrices, MockupTemplate, PocketPrices, PrintZone, ShirtPrices, VestPrices, ViewSide } from '@/types'
+import { baseColors, MODELS_3D, modelVariant, NON_FABRIC_SLOTS, POLA_SIDE, polaFor, SIDE_POLA, SIDE_VIEW, SLEEVE_LABEL, sleevesOf, zoneOnSleeve, zones3d, type Model3DKey, type SleeveId, type Viewer3D } from '@/lib/model3d'
 import { SIDE_LABEL, zonesOf3D, zonesOnSleeve } from '@/lib/catalog'
-import { pocketInfo, pocketName } from '@/lib/pockets'
+import { pocketInfo, pocketName, priceZone } from '@/lib/pockets'
+import { shirtInfo } from '@/lib/shirt'
 import { vestInfo } from '@/lib/vest'
 import { assetUrl } from '@/lib/assets'
-import { isTouch } from '@/lib/utils'
+import { isTouch, lowerFirst } from '@/lib/utils'
 import { FINISHES, FINISH_LABEL, type Finish } from '@/lib/design'
 import { applyColors, createViewer, drawDesign3D, turnTo } from '@/features/studio/render3d'
 import { CatalogPhotosEditor } from './CatalogPhotosEditor'
@@ -55,6 +56,32 @@ function PriceInput({ value, onChange, label, plus = true }: { value: number; on
   )
 }
 
+type PriceRow = [name: string, value: number | undefined, set: (v: number) => void]
+
+/** Bagian harga pilihan model (rompi, PDH): beberapa kelompok baris "+Rp …". */
+function OptionPrices({ title, hint, note, groups }: { title: string; hint: string; note: string; groups: [title: string, rows: PriceRow[]][] }) {
+  return (
+    <section className="space-y-2 border-b border-border p-4">
+      <div>
+        <p className="text-[12px] font-semibold">{title}</p>
+        <p className="text-[10px] text-muted-foreground">{hint}</p>
+      </div>
+      {groups.map(([group, rows]) => (
+        <div key={group} className="space-y-1.5">
+          <p className="pt-1.5 text-[10px] font-medium tracking-[0.18em] text-muted-foreground uppercase">{group}</p>
+          {rows.map(([name, value, set]) => (
+            <div key={name} className="flex items-center justify-between gap-2 rounded-xl border border-border bg-card px-2.5 py-2">
+              <span className="min-w-0 truncate text-[12px] font-semibold">{name}</span>
+              <PriceInput value={value ?? 0} onChange={set} label={`Tambahan harga ${group.toLowerCase()} ${name}`} />
+            </div>
+          ))}
+        </div>
+      ))}
+      <p className="text-[10px] text-muted-foreground">{note}</p>
+    </section>
+  )
+}
+
 // ---------------------------------------------------------------
 // Sampul kartu: tangkapan tampak depan model 3D (dirender sekali per warna, lalu diingat)
 // ---------------------------------------------------------------
@@ -69,7 +96,7 @@ export function Mockup3DThumb({ item, className }: { item: MockupTemplate; class
     let alive = true
     let job = thumbCache.get(key)
     if (!job) {
-      job = import('@/features/studio/render3d').then((m) => m.render3DFront(model, { body: color }, 480))
+      job = import('@/features/studio/render3d').then((m) => m.render3DFront(model, baseColors(model, color), 480))
       thumbCache.set(key, job)
       job.catch(() => thumbCache.delete(key))
     }
@@ -123,6 +150,9 @@ export function Mockup3DEditor({ item, onClose, onSave }: Props) {
   // Rompi: tambahan harga kain, kupluk, belahan, ventilasi, bis & pita
   const vest = model.vest ? vestInfo(model) : null
   const [vestPrices, setVestPrices] = useState<VestPrices>(item.vestPrices ?? {})
+  // PDH: tambahan harga kerah, ventilasi, lidah punggung & bis kain
+  const shirt = model.shirt ? shirtInfo(model) : null
+  const [shirtPrices, setShirtPrices] = useState<ShirtPrices>(item.shirtPrices ?? {})
   const lockIds = pockets ? Object.keys(pockets.kunci).filter((id) => id !== 'tanpa') : []
   // Tambahan harga kain lebih dari satu warna
   const [colorPrices, setColorPrices] = useState<ColorPrices>(item.colorPrices ?? {})
@@ -175,7 +205,7 @@ export function Mockup3DEditor({ item, onClose, onSave }: Props) {
 
   useEffect(() => {
     const k = kaosRef.current
-    if (k && status === 'ready') applyColors(k, model, { body: baseColor })
+    if (k && status === 'ready') applyColors(k, model, { colors: baseColors(model, baseColor) })
   }, [status, model, baseColor])
 
   useEffect(() => {
@@ -415,6 +445,15 @@ export function Mockup3DEditor({ item, onClose, onSave }: Props) {
               edges: Object.fromEntries(Object.keys(vest.bis.letak).map((k) => [k, Number(vestPrices.edges?.[k]) || 0])),
             }
           : item.vestPrices,
+        shirtPrices: shirt
+          ? {
+              collars: Object.fromEntries(shirt.kerah.pilihan.map((k) => [k.id, Number(shirtPrices.collars?.[k.id]) || 0])),
+              vent: Number(shirtPrices.vent) || 0,
+              backFlap: Number(shirtPrices.backFlap) || 0,
+              clothBis: Number(shirtPrices.clothBis) || 0,
+              clothBisPiece: Number(shirtPrices.clothBisPiece) || 0,
+            }
+          : item.shirtPrices,
         colorPrices: { two: Number(colorPrices.two) || 0, more: Number(colorPrices.more) || 0 },
         createdAt: item.createdAt || Date.now(),
       },
@@ -773,7 +812,7 @@ export function Mockup3DEditor({ item, onClose, onSave }: Props) {
               <div>
                 <p className="text-[12px] font-semibold">Harga saku</p>
                 <p className="text-[10px] text-muted-foreground">
-                  Harga per saku; saku kanan & kiri dihitung 2. Susunan awal ({model.pockets!.list.map((e) => `${e.pasangan ? 2 : 1} ${pocketName(model, e).toLowerCase()}`).join(' + ')}) sudah termasuk harga {model.label}. Bila pelanggan menambah atau mengganti saku, hanya selisihnya yang ditambahkan per pcs. Mengurangi saku tidak mengurangi harga.
+                  Harga per saku; saku kanan & kiri dihitung 2. Susunan awal ({model.pockets!.list.map((e) => `${e.pasangan ? 2 : 1} ${lowerFirst(pocketName(model, e))}`).join(' + ')}) sudah termasuk harga {model.label}. Bila pelanggan menambah atau mengganti saku, hanya selisihnya yang ditambahkan per pcs. Mengurangi saku tidak mengurangi harga.
                 </p>
               </div>
               {pockets.jenis.map((k) => (
@@ -792,45 +831,54 @@ export function Mockup3DEditor({ item, onClose, onSave }: Props) {
                   <PriceInput value={pocketPrices.locks?.[id] ?? 0} onChange={(v) => setPocketPrices((p) => ({ ...p, locks: { ...p.locks, [id]: v } }))} label={`Tambahan harga pengunci ${pockets.kunci[id]}`} />
                 </div>
               ))}
-              <p className="text-[10px] text-muted-foreground">Sablon atau bordir di atas saku memakai harga titik {zones.filter((z) => z.id === 'z3_kantong_kiri' || z.id === 'z3_kantong_kanan').map((z) => z.name).join(' dan ')} di bagian Titik cetak & harga.</p>
+              <p className="text-[10px] text-muted-foreground">Sablon atau bordir di atas saku memakai harga titik {zones.filter((z) => z.id === priceZone(model, 'kiri') || z.id === priceZone(model, 'kanan')).map((z) => z.name).join(' dan ')} di bagian Titik cetak & harga.</p>
             </section>
           )}
 
           {vest && (
-            <section className="space-y-2 border-b border-border p-4">
-              <div>
-                <p className="text-[12px] font-semibold">Harga pilihan rompi</p>
-                <p className="text-[10px] text-muted-foreground">
-                  Ditambahkan ke harga dasar per pcs bila pelanggan memilihnya. Kerah, tengah depan, kain penutup, dan lidah bahu tidak menambah harga.
-                </p>
-              </div>
-              {(
+            <OptionPrices
+              title="Harga pilihan rompi"
+              hint="Ditambahkan ke harga dasar per pcs bila pelanggan memilihnya. Kerah, tengah depan, kain penutup, dan lidah bahu tidak menambah harga."
+              note="Pita kiri & kanan dihitung satu garis."
+              groups={[
+                ['Bahan kain', vest.kain.pilihan.map((k) => [k.nama, vestPrices.fabrics?.[k.id], (v) => setVestPrices((p) => ({ ...p, fabrics: { ...p.fabrics, [k.id]: v } }))])],
                 [
-                  ['Bahan kain', vest.kain.pilihan.map((k) => [k.nama, vestPrices.fabrics?.[k.id], (v) => setVestPrices((p) => ({ ...p, fabrics: { ...p.fabrics, [k.id]: v } }))])],
+                  'Tambahan',
                   [
-                    'Tambahan',
-                    [
-                      [vest.kupluk.nama, vestPrices.hood, (v) => setVestPrices((p) => ({ ...p, hood: v }))],
-                      [vest.belahan.nama, vestPrices.slit, (v) => setVestPrices((p) => ({ ...p, slit: v }))],
-                      ['Ventilasi punggung', vestPrices.vent, (v) => setVestPrices((p) => ({ ...p, vent: v }))],
-                    ],
+                    [vest.kupluk.nama, vestPrices.hood, (v) => setVestPrices((p) => ({ ...p, hood: v }))],
+                    [vest.belahan.nama, vestPrices.slit, (v) => setVestPrices((p) => ({ ...p, slit: v }))],
+                    ['Ventilasi punggung', vestPrices.vent, (v) => setVestPrices((p) => ({ ...p, vent: v }))],
                   ],
-                  ['Bis & pita, per garis', Object.entries(vest.pita.bahan).map(([id, b]) => [b.nama, vestPrices.tapes?.[id], (v) => setVestPrices((p) => ({ ...p, tapes: { ...p.tapes, [id]: v } }))])],
-                  ['Reflektif di tepi, per letak', Object.entries(vest.bis.letak).map(([id, nama]) => [nama, vestPrices.edges?.[id], (v) => setVestPrices((p) => ({ ...p, edges: { ...p.edges, [id]: v } }))])],
-                ] as [title: string, rows: [name: string, value: number | undefined, set: (v: number) => void][]][]
-              ).map(([title, rows]) => (
-                <div key={title} className="space-y-1.5">
-                  <p className="pt-1.5 text-[10px] font-medium tracking-[0.18em] text-muted-foreground uppercase">{title}</p>
-                  {rows.map(([name, value, set]) => (
-                    <div key={name} className="flex items-center justify-between gap-2 rounded-xl border border-border bg-card px-2.5 py-2">
-                      <span className="min-w-0 truncate text-[12px] font-semibold">{name}</span>
-                      <PriceInput value={value ?? 0} onChange={set} label={`Tambahan harga ${title.toLowerCase()} ${name}`} />
-                    </div>
-                  ))}
-                </div>
-              ))}
-              <p className="text-[10px] text-muted-foreground">Pita kiri & kanan dihitung satu garis.</p>
-            </section>
+                ],
+                ['Bis & pita, per garis', Object.entries(vest.pita.bahan).map(([id, b]) => [b.nama, vestPrices.tapes?.[id], (v) => setVestPrices((p) => ({ ...p, tapes: { ...p.tapes, [id]: v } }))])],
+                ['Reflektif di tepi, per letak', Object.entries(vest.bis.letak).map(([id, nama]) => [nama, vestPrices.edges?.[id], (v) => setVestPrices((p) => ({ ...p, edges: { ...p.edges, [id]: v } }))])],
+              ]}
+            />
+          )}
+
+          {shirt && (
+            <OptionPrices
+              title="Harga pilihan PDH"
+              hint="Ditambahkan ke harga dasar per pcs bila pelanggan memilihnya. Melepas lidah bahu tidak mengubah harga; harga tiap bahan mengikuti daftar kain."
+              note="Bis di dada, pinggang, lengan, dan bahu masing-masing dihitung satu letak."
+              groups={[
+                ['Kerah', shirt.kerah.pilihan.map((k) => [k.nama, shirtPrices.collars?.[k.id], (v) => setShirtPrices((p) => ({ ...p, collars: { ...p.collars, [k.id]: v } }))])],
+                [
+                  'Punggung',
+                  [
+                    ['Ventilasi punggung', shirtPrices.vent, (v) => setShirtPrices((p) => ({ ...p, vent: v }))],
+                    ['Lidah punggung, per buah', shirtPrices.backFlap, (v) => setShirtPrices((p) => ({ ...p, backFlap: v }))],
+                  ],
+                ],
+                [
+                  'Bis kain',
+                  [
+                    ['Melingkar, per letak', shirtPrices.clothBis, (v) => setShirtPrices((p) => ({ ...p, clothBis: v }))],
+                    ['Potongan, per potongan', shirtPrices.clothBisPiece, (v) => setShirtPrices((p) => ({ ...p, clothBisPiece: v }))],
+                  ],
+                ],
+              ]}
+            />
           )}
 
           {model.bis && (

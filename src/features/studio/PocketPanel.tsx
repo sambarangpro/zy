@@ -1,11 +1,11 @@
 // ==========================================================
-// Menu Saku (jas almamater, rompi): daftar saku terpasang, lalu pengaturan saku yang dipilih.
+// Menu Saku (jas almamater, rompi, PDH): daftar saku terpasang, lalu pengaturan saku yang dipilih.
 // Semua pilihan (jenis, sudut, pengunci, batas ukuran) dibaca dari data model, tidak ditulis tetap.
 // ==========================================================
 import { Plus, RotateCcw, Trash2 } from 'lucide-react'
 import type { DesignPockets, PocketColorKey, PocketEntry } from '@/lib/design'
 import type { Model3DSpec, PocketPatch } from '@/lib/model3d'
-import { fromCenter, hasFlap, mirrored, newPocketKind, pocketColorKeys, pocketInfo, pocketKind, pocketName, pocketPlace, pocketSide, pocketSize, POCKET_SLOT, pocketSpots, pocketText } from '@/lib/pockets'
+import { fromCenter, hasFlap, isArm, mirrored, newPocketKind, pocketColorKeys, pocketInfo, pocketKind, pocketName, pocketPlace, pocketSide, pocketSize, POCKET_SLOT, pocketSpots, pocketText } from '@/lib/pockets'
 import { assetUrl } from '@/lib/assets'
 import { rupiah } from '@/lib/format'
 import { cn, isTouch } from '@/lib/utils'
@@ -157,7 +157,7 @@ function PocketFields({
     const at = pocketSide(model, t)
     return { ...t, ...((side === 'kanan' || side === 'kiri') && at !== 'tengah' && at !== side ? mirrored(model, t) : {}) }
   })
-  const spot = spots.find((t) => (t.pola === 'belakang') === (e.pola === 'belakang') && Math.hypot(fromCenter(model, t) - fromCenter(model, e), t.y - e.y) < 2)
+  const spot = spots.find((t) => (t.pola === 'belakang') === (e.pola === 'belakang') && isArm(t.pola) === isArm(e.pola) && Math.hypot(fromCenter(model, t) - fromCenter(model, e), t.y - e.y) < 2)
   const half = (v: number, up: boolean) => (up ? Math.ceil(v * 2) : Math.floor(v * 2)) / 2
   const { lebar, tinggi } = size.limits
   return (

@@ -1,11 +1,24 @@
 // ==========================================================
-// Mengubah saku lewat penampil 3D (jas almamater, rompi). Penampil yang menentukan letak sahnya
+// Mengubah saku lewat penampil 3D (jas almamater, rompi, PDH). Penampil yang menentukan letak sahnya
 // (tidak menabrak saku lain, lapel, kancing, atau jahitan); hasilnya disalin ke desain.
 // ==========================================================
 import type { DesignLayer, DesignPockets, PocketEntry } from '@/lib/design'
-import { cmToLayer, layerCm, POLA_SIDE, polaFor, sidePolaOf, type Model3DSpec, type PocketSpot, type Viewer3D } from '@/lib/model3d'
+import { cmToLayer, layerCm, POLA_SIDE, polaFor, polaWidth, sidePolaOf, type Model3DSpec, type PocketSpot, type Viewer3D } from '@/lib/model3d'
+import { isArm, pocketSide } from '@/lib/pockets'
 
 const round = (v: number, d = 100) => Math.round(v * d) / d
+
+/** Isinya sama; angka boleh berselisih sangat kecil (letak dihitung ulang penampil saat lengan / kerah diganti). */
+export const near = (a: unknown, b: unknown): boolean => {
+  if (typeof a === 'number' && typeof b === 'number') return Math.abs(a - b) < 0.02
+  if (!a || !b || typeof a !== 'object' || typeof b !== 'object') return (a ?? null) === (b ?? null)
+  const x = a as Record<string, unknown>
+  const y = b as Record<string, unknown>
+  return [...new Set([...Object.keys(x), ...Object.keys(y)])].every((k) => near(x[k], y[k]))
+}
+
+/** Susunan sakunya sama; nomor sakunya boleh lain (penampil memberi nomor baru saat kembali ke susunan awal). */
+export const samePockets = (a: PocketEntry[], b: PocketEntry[]) => near(a.map((e) => ({ ...e, id: 0 })), b.map((e) => ({ ...e, id: 0 })))
 
 /** Susunan saku yang sedang terpasang di penampil, beserta titik cetak & jarak jahitnya, untuk disimpan di desain. */
 export function snapshotPockets(v: Viewer3D, model: Model3DSpec): DesignPockets {
@@ -16,9 +29,11 @@ export function snapshotPockets(v: Viewer3D, model: Model3DSpec): DesignPockets 
     const pola = spot && model.info.pola[spot.pola]
     if (!spot || !pola) continue
     const [, top, , height] = pola.rect_cm
+    const ys = spot.ruang.map(([, y]) => y)
     place[e.id] = {
       inner: round(Math.min(...spot.ruang.map(([x]) => Math.abs(x - (pola.garis_tengah_x_cm ?? 0)))), 10),
-      bottom: round(top + height - Math.max(...spot.ruang.map(([, y]) => y)), 10),
+      bottom: round(top + height - Math.max(...ys), 10),
+      ...(isArm(spot.pola) ? { top: round(Math.min(...ys) - top, 10) } : {}),
     }
   }
   const areas = (v.getAreaCetak?.() ?? []).map((a) => ({ ...a, x_cm: round(a.x_cm), y_cm: round(a.y_cm), w_cm: round(a.w_cm), h_cm: round(a.h_cm) }))
@@ -28,8 +43,10 @@ export function snapshotPockets(v: Viewer3D, model: Model3DSpec): DesignPockets 
 /** Saku desain → penampil (kosong = susunan awal). Isi yang sama tidak dibangun ulang. */
 export function applyPockets(v: Viewer3D, model: Model3DSpec, pockets?: DesignPockets) {
   if (!model.pockets || !v.setSaku || !v.getSaku) return
-  if (JSON.stringify(v.getSaku()) === JSON.stringify((pockets ?? model.pockets).list)) return
-  v.setSaku(pockets?.list ?? null)
+  const { list } = pockets ?? model.pockets
+  if (near(v.getSaku(), list)) return
+  // PDH: susunan awal juga dikirim sebagai daftar, supaya nomor sakunya tetap
+  v.setSaku(pockets || model.shirt ? list : null)
 }
 
 // ---------- Logo di atas saku ikut pindah bersama sakunya ----------
@@ -52,6 +69,9 @@ interface CarriedLogo {
   spot: PocketSpot
   x: number
   y: number
+  /** Lebar logo (cm) & pecahan pola yang tersimpan sekarang. */
+  widthCm: number
+  w: number
   rotation: number
 }
 
@@ -68,9 +88,9 @@ export function startPocket(v: Viewer3D, model: Model3DSpec, layers: DesignLayer
   if (!entry || !spots) return null
   const logos = layers.flatMap((l): CarriedLogo[] => {
     if (l.type === 'pita') return []
-    const { cx, cy } = layerCm(model, l)
+    const { cx, cy, w } = layerCm(model, l)
     const index = spots.findIndex((s) => sidePolaOf(s.pola) === polaFor(model, l.side) && inside(s.tapak, cx, cy))
-    return index < 0 ? [] : [{ layerId: l.id, index, count: spots.length, spot: spots[index]!, x: cx, y: cy, rotation: l.rotation }]
+    return index < 0 ? [] : [{ layerId: l.id, index, count: spots.length, spot: spots[index]!, x: cx, y: cy, widthCm: w, w: l.w, rotation: l.rotation }]
   })
   return { id, entry, logos }
 }
@@ -80,7 +100,8 @@ export function carryLogos(v: Viewer3D, model: Model3DSpec, start: PocketStart):
   const out = new Map<string, Partial<DesignLayer>>()
   const spots = v.letakSaku?.(start.id) ?? []
   for (const c of start.logos) {
-    const s = c.count === spots.length ? spots[c.index] : spots.find((a) => a.pola === c.spot.pola)
+    // Jumlah sisinya berubah (Keduanya ↔ Kanan / Kiri): logo tetap di sisi tempatnya; sisi yang hilang meninggalkan logonya di kain
+    const s = c.count === spots.length ? spots[c.index] : spots.find((a) => a.pola === c.spot.pola && pocketSide(model, a) === pocketSide(model, c.spot))
     if (!s) continue
     const turn = s.sudut - c.spot.sudut
     const r = (turn * Math.PI) / 180
@@ -88,7 +109,9 @@ export function carryLogos(v: Viewer3D, model: Model3DSpec, start: PocketStart):
     const dy = c.y - c.spot.y
     const side = POLA_SIDE[s.pola] ?? 'front'
     const at = cmToLayer(model, side, s.x + dx * Math.cos(r) - dy * Math.sin(r), s.y + dx * Math.sin(r) + dy * Math.cos(r))
-    out.set(c.layerId, { side, ...at, rotation: round(c.rotation + turn, 10) })
+    // Pindah ke pola yang lebarnya lain (dada → lengan): ukuran logonya tetap dalam cm
+    const w = c.widthCm / polaWidth(model, side)
+    out.set(c.layerId, { side, ...at, ...(Math.abs(w - c.w) > 1e-6 ? { w } : {}), rotation: round(c.rotation + turn, 10) })
   }
   return out
 }

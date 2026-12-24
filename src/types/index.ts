@@ -154,6 +154,20 @@ export interface VestPrices {
   edges?: Partial<Record<string, number>>
 }
 
+/** PDH: tambahan harga pilihan modelnya per pcs (diisi di Dasbor Admin). Kosong = Rp 0. */
+export interface ShirtPrices {
+  /** Menurut kerahnya (info.kerah.pilihan[].id). */
+  collars?: Partial<Record<string, number>>
+  /** Ventilasi punggung (jenis mana pun). */
+  vent?: number
+  /** Lidah punggung, per buah (kiri & kanan = 2). */
+  backFlap?: number
+  /** Bis kain melingkar, per letak. */
+  clothBis?: number
+  /** Satu potongan bis kain, berapa pun panjangnya. */
+  clothBisPiece?: number
+}
+
 /** Ukuran satu foto sisi pada model badan (semua dalam pecahan 0–1). */
 export interface RigView {
   /** Garis tengah badan (pecahan lebar foto). */
@@ -226,6 +240,8 @@ export interface MockupTemplate {
   pocketPrices?: PocketPrices
   /** Rompi: tambahan harga kain, kupluk, belahan, ventilasi, bis & pita. */
   vestPrices?: VestPrices
+  /** PDH: tambahan harga kerah, ventilasi, lidah punggung & bis kain per pcs. Kosong = Rp 0. */
+  shirtPrices?: ShirtPrices
   /** Model 3D: tambahan harga kain lebih dari satu warna per pcs. Kosong = Rp 0. */
   colorPrices?: ColorPrices
   /** Katalog model & varian (pop-up rak → "Lihat katalog"). Path "/catalog/…" atau data URL (belum terbit). */

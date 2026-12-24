@@ -12,8 +12,9 @@ import { clamp } from '@/lib/format'
 import { cn, isTouch } from '@/lib/utils'
 import { loadLayerAssets, type LayerAssets } from './render'
 import { applyPockets } from './pocketOps'
-import { applyVest, vestApplied } from './vestOps'
-import { applyColors, createViewer, drawDesign3D, turnTo } from './render3d'
+import { applyShirt, applyTapes, applyTapesAndPockets, shirtApplied } from './shirtOps'
+import { applyVest, finishVest, startVest, vestApplied } from './vestOps'
+import { applyColors, createViewer, drawDesign3D, keepFraming, turnTo } from './render3d'
 
 interface Stage3DProps {
   product: Product
@@ -25,7 +26,7 @@ interface Stage3DProps {
   /** Pita reflektif (PDH). */
   reflective?: Design['reflective']
   bis?: Design['bis']
-  /** Saku yang bisa dipilih & diseret di baju (jas almamater, rompi); di rompi juga pita & celah ventilasinya. */
+  /** Saku yang bisa dipilih & diseret di baju (jas almamater, rompi, PDH); juga pita rompi, celah ventilasi & lidah punggungnya. */
   pockets?: {
     value: Design['pockets']
     selectedId: ItemId | null
@@ -35,10 +36,14 @@ interface Stage3DProps {
   }
   /** Rompi: kain, kerah, kupluk, ventilasi, pita, … desain ini. */
   vest?: Design['vest']
-  /** Rompi: pilihan yang sedang dimuat dari menu (mis. "kerah"); selama itu kanvas tidak digambar ulang. */
+  /** PDH: kerah, lidah bahu, ventilasi, lidah punggung, bis kain, … desain ini. */
+  shirt?: Design['shirt']
+  /** Rompi & PDH: pilihan yang sedang dimuat dari menu (mis. "kerah"); selama itu kanvas tidak digambar ulang. */
   loading?: string | null
-  /** Rompi: penampil sedang disamakan dengan desain (Urungkan / Ulangi). */
+  /** Rompi & PDH: penampil sedang disamakan dengan desain (Urungkan / Ulangi). */
   onSyncing?: (on: boolean) => void
+  /** PDH berventilasi: pita baru saja dipasang; celah & saku punggungnya mungkin ikut bergeser. */
+  onSettled?: (v: Viewer3D, result: ReturnType<typeof finishVest>) => void
   /** Penampil siap dipakai / dilepas: panel Saku mengubah saku lewat penampil ini. */
   onViewer?: (v: Viewer3D | null) => void
   /** Pratinjau cahaya malam (PDH, tidak disimpan). */
@@ -67,7 +72,7 @@ interface Drag {
   oy: number
 }
 
-export function Stage3D({ product, model, side, colors, seams, reflective, bis, pockets, vest, loading, onSyncing, onViewer, night = false, light = 1, layers, selectedId, onSelect, onPreview, onCommit, showZones, onDropFiles, draft = false, className, hintClassName }: Stage3DProps) {
+export function Stage3D({ product, model, side, colors, seams, reflective, bis, pockets, vest, shirt, loading, onSyncing, onSettled, onViewer, night = false, light = 1, layers, selectedId, onSelect, onPreview, onCommit, showZones, onDropFiles, draft = false, className, hintClassName }: Stage3DProps) {
   const wrap = useRef<HTMLDivElement>(null)
   const box = useRef<HTMLDivElement>(null)
   const kaosRef = useRef<Viewer3D | null>(null)
@@ -87,7 +92,7 @@ export function Stage3D({ product, model, side, colors, seams, reflective, bis, 
   const press = useRef<{ pointerId: number; x: number; y: number; target: string | null; pocket: ItemId | null } | null>(null)
   /** Saku yang sedang diseret: jarak titik sentuh ke pusatnya (cm), dan titik sentuh terakhir (dihitung sekali per bingkai). */
   const pocketDrag = useRef<{ id: ItemId; pointerId: number; cermin: boolean; ox: number; oy: number; to: [number, number] | null; raf: number } | null>(null)
-  /** Lengan yang sedang tampil di penampil (kaos); beda dengan model.sleeve = sedang diganti. */
+  /** Lengan yang sedang tampil di penampil (kaos, PDH); beda dengan model.sleeve = sedang diganti. */
   const [shownSleeve, setShownSleeve] = useState<string | undefined>(model.sleeve)
   const [syncing, setSyncing] = useState(false)
   const switching = (!!model.sleeve && shownSleeve !== model.sleeve) || syncing || !!loading
@@ -99,8 +104,9 @@ export function Stage3D({ product, model, side, colors, seams, reflective, bis, 
     if (!el) return
     let alive = true
     let kaos: Viewer3D | null = null
+    let stopFraming = () => {}
     setStatus('loading')
-    createViewer(el, model, { start: { vest, pockets: pockets?.value } })
+    createViewer(el, model, { start: { vest, shirt, pockets: pockets?.value, reflective, layers } })
       .then((k) => {
         if (!alive) {
           k.dispose()
@@ -108,6 +114,7 @@ export function Stage3D({ product, model, side, colors, seams, reflective, bis, 
         }
         kaos = k
         kaosRef.current = k
+        stopFraming = keepFraming(k)
         setShownSleeve(k.getSleeve?.() ?? model.sleeve)
         setStatus('ready')
         onViewer?.(k)
@@ -120,16 +127,18 @@ export function Stage3D({ product, model, side, colors, seams, reflective, bis, 
     return () => {
       alive = false
       kaosRef.current = null
+      stopFraming()
       if (kaos) onViewer?.(null)
       kaos?.dispose()
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [baseKey])
 
-  // Ganti lengan (kaos): muat model lengan itu, lalu desain digambar ulang di atlas barunya
+  // Ganti lengan (kaos): muat model lengan itu, lalu desain digambar ulang di atlas barunya. PDH: bersama pilihan lainnya, di bawah
   useEffect(() => {
     const k = kaosRef.current
     const want = model.sleeve
+    if (model.shirt) return
     if (status !== 'ready' || !k?.setSleeve || !want || k.getSleeve?.() === want) {
       if (status === 'ready' && want && k?.getSleeve?.() === want) setShownSleeve(want)
       return
@@ -145,39 +154,49 @@ export function Stage3D({ product, model, side, colors, seams, reflective, bis, 
     return () => {
       alive = false
     }
-  }, [status, model.sleeve])
+  }, [status, model.sleeve, model.shirt])
 
-  // Saku (jas, rompi): terpisah dari warna, jadi menyeret saku tidak menyusun ulang warna & bis.
-  // Rompi: pilihan lain ikut disamakan bila berbeda (Urungkan / Ulangi); memuat kerah perlu waktu, jadi dikerjakan berurutan.
+  // Saku (jas, rompi, PDH): terpisah dari warna, jadi menyeret saku tidak menyusun ulang warna & bis.
+  // Rompi & PDH: pilihan lain ikut disamakan bila berbeda (Urungkan / Ulangi); memuat kerah & lengan perlu waktu, jadi dikerjakan berurutan.
   const placed = pockets?.value
-  const want = useRef({ vest, placed })
+  const want = useRef({ model, vest, shirt, pockets: placed, reflective, layers })
   const chain = useRef<Promise<void>>(Promise.resolve())
   useEffect(() => {
-    want.current = { vest, placed }
+    want.current = { model, vest, shirt, pockets: placed, reflective, layers }
     const k = kaosRef.current
     if (!k || status !== 'ready') return
-    if (!model.vest || vestApplied(k, model, vest)) {
-      applyPockets(k, model, placed)
+    if (model.vest ? vestApplied(k, model, vest) : !model.shirt || shirtApplied(k, model, shirt)) {
+      if (model.shirt) {
+        applyTapesAndPockets(k, model, want.current)
+        setShownSleeve(k.getSleeve?.())
+      } else applyPockets(k, model, placed)
       return
     }
     setSyncing(true)
     const job = chain.current
       .then(async () => {
-        if (kaosRef.current === k) await applyVest(k, model, want.current.vest, want.current.placed)
+        if (kaosRef.current !== k) return
+        const w = want.current
+        if (w.model.vest) await applyVest(k, w.model, w.vest, w.pockets)
+        else await applyShirt(k, w.model, w)
       })
-      .catch((err: unknown) => console.warn('Pilihan rompi tidak termuat', err))
+      .catch((err: unknown) => console.warn(`Pilihan ${model.label} tidak termuat`, err))
       .then(() => {
-        if (chain.current === job) setSyncing(false)
+        if (chain.current !== job) return
+        if (model.shirt) setShownSleeve(k.getSleeve?.())
+        setSyncing(false)
       })
     chain.current = job
-  }, [status, model, vest, placed])
+    // Pita & lapisan dibaca saat dijalankan; perubahannya sendiri dipasang bersama gambarnya di bawah
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [status, model, vest, shirt, placed])
   useEffect(() => onSyncing?.(syncing), [syncing, onSyncing])
 
-  // Warna kain & garis jahitan
-  const colorKey = JSON.stringify([colors, seams, reflective, bis])
+  // Warna kain & garis jahitan (PDH: warna lidah punggung bergantung pada ada tidaknya lidah bahu)
+  const colorKey = JSON.stringify([colors, seams, bis, shirt?.lidahBahu])
   useEffect(() => {
     const k = kaosRef.current
-    if (k && status === 'ready') applyColors(k, model, colors, seams, reflective, bis)
+    if (k && status === 'ready') applyColors(k, model, { colors, seams, bis, shirt })
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [status, model, colorKey])
 
@@ -220,6 +239,13 @@ export function Stage3D({ product, model, side, colors, seams, reflective, bis, 
     const k = kaosRef.current
     if (!k || status !== 'ready' || switching) return
     const id = requestAnimationFrame(() => {
+      if (model.shirt) {
+        // PDH: pita reflektif & bis kain, termasuk potongan yang sedang diseret
+        const vented = k.getVentilasi?.().jenis !== 'tanpa'
+        const from = vented ? startVest(k, model, layers) : null
+        applyTapes(k, model, { shirt, reflective, layers })
+        if (from) onSettled?.(k, finishVest(k, model, from, layers))
+      }
       drawDesign3D(k.designCtx, k.designCanvas.width, model, layers, assets, {
         mask: k.maskImage,
         zones: zonesVisible ? product.printZones : [],
@@ -231,7 +257,8 @@ export function Stage3D({ product, model, side, colors, seams, reflective, bis, 
       k.updateDesign()
     })
     return () => cancelAnimationFrame(id)
-  }, [status, switching, model, layers, assets, selectedId, pocketId, placed, vest, zonesVisible, product.printZones, draft, dragging])
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [status, switching, model, layers, assets, selectedId, pocketId, placed, vest, shirt, reflective, zonesVisible, product.printZones, draft, dragging])
 
   // ---- Sentuhan: ketuk logo / saku = pilih; seret logo / saku yang SUDAH dipilih = pindah; seret di tempat lain = putar;
   //      klik kanan / Shift + seret / dua jari = geser kanvas ----
@@ -243,7 +270,7 @@ export function Stage3D({ product, model, side, colors, seams, reflective, bis, 
     const pola = hit?.pola ? sidePolaOf(hit.pola) : undefined
     const target = hit && pola ? layerAtCm(model, layers, pola, hit.xCm, hit.yCm) : null
     press.current = { pointerId: e.pointerId, x: e.clientX, y: e.clientY, target: target?.id ?? null, pocket: pockets && !target ? (hit?.saku ?? null) : null }
-    // Saku (atau pita / celah rompi) yang sudah dipilih: seret langsung di baju
+    // Saku (atau pita, celah, lidah punggung) yang sudah dipilih: seret langsung di baju
     if (hit && !target && pockets && hit.saku != null && hit.saku === pockets.selectedId && !e.shiftKey) {
       const body = k.pick(e.clientX, e.clientY, { badan: true })
       const spots = k.letakSaku?.(hit.saku) ?? []
@@ -274,9 +301,10 @@ export function Stage3D({ product, model, side, colors, seams, reflective, bis, 
     if (!d?.to) return
     d.raf = 0
     const hit = kaosRef.current?.pick(...d.to, { badan: true })
-    // Jas: hanya di kedua sisi depan (rompi juga di punggung); di atas pola lain sakunya diam di tempat terakhir
+    // Jas: hanya di kedua sisi depan (rompi juga di punggung, PDH juga di lengan); di atas pola lain sakunya diam di tempat terakhir
     const pola = hit?.pola && sidePolaOf(hit.pola)
-    if (hit?.pola && (pola === 'depan' || (pola === 'belakang' && model.vest))) pockets?.onDrag(d.id, { pola: hit.pola, x: hit.xCm + d.ox, y: hit.yCm + d.oy, cermin: d.cermin })
+    const allowed = model.shirt ? !!pola && (typeof d.id === 'number' || pola === 'belakang') : pola === 'depan' || (pola === 'belakang' && !!model.vest)
+    if (hit?.pola && allowed) pockets?.onDrag(d.id, { pola: hit.pola, x: hit.xCm + d.ox, y: hit.yCm + d.oy, cermin: d.cermin })
   }
   const endPocket = () => {
     const d = pocketDrag.current
@@ -378,7 +406,7 @@ export function Stage3D({ product, model, side, colors, seams, reflective, bis, 
         <div className="pointer-events-none absolute inset-x-0 top-1/2 grid place-items-center">
           <span className="flex items-center gap-2 rounded-full border border-border bg-background/90 px-3.5 py-1.5 text-xs text-muted-foreground shadow-sm backdrop-blur">
             <span className="size-3.5 animate-spin rounded-full border-2 border-foreground/15 border-t-foreground" />
-            Memuat {loading || (model.vest ? 'pilihan' : 'lengan')}…
+            Memuat {loading || (model.vest || model.shirt ? 'pilihan' : 'lengan')}…
           </span>
         </div>
       )}

@@ -7,8 +7,9 @@ import type { PrintZone, ViewSide } from '@/types'
 import type { Product } from '@/lib/catalog'
 import { layerAspect, stitchColorsOf, type Design, type DesignLayer, type DesignVest, type ImageBlend, type StitchColor, type TextLayer } from '@/lib/design'
 import { assetUrl } from '@/lib/assets'
-import { bisOf, clipPola, layerCm, polaFor, reflectivePieces, seamInfo, SEAM_SIDES, SIDE_VIEW, slotColors, YOKE_KEY, type Model3DSpec, type View3D, type Viewer3D } from '@/lib/model3d'
+import { bisOf, clipPola, layerCm, polaFor, seamInfo, SEAM_SIDES, SIDE_VIEW, slotColors, YOKE_KEY, type Model3DSpec, type SleeveId, type View3D, type Viewer3D } from '@/lib/model3d'
 import { applyPockets } from './pocketOps'
+import { applyShirt, shirtStart, type ShirtDesign } from './shirtOps'
 import { applyVest, vestStart } from './vestOps'
 import { imageKey, loadLayerAssets, paintLayer, type LayerAssets, type LayerImage } from './render'
 
@@ -19,8 +20,8 @@ export interface ViewerOptions {
   hanger?: 'auto' | false
   /** Pop-up Koleksi: baju 3D seukuran frame 360 (lihat RackPage). */
   hangerFit?: { garmentHeight: number; garmentTop?: number; top?: number }
-  /** Rompi: kerah, kupluk, saku, … desain ini langsung dimuat (kosong = susunan awal). */
-  start?: Pick<Design, 'vest' | 'pockets'>
+  /** Rompi & PDH: kerah, kupluk, saku, … desain ini langsung dimuat (kosong = susunan awal). */
+  start?: Pick<Design, 'vest'> & ShirtDesign
 }
 
 /** Buat penampil 3D di dalam `container` (three.js & modul model dimuat saat pertama kali dibutuhkan). */
@@ -40,11 +41,11 @@ export async function createViewer(container: HTMLElement, model: Model3DSpec, {
   }
   if (model.viewer === 'pdh') {
     const { createPDH3D } = await import('@/lib/pdh3d')
-    return createPDH3D(container, { ...common, sleeve: model.sleeve ?? model.defaultSleeve ?? 'panjang' })
+    return createPDH3D(container, { ...common, ...shirtStart(model, start) })
   }
   const { createKaos3D } = await import('@/lib/kaos3d')
   // Model (O-neck / raglan) dari produknya, lengan dari desain; JSON tiap pilihan dimuat modul dari baseUrl
-  const v: Viewer3D = await createKaos3D(container, { ...common, model: model.kaosModel ?? 'kaos', sleeve: model.sleeve ?? 'pendek' })
+  const v: Viewer3D = await createKaos3D(container, { ...common, model: model.kaosModel ?? 'kaos', sleeve: (model.sleeve ?? 'pendek') as Exclude<SleeveId, 'gulung'> })
   // Samakan dengan PDH: klik kanan / Shift + seret / dua jari = geser kanvas (titik pusat tetap di sekitar kaos)
   const c = v.controls
   c.enablePan = true
@@ -58,25 +59,16 @@ export async function createViewer(container: HTMLElement, model: Model3DSpec, {
 }
 
 /**
- * Warna slot produk → bagian model, lalu garis jahitan badan (PDH):
+ * Warna slot produk → bagian model, bis jas, lalu garis jahitan badan (PDH, rompi):
  * sakelar & tinggi dari `seams`, warna bagian atas dari colors.yoke_* (kosong = ikut badan).
  */
-export function applyColors(
-  v: Viewer3D,
-  model: Model3DSpec,
-  colors: Record<string, string>,
-  seams?: Design['seams'],
-  reflective?: Design['reflective'],
-  bis?: Design['bis'],
-) {
-  // Pita reflektif (PDH): penampil yang sama dipakai bergantian, jadi tanpa pita = matikan
-  if (model.reflective) v.setReflective?.(reflective ?? { on: false })
+export function applyColors(v: Viewer3D, model: Model3DSpec, { colors, seams, bis, shirt }: Pick<Design, 'colors' | 'seams' | 'bis' | 'shirt'>) {
   // Bis jas: tanpa pengaturan = bawaan (mati)
   if (model.bis) {
     const b = bisOf(bis)
     v.setBis?.({ aktif: b.on, warna: b.color, lebarCm: b.widthCm, sakuAtas: b.pocketsTop, sakuBawah: b.pocketsBottom, bentukAtas: b.shapeTop, bentukBawah: b.shapeBottom, lengan: b.sleeveRows, lenganLetakCm: b.sleeveFromCm, lenganJarakCm: b.sleeveGapCm })
   }
-  const resolved = slotColors(model, { colors, seams })
+  const resolved = slotColors(model, { colors, seams, shirt })
   const fallback = colors.body ?? colors.base ?? '#ffffff'
   for (const [slot, parts] of Object.entries(model.parts)) for (const p of parts) v.setPartColor(p, resolved[slot] ?? fallback)
   if (!v.setSeam) return
@@ -94,7 +86,7 @@ const nextFrame = () => new Promise<void>((r) => requestAnimationFrame(() => r()
 // Pindah tampak dengan berputar di sumbu Y
 // ---------------------------------------------------------------
 type Spot = { x: number; y: number; z: number }
-const turning = new WeakMap<Viewer3D, () => void>()
+const turning = new WeakMap<Viewer3D, { stop: () => void; name: View3D }>()
 
 /**
  * Arah pandang bawaan pustaka, tetapi semua sisi setinggi tampak depan (sejajar), jadi berpindah
@@ -127,7 +119,7 @@ function setLevelView(v: Viewer3D & { setViewNow: (name: View3D) => void }, name
  * tinggi pandang dan jarak berubah halus ke arah bawaan pustaka (diambil dari setViewNow).
  */
 export function turnTo(v: Viewer3D, name: View3D, ms = 650) {
-  turning.get(v)?.()
+  turning.get(v)?.stop()
   const { camera, controls } = v
   // Tergantung: pustaka memutar gantungannya (baju ikut berayun), kamera tetap di depan
   if (v.isHanging?.() || !v.setViewNow || !camera?.position || !controls?.target) {
@@ -186,8 +178,51 @@ export function turnTo(v: Viewer3D, name: View3D, ms = 650) {
   }
   // Pengguna menyeret di tengah putaran: putaran berhenti, seretannya yang menang
   controls.addEventListener('start', stop)
-  turning.set(v, stop)
+  turning.set(v, { stop, name })
   raf = requestAnimationFrame(step)
+}
+
+/** Jarak kamera bawaan pustaka untuk kanvas dengan perbandingan lebar : tinggi ini; kameranya tidak berpindah. */
+function fitDistance(v: Viewer3D & { setViewNow: (name: View3D) => void }, aspect: number) {
+  const { camera, controls } = v
+  const { x, y, z } = camera.position
+  const t: Spot = { x: controls.target.x, y: controls.target.y, z: controls.target.z }
+  const now = camera.aspect
+  camera.aspect = aspect
+  v.setViewNow('depan')
+  const d = Math.hypot(camera.position.x - controls.target.x, camera.position.y - controls.target.y, camera.position.z - controls.target.z)
+  camera.aspect = now
+  controls.target.set(t.x, t.y, t.z)
+  camera.position.set(x, y, z)
+  controls.update()
+  return d
+}
+
+/**
+ * Kanvas berubah ukuran (lembar menu HP dibuka / ditutup, layar diputar): jarak kamera ikut disesuaikan, jadi baju
+ * yang tadinya utuh tetap utuh dan yang sedang diperbesar tetap diperbesar sebanding. Mengembalikan fungsi untuk berhenti.
+ */
+export function keepFraming(viewer: Viewer3D) {
+  if (!viewer.setViewNow) return () => {}
+  const v = viewer as Viewer3D & { setViewNow: (name: View3D) => void }
+  const { camera, controls, renderer } = v
+  const measure = () => renderer.domElement.clientWidth / (renderer.domElement.clientHeight || 1)
+  let aspect = measure()
+  const watch = new ResizeObserver(() => {
+    const next = measure()
+    if (!next || v.isHanging?.() || Math.abs(next - aspect) < 0.01) return
+    const k = fitDistance(v, next) / (fitDistance(v, aspect) || 1)
+    aspect = next
+    // Sedang berputar ke satu sisi: tujuannya dihitung ulang untuk kanvas yang baru
+    const turn = turning.get(v)
+    if (turn) return turnTo(v, turn.name, 300)
+    const t = controls.target
+    camera.position.set(t.x + (camera.position.x - t.x) * k, t.y + (camera.position.y - t.y) * k, t.z + (camera.position.z - t.z) * k)
+    controls.update()
+    v.requestRender()
+  })
+  watch.observe(renderer.domElement)
+  return () => watch.disconnect()
 }
 
 /** Putar kamera langsung ke satu arah (untuk tangkapan layar). */
@@ -296,8 +331,7 @@ export function drawDesign3D(
       })
       ctx.globalAlpha = 1
     }
-    // Pita reflektif potongan: dirender penampil (terpotong di batas pola, lewat di bawah saku, menutup desain)
-    if (model.reflective) viewer.setReflective?.({ pieces: reflectivePieces(model, layers) })
+    // Pita reflektif & bis kain potongan dirender penampilnya sendiri (applyTapes di shirtOps.ts)
   } else {
     ctx.clearRect(0, 0, size, size)
     for (const l of layers) {
@@ -385,7 +419,8 @@ const photoVest = (vest?: DesignVest) => (vest?.kupluk === 'lepas' ? { ...vest, 
 async function hiddenViewer(model: Model3DSpec, start?: ViewerOptions['start']): Promise<Hidden> {
   if (hidden?.model === model) return hidden
   if (hidden && sameBase(hidden.model, model) && model.sleeve && hidden.kaos.setSleeve) {
-    await hidden.kaos.setSleeve(model.sleeve)
+    // PDH: lengannya diganti bersama pilihan lain (applyShirt)
+    if (!model.shirt) await hidden.kaos.setSleeve(model.sleeve)
     hidden.model = model
     return hidden
   }
@@ -416,13 +451,19 @@ function decode(dataUrl: string) {
   })
 }
 
+/** Pilihan & saku desain → penampil tersembunyi (kosong = susunan awal). */
+async function dress(v: Viewer3D, model: Model3DSpec, design: ViewerOptions['start'] = {}) {
+  if (model.vest) await applyVest(v, model, design.vest, design.pockets)
+  else if (model.shirt) await applyShirt(v, model, design)
+  else applyPockets(v, model, design.pockets)
+}
+
 /** Tangkapan tampak depan tanpa desain (sampul kartu di Dasbor Admin). Hasil: data URL PNG. */
 export function render3DFront(model: Model3DSpec, colors: Record<string, string>, height: number) {
   const job = queue.then(async () => {
     const { kaos, box } = await hiddenViewer(model)
-    if (model.vest) await applyVest(kaos, model)
-    else applyPockets(kaos, model)
-    applyColors(kaos, model, colors)
+    await dress(kaos, model)
+    applyColors(kaos, model, { colors })
     drawDesign3D(kaos.designCtx, kaos.designCanvas.width, model, [], { images: new Map() }, { mask: kaos.maskImage, viewer: kaos })
     kaos.updateDesign()
     await viewNow(kaos, 'depan')
@@ -438,11 +479,10 @@ export function render3DSides(product: Product, design: Design, height: number, 
   const job = queue.then(async () => {
     const model = product.model3d
     if (!model) throw new Error('bukan produk 3D')
-    const vest = photoVest(design.vest)
-    const { kaos, box } = await hiddenViewer(model, { vest, pockets: design.pockets })
-    if (model.vest) await applyVest(kaos, model, vest, design.pockets)
-    else applyPockets(kaos, model, design.pockets)
-    applyColors(kaos, model, design.colors, design.seams, design.reflective, design.bis)
+    const shown = { ...design, vest: photoVest(design.vest) }
+    const { kaos, box } = await hiddenViewer(model, shown)
+    await dress(kaos, model, shown)
+    applyColors(kaos, model, design)
     const layers = design.layers.filter((l) => !l.hidden)
     const assets = await loadLayerAssets(layers)
     drawDesign3D(kaos.designCtx, kaos.designCanvas.width, model, layers, assets, { mask: kaos.maskImage, viewer: kaos })

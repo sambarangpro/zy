@@ -94,7 +94,8 @@ export function vestStart(model: Model3DSpec, saved?: DesignVest, pockets?: Desi
 type Outline = [number, number][]
 interface CollarOutline {
   id: string
-  garis_pola: Partial<Record<Pola, Outline>>
+  /** Hanya rompi: bentuk kain badan berbeda menurut kerahnya. */
+  garis_pola?: Partial<Record<Pola, Outline>>
   tertutup_kerah?: Partial<Record<Pola, Outline>>
 }
 const within = (P: Outline, x: number, y: number) => {
@@ -119,7 +120,7 @@ interface Box {
 /** Bagian kotak logo (0..1) yang di luar kain badan atau di balik daun kerah yang sedang terpasang. */
 function cutPart(v: Viewer3D, b: Box) {
   const collar = (v.info as unknown as { kerah: { pilihan: CollarOutline[] } }).kerah.pilihan.find((k) => k.id === v.getKerah!())
-  const cloth = collar?.garis_pola[b.pola]
+  const cloth = collar?.garis_pola?.[b.pola]
   if (!cloth) return 0
   const flap = collar.tertutup_kerah?.[b.pola]
   const r = (b.rot * Math.PI) / 180
@@ -140,7 +141,7 @@ const boxOf = (model: Model3DSpec, l: DesignLayer): Box => {
   return { pola: clipPola(model, l.side, b.cx), x: b.cx, y: b.cy, w: b.w, aspect: layerAspect(l), rot: l.rotation }
 }
 
-/** Keadaan sebelum satu perubahan rompi: logo di atas tiap saku, dan seberapa terpotong logo di badan. */
+/** Keadaan sebelum satu perubahan rompi / PDH: logo di atas tiap saku, dan seberapa terpotong logo di badan. */
 export interface VestStart {
   pockets: PocketStart[]
   cut: Map<string, number>

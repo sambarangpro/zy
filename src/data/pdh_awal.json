@@ -1,0 +1,366 @@
+{
+  "shirt": {
+    "kerah": "kemeja",
+    "tinggiKerah": null,
+    "lidahBahu": true,
+    "ventilasi": {
+      "jenis": "tanpa",
+      "utuh": {
+        "y": 24
+      },
+      "lurus": {
+        "y": 24
+      },
+      "lancip": {
+        "y": 22
+      },
+      "tegak": {
+        "x": 15,
+        "y": 30,
+        "panjang": 17
+      },
+      "warna": "#1b1c1f"
+    },
+    "lidahPunggung": {
+      "sisi": "tanpa",
+      "arah": "mendatar",
+      "kunci": "kancing",
+      "panjang": 9,
+      "lebar": 3,
+      "x": 15.5,
+      "y": 17
+    },
+    "bis": {
+      "on": false,
+      "placements": {
+        "dada": true,
+        "pinggang": false,
+        "lengan": true,
+        "bahu": false
+      },
+      "widthCm": 2.5,
+      "color": "#2f3340"
+    },
+    "hitung": {
+      "celahMasuk": 0,
+      "celahTurun": 0
+    }
+  },
+  "pockets": {
+    "panjang": {
+      "list": [
+        {
+          "jenis": "pdh",
+          "ukuran": "kecil",
+          "sudut": "miring",
+          "tutup": "ada",
+          "kunci": "kancing",
+          "pasangan": true,
+          "pola": "depan",
+          "x": 39.27,
+          "y": 35,
+          "id": 1,
+          "arah": "tetap",
+          "warna": null,
+          "lebar": null,
+          "tinggi": null,
+          "lipit": false
+        }
+      ],
+      "areas": [
+        {
+          "id": "atas_saku_kiri",
+          "nama": "Atas Saku Kiri (10×3 cm)",
+          "pola": "depan",
+          "x_cm": 34.27,
+          "y_cm": 22.6,
+          "w_cm": 10,
+          "h_cm": 3
+        },
+        {
+          "id": "atas_saku_kanan",
+          "nama": "Atas Saku Kanan (10×3 cm)",
+          "pola": "depan",
+          "x_cm": 10.27,
+          "y_cm": 22.6,
+          "w_cm": 10,
+          "h_cm": 3
+        },
+        {
+          "id": "lengan_kiri",
+          "nama": "Lengan Kiri (8×8 cm)",
+          "pola": "lengan_kiri",
+          "x_cm": 54.23,
+          "y_cm": 88.68,
+          "w_cm": 8,
+          "h_cm": 8
+        },
+        {
+          "id": "lengan_kanan",
+          "nama": "Lengan Kanan (8×8 cm)",
+          "pola": "lengan_kanan",
+          "x_cm": 15.91,
+          "y_cm": 88.68,
+          "w_cm": 8,
+          "h_cm": 8
+        },
+        {
+          "id": "punggung_atas",
+          "nama": "Punggung Atas (28×8 cm)",
+          "pola": "belakang",
+          "x_cm": 66.95,
+          "y_cm": 13.81,
+          "w_cm": 28,
+          "h_cm": 8
+        },
+        {
+          "id": "punggung",
+          "nama": "Punggung (28×32 cm)",
+          "pola": "belakang",
+          "x_cm": 66.95,
+          "y_cm": 13.81,
+          "w_cm": 28,
+          "h_cm": 32
+        },
+        {
+          "id": "saku_1_depan_kiri",
+          "nama": "Di saku dada kiri (11×8,5 cm)",
+          "pola": "depan",
+          "saku": 1,
+          "x_cm": 33.92,
+          "y_cm": 33.4,
+          "w_cm": 10.8,
+          "h_cm": 8.7,
+          "rot": -1
+        },
+        {
+          "id": "saku_1_depan_kanan",
+          "nama": "Di saku dada kanan (11×8,5 cm)",
+          "pola": "depan",
+          "saku": 1,
+          "x_cm": 9.83,
+          "y_cm": 33.4,
+          "w_cm": 10.8,
+          "h_cm": 8.7,
+          "rot": 1
+        }
+      ],
+      "place": {
+        "1": {
+          "inner": 5.4,
+          "bottom": 37.5
+        }
+      }
+    },
+    "gulung": {
+      "list": [
+        {
+          "jenis": "pdh",
+          "ukuran": "kecil",
+          "sudut": "miring",
+          "tutup": "ada",
+          "kunci": "kancing",
+          "pasangan": true,
+          "pola": "depan",
+          "x": 39.27,
+          "y": 35,
+          "id": 1,
+          "arah": "tetap",
+          "warna": null,
+          "lebar": null,
+          "tinggi": null,
+          "lipit": false
+        }
+      ],
+      "areas": [
+        {
+          "id": "atas_saku_kiri",
+          "nama": "Atas Saku Kiri (10×3 cm)",
+          "pola": "depan",
+          "x_cm": 34.27,
+          "y_cm": 22.6,
+          "w_cm": 10,
+          "h_cm": 3
+        },
+        {
+          "id": "atas_saku_kanan",
+          "nama": "Atas Saku Kanan (10×3 cm)",
+          "pola": "depan",
+          "x_cm": 10.27,
+          "y_cm": 22.6,
+          "w_cm": 10,
+          "h_cm": 3
+        },
+        {
+          "id": "lengan_kiri",
+          "nama": "Lengan Kiri (8×8 cm)",
+          "pola": "lengan_kiri",
+          "x_cm": 54.31,
+          "y_cm": 88.68,
+          "w_cm": 8,
+          "h_cm": 8
+        },
+        {
+          "id": "lengan_kanan",
+          "nama": "Lengan Kanan (8×8 cm)",
+          "pola": "lengan_kanan",
+          "x_cm": 15.89,
+          "y_cm": 88.68,
+          "w_cm": 8,
+          "h_cm": 8
+        },
+        {
+          "id": "punggung_atas",
+          "nama": "Punggung Atas (28×8 cm)",
+          "pola": "belakang",
+          "x_cm": 66.95,
+          "y_cm": 13.81,
+          "w_cm": 28,
+          "h_cm": 8
+        },
+        {
+          "id": "punggung",
+          "nama": "Punggung (28×32 cm)",
+          "pola": "belakang",
+          "x_cm": 66.95,
+          "y_cm": 13.81,
+          "w_cm": 28,
+          "h_cm": 32
+        },
+        {
+          "id": "saku_1_depan_kiri",
+          "nama": "Di saku dada kiri (11×8,5 cm)",
+          "pola": "depan",
+          "saku": 1,
+          "x_cm": 33.92,
+          "y_cm": 33.4,
+          "w_cm": 10.8,
+          "h_cm": 8.7,
+          "rot": -1
+        },
+        {
+          "id": "saku_1_depan_kanan",
+          "nama": "Di saku dada kanan (11×8,5 cm)",
+          "pola": "depan",
+          "saku": 1,
+          "x_cm": 9.83,
+          "y_cm": 33.4,
+          "w_cm": 10.8,
+          "h_cm": 8.7,
+          "rot": 1
+        }
+      ],
+      "place": {
+        "1": {
+          "inner": 5.4,
+          "bottom": 37.5
+        }
+      }
+    },
+    "pendek": {
+      "list": [
+        {
+          "jenis": "pdh",
+          "ukuran": "kecil",
+          "sudut": "miring",
+          "tutup": "ada",
+          "kunci": "kancing",
+          "pasangan": true,
+          "pola": "depan",
+          "x": 39.49,
+          "y": 35.06,
+          "id": 1,
+          "arah": "tetap",
+          "warna": null,
+          "lebar": null,
+          "tinggi": null,
+          "lipit": false
+        }
+      ],
+      "areas": [
+        {
+          "id": "atas_saku_kiri",
+          "nama": "Atas Saku Kiri (10×3 cm)",
+          "pola": "depan",
+          "x_cm": 34.49,
+          "y_cm": 22.74,
+          "w_cm": 10,
+          "h_cm": 3
+        },
+        {
+          "id": "atas_saku_kanan",
+          "nama": "Atas Saku Kanan (10×3 cm)",
+          "pola": "depan",
+          "x_cm": 10.49,
+          "y_cm": 22.74,
+          "w_cm": 10,
+          "h_cm": 3
+        },
+        {
+          "id": "lengan_kiri",
+          "nama": "Lengan Kiri (8×8 cm)",
+          "pola": "lengan_kiri",
+          "x_cm": 57.25,
+          "y_cm": 88.88,
+          "w_cm": 8,
+          "h_cm": 8
+        },
+        {
+          "id": "lengan_kanan",
+          "nama": "Lengan Kanan (8×8 cm)",
+          "pola": "lengan_kanan",
+          "x_cm": 16.8,
+          "y_cm": 88.88,
+          "w_cm": 8,
+          "h_cm": 8
+        },
+        {
+          "id": "punggung_atas",
+          "nama": "Punggung Atas (28×8 cm)",
+          "pola": "belakang",
+          "x_cm": 67.39,
+          "y_cm": 13.81,
+          "w_cm": 28,
+          "h_cm": 8
+        },
+        {
+          "id": "punggung",
+          "nama": "Punggung (28×32 cm)",
+          "pola": "belakang",
+          "x_cm": 67.39,
+          "y_cm": 13.81,
+          "w_cm": 28,
+          "h_cm": 32
+        },
+        {
+          "id": "saku_1_depan_kiri",
+          "nama": "Di saku dada kiri (11×8,5 cm)",
+          "pola": "depan",
+          "saku": 1,
+          "x_cm": 34.13,
+          "y_cm": 33.46,
+          "w_cm": 10.8,
+          "h_cm": 8.7,
+          "rot": -1
+        },
+        {
+          "id": "saku_1_depan_kanan",
+          "nama": "Di saku dada kanan (11×8,5 cm)",
+          "pola": "depan",
+          "saku": 1,
+          "x_cm": 10.05,
+          "y_cm": 33.46,
+          "w_cm": 10.8,
+          "h_cm": 8.7,
+          "rot": 1
+        }
+      ],
+      "place": {
+        "1": {
+          "inner": 5.4,
+          "bottom": 37.6
+        }
+      }
+    }
+  }
+}

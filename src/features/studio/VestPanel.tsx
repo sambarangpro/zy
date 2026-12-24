@@ -3,20 +3,16 @@
 // reflektif di tepi, bis & pita. Daftar pilihan & batas ukurannya dibaca dari data model.
 // ==========================================================
 import { Plus, Trash2 } from 'lucide-react'
-import type { ReactNode } from 'react'
 import type { VestPrices } from '@/types'
-import type { DesignVest, HoodState, TapeCloth, VestEdge, VestTape, VestVent } from '@/lib/design'
-import { REFLECTIVE_OPTIONS, type ItemId, type Model3DSpec } from '@/lib/model3d'
+import type { DesignVest, HoodState, TapeCloth, VestEdge, VestTape } from '@/lib/design'
+import { cm, REFLECTIVE_OPTIONS, type ItemId, type Model3DSpec } from '@/lib/model3d'
 import { collarOf, TAPE_SIDE, tapeName, vestInfo } from '@/lib/vest'
 import { assetUrl } from '@/lib/assets'
-import { rupiah } from '@/lib/format'
 import { cn, isTouch } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
-import { Choice, chipClass, ColorPick, Label, Note, PanelTitle, Slider, Toggle } from './panels'
+import { Choice, chipClass, ColorPick, Label, Note, PanelTitle, Slider } from './panels'
+import { PictureChoice, plus, SwitchRow, VentFields } from './modelFields'
 import type { VestActions } from './useVest'
-
-const cm = (v: number) => `${v.toLocaleString('id-ID', { maximumFractionDigits: 1 })} cm`
-const plus = (n?: number) => (n ? `+${rupiah(n)}` : '')
 
 interface PanelProps {
   model: Model3DSpec
@@ -26,70 +22,10 @@ interface PanelProps {
   note: string
 }
 
-/** Kartu bergambar (kain, kerah). */
-function PictureChoice({ label, items, value, columns, picture = 'aspect-square', disabled, onPick }: { label: string; items: { id: string; name: string; hint: string; image: string; extra?: string }[]; value: string; columns: string; picture?: string; disabled: boolean; onPick: (id: string) => void }) {
-  return (
-    <div>
-      <Label>{label}</Label>
-      <div role="radiogroup" aria-label={label} className={cn('grid gap-2', columns)}>
-        {items.map((k) => {
-          const on = k.id === value
-          return (
-            <button
-              key={k.id}
-              role="radio"
-              aria-checked={on}
-              title={k.hint}
-              disabled={disabled}
-              onClick={() => !on && onPick(k.id)}
-              className={cn('flex cursor-pointer flex-col rounded-2xl border p-1.5 text-center transition-colors disabled:cursor-wait', on ? 'border-foreground' : 'border-border bg-card hover:border-foreground/35')}
-            >
-              <img src={k.image} alt="" className={cn('w-full rounded-xl object-cover', picture)} />
-              <span className="mt-1.5 w-full text-[0.72rem] leading-tight">{k.name}</span>
-              {k.extra && <span className="mt-0.5 w-full text-[0.65rem] leading-tight tabular-nums text-muted-foreground">{k.extra}</span>}
-            </button>
-          )
-        })}
-      </div>
-      <p className="mt-2 text-xs leading-relaxed text-muted-foreground">{items.find((k) => k.id === value)?.hint}</p>
-    </div>
-  )
-}
-
-/** Baris dengan sakelar; isinya muncul saat dinyalakan. */
-function SwitchRow({ title, hint, on, disabled, onToggle, children }: { title: string; hint: string; on: boolean; disabled: boolean; onToggle: () => void; children?: ReactNode }) {
-  return (
-    <div className="rounded-2xl border border-border bg-card px-3 py-2.5">
-      <div className="flex items-center justify-between gap-3">
-        <div className="min-w-0">
-          <p className="text-sm font-medium">{title}</p>
-          <p className="text-xs text-muted-foreground">{hint}</p>
-        </div>
-        <Toggle on={on} label={title} disabled={disabled} onClick={onToggle} />
-      </div>
-      {on && children && <div className="mt-3 space-y-3">{children}</div>}
-    </div>
-  )
-}
-
-const VENT_HINT: Record<VestVent, string> = {
-  tanpa: 'Celah jalan udara di punggung dengan puring jala di baliknya.',
-  utuh: 'Satu bukaan dari ujung ke ujung punggung, tanpa jahitan di tengah.',
-  lurus: 'Dua bukaan, kiri dan kanan, dikunci jahitan di tengah.',
-  lancip: 'Tepi kain turun meruncing di tengah; bukaannya di kiri dan kanan ujungnya.',
-  tegak: 'Dua celah tegak di dekat lubang lengan, kiri dan kanan.',
-}
-
 export function VestPanel({ model, vest, actions: a, prices, note }: PanelProps) {
   const info = vestInfo(model)
   const collar = collarOf(model, vest)
   const busy = !a.ready
-  const vent = vest.ventilasi
-  // Ketinggian ditulis dari ujung bawah rompi, seperti ukuran di lembar jahit
-  const [, top, , height] = model.info.pola.belakang!.rect_cm
-  const bottom = top + height
-  const half = (v: number, up: boolean) => (up ? Math.ceil(v * 2) : Math.floor(v * 2)) / 2
-  const heightOf = (y: number) => Math.round((bottom - y) * 2) / 2
   return (
     <div>
       <PanelTitle hint="Bentuk dan bahan rompinya. Warnanya dipilih di menu Warna.">Model rompi</PanelTitle>
@@ -171,36 +107,17 @@ export function VestPanel({ model, vest, actions: a, prices, note }: PanelProps)
           </div>
         </div>
 
-        <div className="space-y-3">
-          <Choice
-            label={`Ventilasi punggung${prices.vent ? ` · ${plus(prices.vent)}` : ''}`}
-            value={vent.jenis}
-            options={Object.entries(info.ventilasi.jenis) as [VestVent, string][]}
-            disabled={busy}
-            onPick={(jenis) => a.setVent({ jenis })}
-          />
-          <p className="text-xs leading-relaxed text-muted-foreground">{VENT_HINT[vent.jenis]}</p>
-          {(vent.jenis === 'utuh' || vent.jenis === 'lurus' || vent.jenis === 'lancip') && (
-            <Slider
-              label="Tinggi celah dari ujung bawah"
-              value={heightOf(vent[vent.jenis].y)}
-              min={half(bottom - info.ventilasi.batas[vent.jenis][1], true)}
-              max={half(bottom - info.ventilasi.batas[vent.jenis][0], false)}
-              step={0.5}
-              format={cm}
-              onChange={(h) => a.setVent({ [vent.jenis]: { y: bottom - h } }, true)}
-              onCommit={a.commit}
-            />
-          )}
-          {vent.jenis === 'tegak' && (
-            <>
-              <Slider label="Panjang celah" value={vent.tegak.panjang} min={info.ventilasi.batas.panjang[0]} max={info.ventilasi.batas.panjang[1]} step={0.5} format={cm} onChange={(panjang) => a.setVent({ tegak: { panjang } }, true)} onCommit={a.commit} />
-              <Slider label="Jarak dari tengah punggung" value={vent.tegak.x} min={7} max={24} step={0.5} format={cm} onChange={(x) => a.setVent({ tegak: { x } }, true)} onCommit={a.commit} />
-              <Slider label="Tengah celah dari ujung bawah" value={heightOf(vent.tegak.y)} min={12} max={56} step={0.5} format={cm} onChange={(h) => a.setVent({ tegak: { y: bottom - h } }, true)} onCommit={a.commit} />
-            </>
-          )}
-          {vent.jenis !== 'tanpa' && <ColorPick label="Warna puring jala" value={vent.warna} onPreview={(warna) => a.setVent({ warna }, true)} onCommit={a.commit} />}
-        </div>
+        <VentFields
+          model={model}
+          info={info.ventilasi}
+          value={vest.ventilasi}
+          upright={{ x: [7, 24], y: [12, 56] }}
+          shift={vest.ventilasi.jenis === 'tegak' ? vest.hitung.celahMasuk : 0}
+          price={prices.vent}
+          disabled={busy}
+          onChange={a.setVent}
+          onCommit={a.commit}
+        />
       </div>
     </div>
   )

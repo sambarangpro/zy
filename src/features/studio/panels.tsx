@@ -48,6 +48,7 @@ import {
   type ThreadSize,
   textBoxMetrics,
   textBoxScale,
+  type ClothBis,
 } from '@/lib/design'
 import { BIS_OPTIONS, bisSleeveMaxCm, DEFAULT_BIS, polaAspect, polaWidth, REFLECTIVE_OPTIONS, type SeamSide } from '@/lib/model3d'
 import { layerPrice, zoneAt } from '@/lib/pricing'
@@ -310,51 +311,170 @@ export function SeamPanel({
 
 const cmLabel = (v: number) => `${v.toLocaleString('id-ID', { maximumFractionDigits: 1 })} cm`
 
-/** Menu Pita (PDH): lebar & tepi (berlaku untuk semua pita) · pita melingkar · potongan pita. */
-export function PitaPanel({
-  value: r,
-  price,
-  onChange,
-  onCommit,
-  pieces,
-}: {
+/** Potongan pita atau bis (layer 'pita'): tambah, pilih, hapus. */
+interface PieceList {
+  layers: ReflectiveLayer[]
+  selectedId: string | null
+  max: number
+  onAdd: () => void
+  onSelect: (l: ReflectiveLayer) => void
+  onRemove: (id: string) => void
+}
+type Placements = DesignReflective['placements']
+
+/** Pita / bis melingkar di letak tetap: sakelarnya, lalu letaknya (boleh lebih dari satu). */
+function Rings({ name, price, on, placements, disabled, onChange }: { name: 'pita' | 'bis'; price: number; on: boolean; placements: Placements; disabled?: boolean; onChange: (p: { on?: boolean; placements?: Placements }) => void }) {
+  return (
+    <div className="mt-7">
+      <Label>{name} melingkar</Label>
+      <div className="rounded-2xl border border-border bg-card px-3 py-2.5">
+        <div className="flex items-center justify-between gap-3">
+          <div className="min-w-0">
+            <p className="text-sm font-medium">Pakai {name} melingkar</p>
+            <p className="text-xs text-muted-foreground">
+              Melingkar di letak tetap
+              {price > 0 && ` · +${rupiah(price)} per letak`}
+            </p>
+          </div>
+          <Toggle on={on} label={`Pakai ${name} melingkar`} disabled={disabled} onClick={() => onChange({ on: !on })} />
+        </div>
+        {on && (
+          <div className="mt-3">
+            <p className="mb-1.5 text-xs text-muted-foreground">Letak (boleh lebih dari satu)</p>
+            <div className="flex flex-wrap gap-1.5">
+              {REFLECTIVE_OPTIONS.placements.map((l) => (
+                <button key={l.id} role="checkbox" aria-checked={placements[l.id]} disabled={disabled} onClick={() => onChange({ placements: { ...placements, [l.id]: !placements[l.id] } })} className={chipClass(placements[l.id])}>
+                  {l.name}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+      </div>
+    </div>
+  )
+}
+
+/** Daftar potongan pita / bis yang ditempel di mana saja. */
+function Pieces({ name, price, swatch, layers, selectedId, max, onAdd, onSelect, onRemove }: PieceList & { name: 'pita' | 'bis'; price: number; swatch: string }) {
+  const full = layers.length >= max
+  return (
+    <div className="mt-7">
+      <Label>Potongan {name}</Label>
+      <p className="-mt-1 mb-3 text-xs leading-relaxed text-muted-foreground">
+        {name === 'bis' ? 'Bis' : 'Pita'} mendatar atau tegak dengan panjang bebas, ditempel di mana saja lalu diseret seperti logo. Letaknya mengikuti sisi yang sedang tampil di kanvas.
+        {price > 0 && ` +${rupiah(price)} per potongan.`}
+      </p>
+      <div className="space-y-1.5">
+        {layers.map((l, i) => (
+          <div
+            key={l.id}
+            onClick={() => onSelect(l)}
+            className={cn(
+              'flex cursor-pointer items-center gap-3 rounded-2xl border px-2.5 py-2 transition-colors',
+              selectedId === l.id ? 'border-foreground' : 'border-border bg-card hover:border-foreground/35',
+            )}
+          >
+            <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-foreground/[0.05]">
+              <span className={cn('rounded-[2px]', l.orient === 'tegak' ? 'h-6 w-2' : 'h-2 w-6')} style={{ background: swatch }} />
+            </span>
+            <span className="min-w-0 flex-1">
+              <span className="block truncate text-sm">Potongan {i + 1}</span>
+              <span className="block truncate text-[0.7rem] text-muted-foreground">
+                {SIDE_LABEL[l.side]} · {cmLabel(l.lengthCm)} {l.orient}
+              </span>
+            </span>
+            <span onClick={(e) => e.stopPropagation()}>
+              <IconBtn label="Hapus" onClick={() => onRemove(l.id)}>
+                <Trash2 />
+              </IconBtn>
+            </span>
+          </div>
+        ))}
+      </div>
+      <Button variant="outline" size="sm" className="mt-2 w-full" disabled={full} onClick={onAdd}>
+        <Plus /> {full ? `Sudah ${max} potongan (paling banyak)` : `Tambah potongan ${name}`}
+      </Button>
+    </div>
+  )
+}
+
+interface ReflectiveProps {
   value: DesignReflective
   /** Harga admin: melingkar per letak, potongan per potongan. */
   price: { ring: number; piece: number }
   onChange: (patch: Partial<DesignReflective>, live?: boolean) => void
   onCommit: () => void
-  /** Potongan pita (layer 'pita'): tambah, pilih, hapus. */
-  pieces: { layers: ReflectiveLayer[]; selectedId: string | null; max: number; onAdd: () => void; onSelect: (l: ReflectiveLayer) => void; onRemove: (id: string) => void }
-}) {
+  pieces: PieceList
+}
+interface ClothBisProps {
+  value: ClothBis
+  price: { ring: number; piece: number }
+  /** Penampil 3D sedang memuat pilihan lain. */
+  disabled: boolean
+  /** Kabar sesudah perubahan, mis. saku punggung yang ikut bergeser. */
+  note: string
+  onChange: (patch: Partial<ClothBis>, live?: boolean) => void
+  onCommit: () => void
+  pieces: PieceList
+}
+
+/** Menu Pita (PDH): pita reflektif dan bis kain; letak & potongannya diatur dengan cara yang sama. */
+export function PitaPanel({ reflective, cloth }: { reflective: ReflectiveProps; cloth?: ClothBisProps }) {
+  const [tab, setTab] = useState<'reflektif' | 'kain'>(cloth?.pieces.layers.some((l) => l.id === cloth.pieces.selectedId) ? 'kain' : 'reflektif')
+  return (
+    <div>
+      {cloth && (
+        <div role="tablist" aria-label="Jenis pita" className="mb-5 flex rounded-full border border-foreground/12 p-0.5">
+          {(
+            [
+              ['reflektif', 'Pita reflektif'],
+              ['kain', 'Bis kain'],
+            ] as const
+          ).map(([id, name]) => (
+            <button key={id} role="tab" aria-selected={tab === id} onClick={() => setTab(id)} className={cn('h-9 flex-1 cursor-pointer rounded-full text-sm transition-colors', tab === id ? 'bg-foreground text-background' : 'text-foreground/60 hover:text-foreground')}>
+              {name}
+            </button>
+          ))}
+        </div>
+      )}
+      {cloth && tab === 'kain' ? <ClothBisFields {...cloth} /> : <ReflectiveFields {...reflective} />}
+    </div>
+  )
+}
+
+function ClothBisFields({ value: b, price, disabled, note, onChange, onCommit, pieces }: ClothBisProps) {
+  const W = REFLECTIVE_OPTIONS.widthCm
+  return (
+    <div>
+      <PanelTitle hint="Bis dari kain dengan warna bebas, dijahit timbul di luar baju. Bila letaknya sama dengan pita reflektif, keduanya ditumpuk di tengah.">Bis kain</PanelTitle>
+      <Note>{note}</Note>
+      <Label>Warna & lebar (semua bis)</Label>
+      <div className="space-y-4 rounded-2xl border border-border bg-card px-3 py-3">
+        <ColorPick label="Warna bis" value={b.color} onPreview={(color) => onChange({ color }, true)} onCommit={onCommit} />
+        <Slider label="Lebar bis" value={b.widthCm} min={W.min} max={W.max} step={W.step} format={cmLabel} onChange={(widthCm) => onChange({ widthCm }, true)} onCommit={onCommit} />
+      </div>
+      <Rings name="bis" price={price.ring} on={b.on} placements={b.placements} disabled={disabled} onChange={onChange} />
+      <Pieces name="bis" price={price.piece} swatch={b.color} {...pieces} />
+    </div>
+  )
+}
+
+function ReflectiveFields({ value: r, price, onChange, onCommit, pieces }: ReflectiveProps) {
   const O = REFLECTIVE_OPTIONS
-  const chip = (on: boolean) =>
-    cn(
-      'inline-flex h-8 cursor-pointer items-center rounded-full border px-3 text-xs transition-colors',
-      on ? 'border-foreground bg-foreground text-background' : 'border-foreground/12 hover:border-foreground/35',
-    )
   const edgeOn = r.edge.position !== 'tanpa'
-  const full = pieces.layers.length >= pieces.max
   return (
     <div>
       <PanelTitle hint="Pita perak yang memantulkan cahaya di malam hari. Untuk melihat pantulannya, tekan ikon matahari di atas kanvas, lalu nyalakan Cahaya malam.">Pita reflektif</PanelTitle>
 
       <Label>Lebar & tepi (semua pita)</Label>
       <div className="space-y-4 rounded-2xl border border-border bg-card px-3 py-3">
-        <Slider
-          label="Lebar pita"
-          value={r.widthCm}
-          min={O.widthCm.min}
-          max={O.widthCm.max}
-          step={O.widthCm.step}
-          format={cmLabel}
-          onChange={(v) => onChange({ widthCm: v }, true)}
-          onCommit={onCommit}
-        />
+        <Slider label="Lebar pita" value={r.widthCm} min={O.widthCm.min} max={O.widthCm.max} step={O.widthCm.step} format={cmLabel} onChange={(v) => onChange({ widthCm: v }, true)} onCommit={onCommit} />
         <div>
           <p className="mb-1.5 text-xs text-muted-foreground">Tepi stabilo</p>
           <div className="flex flex-wrap gap-1.5">
             {O.edgePositions.map((t) => (
-              <button key={t.id} onClick={() => onChange({ edge: { ...r.edge, position: t.id } })} className={chip(r.edge.position === t.id)}>
+              <button key={t.id} onClick={() => onChange({ edge: { ...r.edge, position: t.id } })} className={chipClass(r.edge.position === t.id)}>
                 {t.name}
               </button>
             ))}
@@ -364,7 +484,7 @@ export function PitaPanel({
           <>
             <div className="flex flex-wrap gap-1.5">
               {O.edgeColors.map((c) => (
-                <button key={c.id} onClick={() => onChange({ edge: { ...r.edge, color: c.id } })} className={cn(chip(r.edge.color === c.id), 'gap-2 pl-1.5')}>
+                <button key={c.id} onClick={() => onChange({ edge: { ...r.edge, color: c.id } })} className={cn(chipClass(r.edge.color === c.id), 'gap-2 pl-1.5')}>
                   <span className="size-5 rounded-full border border-foreground/15" style={{ background: c.hex }} />
                   {c.name}
                 </button>
@@ -383,86 +503,8 @@ export function PitaPanel({
           </>
         )}
       </div>
-
-      <div className="mt-7">
-        <Label>Pita melingkar</Label>
-        <div className="rounded-2xl border border-border bg-card px-3 py-2.5">
-          <div className="flex items-center justify-between gap-3">
-            <div className="min-w-0">
-              <p className="text-sm font-medium">Pakai pita melingkar</p>
-              <p className="text-xs text-muted-foreground">
-                Melingkar di letak tetap
-                {price.ring > 0 && ` · +${rupiah(price.ring)} per letak`}
-              </p>
-            </div>
-            <button
-              role="switch"
-              aria-checked={r.on}
-              aria-label="Pakai pita melingkar"
-              onClick={() => onChange({ on: !r.on })}
-              className={cn('relative h-6 w-11 shrink-0 cursor-pointer rounded-full transition-colors', r.on ? 'bg-foreground' : 'bg-foreground/15')}
-            >
-              <span className={cn('absolute top-0.5 left-0.5 size-5 rounded-full bg-background shadow transition-transform', r.on && 'translate-x-5')} />
-            </button>
-          </div>
-          {r.on && (
-            <div className="mt-3">
-              <p className="mb-1.5 text-xs text-muted-foreground">Letak (boleh lebih dari satu)</p>
-              <div className="flex flex-wrap gap-1.5">
-                {O.placements.map((l) => (
-                  <button
-                    key={l.id}
-                    role="checkbox"
-                    aria-checked={r.placements[l.id]}
-                    onClick={() => onChange({ placements: { ...r.placements, [l.id]: !r.placements[l.id] } })}
-                    className={chip(r.placements[l.id])}
-                  >
-                    {l.name}
-                  </button>
-                ))}
-              </div>
-            </div>
-          )}
-        </div>
-      </div>
-
-      <div className="mt-7">
-        <Label>Potongan pita</Label>
-        <p className="-mt-1 mb-3 text-xs leading-relaxed text-muted-foreground">
-          Pita mendatar atau tegak dengan panjang bebas, ditempel di mana saja lalu diseret seperti logo. Letaknya mengikuti sisi yang sedang tampil di kanvas.
-          {price.piece > 0 && ` +${rupiah(price.piece)} per potongan.`}
-        </p>
-        <div className="space-y-1.5">
-          {pieces.layers.map((l, i) => (
-            <div
-              key={l.id}
-              onClick={() => pieces.onSelect(l)}
-              className={cn(
-                'flex cursor-pointer items-center gap-3 rounded-2xl border px-2.5 py-2 transition-colors',
-                pieces.selectedId === l.id ? 'border-foreground' : 'border-border bg-card hover:border-foreground/35',
-              )}
-            >
-              <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-foreground/[0.05]">
-                <span className={cn('rounded-[2px] bg-[linear-gradient(135deg,#d9dadc,#9ea1a6)]', l.orient === 'tegak' ? 'h-6 w-2' : 'h-2 w-6')} />
-              </span>
-              <span className="min-w-0 flex-1">
-                <span className="block truncate text-sm">Potongan {i + 1}</span>
-                <span className="block truncate text-[0.7rem] text-muted-foreground">
-                  {SIDE_LABEL[l.side]} · {cmLabel(l.lengthCm)} {l.orient}
-                </span>
-              </span>
-              <span onClick={(e) => e.stopPropagation()}>
-                <IconBtn label="Hapus" onClick={() => pieces.onRemove(l.id)}>
-                  <Trash2 />
-                </IconBtn>
-              </span>
-            </div>
-          ))}
-        </div>
-        <Button variant="outline" size="sm" className="mt-2 w-full" disabled={full} onClick={pieces.onAdd}>
-          <Plus /> {full ? `Sudah ${pieces.max} potongan (paling banyak)` : 'Tambah potongan pita'}
-        </Button>
-      </div>
+      <Rings name="pita" price={price.ring} on={r.on} placements={r.placements} onChange={onChange} />
+      <Pieces name="pita" price={price.piece} swatch="linear-gradient(135deg,#d9dadc,#9ea1a6)" {...pieces} />
     </div>
   )
 }
@@ -1085,7 +1127,7 @@ export function LayerProps({
 }
 
 // ---------------------------------------------------------------
-// Pita reflektif potongan (PDH 5.3): 1 arah · 2 panjang & posisi. Lebar & tepinya di panel Warna.
+// Potongan pita reflektif / bis kain (PDH): 1 arah · 2 panjang & posisi. Lebar, tepi & warnanya di menu Pita.
 // ---------------------------------------------------------------
 function PitaProps({
   layer,
@@ -1109,6 +1151,7 @@ function PitaProps({
 }) {
   const L = REFLECTIVE_OPTIONS.lengthCm
   const tegak = layer.orient === 'tegak'
+  const name = layer.cloth ? 'bis' : 'pita'
   // Penggeser sampai ukuran pola tempatnya (lebih panjang pun boleh: terpotong di jahitan); kotak angka tanpa batas atas
   const sliderMax = Math.ceil(Math.max(tegak ? polaCm.h : polaCm.w, layer.lengthCm))
   const length = (v: number) => ({ lengthCm: v, w: v / polaCm.w })
@@ -1117,9 +1160,9 @@ function PitaProps({
     <div className="space-y-5">
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
-          <p className="text-[0.68rem] font-medium tracking-[0.18em] text-muted-foreground uppercase">Pita reflektif terpilih</p>
-          <p className="mt-1 truncate font-display text-2xl leading-none">
-            {tegak ? 'Tegak' : 'Mendatar'} · {cmLabel(layer.lengthCm)}
+          <p className="text-[0.68rem] font-medium tracking-[0.18em] text-muted-foreground uppercase">{layer.cloth ? 'Bis kain' : 'Pita reflektif'} terpilih</p>
+          <p className="mt-1 font-display text-2xl leading-tight">
+            {tegak ? 'Tegak' : 'Mendatar'} <span className="whitespace-nowrap">{cmLabel(layer.lengthCm)}</span>
           </p>
         </div>
         <div className="flex shrink-0 items-center gap-1">
@@ -1157,7 +1200,7 @@ function PitaProps({
         <p className="text-xs leading-relaxed text-muted-foreground">
           {layer.side === 'left' || layer.side === 'right'
             ? 'Di lengan: mendatar melingkari sebagian lengan, tegak memanjang sepanjang lengan.'
-            : 'Mendatar atau tegak pada pola. Pita lewat di bawah saku dan tutup saku.'}
+            : `Mendatar atau tegak pada pola. ${layer.cloth ? 'Bis' : 'Pita'} lewat di bawah saku dan tutup saku.`}
         </p>
       </section>
 
@@ -1180,7 +1223,7 @@ function PitaProps({
             <input
               type="text"
               inputMode="decimal"
-              aria-label="Panjang pita (cm)"
+              aria-label={`Panjang ${name} (cm)`}
               value={typed ?? String(layer.lengthCm).replace('.', ',')}
               onChange={(e) => {
                 setTyped(e.target.value)
@@ -1198,12 +1241,12 @@ function PitaProps({
           </label>
         </div>
         <p className="text-xs leading-relaxed text-muted-foreground">
-          Panjang bebas (paling kecil {L.min} cm). Pita yang lebih panjang dari polanya terpotong di jahitan. Lebar pita dan tepi stabilo diatur di menu Pita, berlaku untuk semua pita.
+          Panjang bebas (paling kecil {L.min} cm). {layer.cloth ? 'Bis' : 'Pita'} yang lebih panjang dari polanya terpotong di jahitan. {layer.cloth ? 'Lebar dan warnanya diatur di menu Pita, berlaku untuk semua bis kain.' : 'Lebar pita dan tepi stabilo diatur di menu Pita, berlaku untuk semua pita.'}
         </p>
         <p className="text-xs leading-relaxed text-muted-foreground">
           {isTouch
-            ? 'Untuk memindahkan: ketuk pitanya dulu, lalu geser pita itu.'
-            : 'Untuk memindahkan: pilih pitanya dulu, lalu seret pita itu.'}
+            ? `Untuk memindahkan: ketuk ${name}nya dulu, lalu geser ${name} itu.`
+            : `Untuk memindahkan: pilih ${name}nya dulu, lalu seret ${name} itu.`}
         </p>
       </section>
 

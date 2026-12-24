@@ -5,6 +5,7 @@ import { useCallback, useRef, useState } from 'react'
  * - `update(next)`  : ubah & catat satu langkah.
  * - `preview(next)` : ubah tanpa mencatat (saat menyeret / menggeser slider).
  * - `commit()`      : catat hasil preview sebagai satu langkah.
+ * - `amend(fn)`     : lengkapi langkah yang sekarang tanpa langkah baru (hasil hitungan penampil 3D).
  */
 export function useHistory<T>(initial: T, limit = 80) {
   const [present, setPresent] = useState(initial)
@@ -51,6 +52,13 @@ export function useHistory<T>(initial: T, limit = 80) {
     force((n) => n + 1)
   }, [])
 
+  const amend = useCallback((fn: (prev: T) => T) => {
+    const value = fn(presentRef.current)
+    if (value === presentRef.current) return
+    presentRef.current = value
+    setPresent(value)
+  }, [])
+
   const undo = useCallback(() => {
     commit()
     const prev = past.current.pop()
@@ -82,6 +90,7 @@ export function useHistory<T>(initial: T, limit = 80) {
     update,
     preview,
     commit,
+    amend,
     undo,
     redo,
     reset,

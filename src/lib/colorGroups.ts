@@ -23,13 +23,13 @@ export interface ColorGroup {
 }
 
 /** Semua bagian berwarna (termasuk bagian di atas garis jahitan yang aktif), dikelompokkan per warna. */
-export function colorGroups(product: Product, design: Pick<Design, 'colors' | 'seams' | 'pockets' | 'vest'>): ColorGroup[] {
-  // Rompi: bagian tanpa warna sendiri mengikuti badan / kain di atas garis
+export function colorGroups(product: Product, design: Pick<Design, 'colors' | 'seams' | 'pockets' | 'vest' | 'shirt'>): ColorGroup[] {
+  // Bagian tanpa warna sendiri mengikuti bagian lain (badan, lengan, lidah bahu, …)
   const followed = product.model3d && slotColors(product.model3d, design)
   const parts: { label: string; hex: string }[] = product.colorSlots.map((s) => ({ label: s.label, hex: design.colors[s.key] ?? (s.follow ? followed?.[s.key] : undefined) ?? s.default }))
   // Bagian di atas garis jahitan tepat setelah Badan (urutan sama dengan menu Warna)
   parts.splice(1, 0, ...activeSeams(product.model3d, design).map((g) => ({ label: `${g.label} atas`, hex: g.color })))
-  // Saku yang diberi warna kain sendiri (jas, rompi)
+  // Saku yang diberi warna kain sendiri
   parts.push(...pocketFabricColors(product.model3d, design.pockets))
   const groups: ColorGroup[] = []
   for (const p of parts) {

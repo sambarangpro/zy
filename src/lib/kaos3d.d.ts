@@ -50,7 +50,7 @@ export interface Kaos3D {
   info: KaosInfo
   PARTS: Part[]
   renderer: { domElement: HTMLCanvasElement; getPixelRatio(): number; toneMappingExposure: number }
-  camera: { position: Vec3 }
+  camera: { position: Vec3; aspect: number }
   /** OrbitControls (three.js). */
   controls: {
     enabled: boolean

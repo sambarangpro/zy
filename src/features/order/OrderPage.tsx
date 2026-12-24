@@ -8,7 +8,8 @@ import { CATEGORY_LABEL, productFor, productLabel, SIDE_LABEL, type Product } fr
 import { finishNotes, techniqueLabel, type Design } from '@/lib/design'
 import { activeSeams, pitaText, reflectiveText } from '@/lib/model3d'
 import { bisText, pocketTexts } from '@/lib/pockets'
-import { vestOf, vestTexts } from '@/lib/vest'
+import { modelTexts, shirtOf } from '@/lib/shirt'
+import { vestOf } from '@/lib/vest'
 import { colorGroups, colorName } from '@/lib/colorGroups'
 import { designFabric, fabricsFor, layerPrice, quote, SIZES, SIZE_SURCHARGE, type Size, type Quote } from '@/lib/pricing'
 import { rupiah, uid } from '@/lib/format'
@@ -31,7 +32,7 @@ export function OrderPage() {
   const { product: find, lastProductId, design: designOf, saveDesign, order, setOrder } = useApp()
   const base = find(lastProductId)
   const design = base ? designOf(base) : undefined
-  // Kaos: harga, titik cetak & pratinjau mengikuti lengan yang dipilih di Studio
+  // Kaos & PDH: harga, titik cetak & pratinjau mengikuti lengan yang dipilih di Studio
   const product = base && design ? productFor(base, design) : undefined
 
   if (!product || !design) {
@@ -51,8 +52,10 @@ export function OrderPage() {
 
 function OrderForm({ product, design, onDesign, order, setOrder }: { product: Product; design: Design; onDesign: (d: Design) => void; order: OrderDraft; setOrder: (fn: (o: OrderDraft) => OrderDraft) => void }) {
   const fabrics = fabricsFor(product)
-  // Rompi: kainnya bagian dari desain (terlihat di 3D), jadi pilihan di sini dan di Studio selalu sama
+  // Rompi & PDH: kainnya bagian dari desain (terlihat di 3D), jadi pilihan di sini dan di Studio selalu sama
   const vest = vestOf(product.model3d, design.vest)
+  const shirt = shirtOf(product.model3d, design.shirt)
+  const choices = modelTexts(product.model3d, design)
   const wanted = designFabric(product, design) ?? order.fabricId
   const fabricId = fabrics.some((f) => f.id === wanted) ? wanted! : fabrics[0]!.id
   const fabric = fabrics.find((f) => f.id === fabricId)!
@@ -63,7 +66,12 @@ function OrderForm({ product, design, onDesign, order, setOrder }: { product: Pr
   const [sending, setSending] = useState(false)
   const cheapest = Math.min(...fabrics.map((f) => f.basePrice))
   const update = (p: Partial<OrderDraft>) => setOrder((o) => ({ ...o, ...p }))
-  const pickFabric = (id: string) => (vest ? id !== vest.kain && onDesign({ ...design, vest: { ...vest, kain: id }, updatedAt: Date.now() }) : update({ fabricId: id }))
+  const pickFabric = (id: string) => {
+    if (id === fabricId) return
+    if (vest) onDesign({ ...design, vest: { ...vest, kain: id }, updatedAt: Date.now() })
+    else if (shirt) onDesign({ ...design, shirt: { ...shirt, bahan: id }, updatedAt: Date.now() })
+    else update({ fabricId: id })
+  }
   const setCustomer = (p: Partial<OrderDraft['customer']>) => setOrder((o) => ({ ...o, customer: { ...o.customer, ...p } }))
 
   const number = useMemo(() => {
@@ -142,9 +150,9 @@ function OrderForm({ product, design, onDesign, order, setOrder }: { product: Pr
                     </span>
                   )}
                 </div>
-                {vest && (
+                {choices.length > 0 && (
                   <ul className="mt-1.5 list-disc space-y-0.5 rounded-2xl border border-border bg-card py-1.5 pr-3 pl-7 text-xs">
-                    {vestTexts(product.model3d, design).map((t) => (
+                    {choices.map((t) => (
                       <li key={t}>{t}</li>
                     ))}
                   </ul>
@@ -435,9 +443,9 @@ function buildMessage({ product, design, order, sizes, q, fabricName, number }: 
   if (pita) lines.push(pita)
   const bis = bisText(product.model3d, design)
   if (bis) lines.push(bis)
-  const vest = vestTexts(product.model3d, design)
-  if (vest.length) lines.push('Pilihan model:')
-  for (const t of vest) lines.push(`• ${t}`)
+  const choices = modelTexts(product.model3d, design)
+  if (choices.length) lines.push('Pilihan model:')
+  for (const t of choices) lines.push(`• ${t}`)
   const pockets = pocketTexts(product.model3d, design.pockets)
   if (pockets.length) lines.push('Saku:')
   for (const p of pockets) lines.push(`• ${p.title}${p.detail ? `: ${p.detail}` : ''}`)

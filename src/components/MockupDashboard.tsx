@@ -5030,7 +5030,7 @@ export const MockupDashboard: React.FC<MockupDashboardProps> = ({
               ).length
               const is3D = !!item.model3d
               // Mockup 3D bawaan: tombol "kembalikan bawaan" hanya bila admin pernah menyimpan perubahan
-              const isStored = !is3D || getMockupList().some((m) => m.id === item.id)
+              const isStored = !is3D || getMockupList().some((m) => m.id === item.id && m.model3d)
               // Mockup foto yang di katalog sudah diganti model 3D (mis. foto PDH → PDH 3D)
               const replaced = replacementOf(item)
               // Etalase saja: baru punya foto gantungan, belum bisa didesain (model 3D menyusul)
