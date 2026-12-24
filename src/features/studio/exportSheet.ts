@@ -16,6 +16,9 @@ export async function renderSides(product: Product, design: Design, height: numb
   return sides.map((side, i) => ({ side, canvas: canvases[i]! }))
 }
 
+/** Keterangan warna di bawah gambar: huruf, jarak tulisan dari bulatannya, dan tinggi barisnya (piksel). */
+const LEGEND = { font: '400 24px Inter, sans-serif', dot: 38, line: 42 }
+
 export async function exportDesignSheet(product: Product, design: Design) {
   const H = 1500
   const parts = await renderSides(product, design, H)
@@ -24,11 +27,40 @@ export async function exportDesignSheet(product: Product, design: Design) {
   const pad = 110
   const top = 200
   const width = pad * 2 + parts.reduce((n, p) => n + p.canvas.width, 0) + gap * (parts.length - 1)
-  const height = top + H + 170
   const sheet = document.createElement('canvas')
+  const g = sheet.getContext('2d')!
+
+  // Keterangan warna: satu per warna (kode + bagian yang memakainya), pindah baris kalau tidak muat
+  g.font = LEGEND.font
+  const legend: { hex: string | null; text: string; x: number; line: number }[] = []
+  let cx = pad
+  let line = 0
+  for (const grp of colorGroups(product, design)) {
+    const fits = (text: string) => cx + LEGEND.dot + g.measureText(text).width <= width - pad
+    const words = grp.parts.map((p, i) => (i < grp.parts.length - 1 ? `${p}, ` : p))
+    let hex: string | null = grp.hex
+    let text = `${grp.code ? `${grp.code} ` : ''}${grp.hex.toUpperCase()} · `
+    const wrap = () => {
+      cx = pad
+      line++
+    }
+    if (cx > pad && !fits(text + words.join(''))) wrap()
+    for (const w of words) {
+      if (!fits(text + w)) {
+        legend.push({ hex, text, x: cx, line })
+        hex = null
+        text = ''
+        wrap()
+      }
+      text += w
+    }
+    legend.push({ hex, text, x: cx, line })
+    cx += LEGEND.dot + g.measureText(text).width + 44
+  }
+
+  const height = top + H + 170 + line * LEGEND.line
   sheet.width = width
   sheet.height = height
-  const g = sheet.getContext('2d')!
   g.fillStyle = '#f6f5f1'
   g.fillRect(0, 0, width, height)
   g.fillStyle = '#141414'
@@ -53,22 +85,19 @@ export async function exportDesignSheet(product: Product, design: Design) {
     x += canvas.width + gap
   }
 
-  // Keterangan warna
-  g.font = '400 24px Inter, sans-serif'
-  let cx = pad
-  // Satu keterangan per warna: kode + bagian yang memakainya
-  for (const grp of colorGroups(product, design)) {
-    const hex = grp.hex
-    g.fillStyle = hex
-    g.beginPath()
-    g.arc(cx + 14, height - 58, 14, 0, Math.PI * 2)
-    g.fill()
-    g.strokeStyle = 'rgba(0,0,0,0.2)'
-    g.stroke()
+  g.font = LEGEND.font
+  for (const t of legend) {
+    const y = top + H + 120 + t.line * LEGEND.line
+    if (t.hex) {
+      g.fillStyle = t.hex
+      g.beginPath()
+      g.arc(t.x + 14, y - 8, 14, 0, Math.PI * 2)
+      g.fill()
+      g.strokeStyle = 'rgba(0,0,0,0.2)'
+      g.stroke()
+    }
     g.fillStyle = '#3a3a3a'
-    const label = `${grp.code ? `${grp.code} ` : ''}${hex.toUpperCase()} · ${grp.parts.join(', ')}`
-    g.fillText(label, cx + 38, height - 50)
-    cx += 38 + g.measureText(label).width + 44
+    g.fillText(t.text, t.x + LEGEND.dot, y)
   }
 
   const blob = await new Promise<Blob | null>((r) => sheet.toBlob(r, 'image/png'))

@@ -5,7 +5,7 @@
 // Model 3D (kaos) juga tampil di Dasbor Admin sebagai mockup bawaan: nama, harga,
 // diskon, dan harga titik cetaknya diambil dari rekaman admin bila sudah disimpan.
 // ==========================================================
-import type { BisPrices, CatalogPhoto, ColorPrices, GarmentType, MockupTemplate, PocketPrices, PrintZone, ShirtPrices, VestPrices, ViewSide } from '@/types'
+import type { BisPrices, CatalogPhoto, ColorPrices, CutPrices, GarmentType, MockupTemplate, PocketPrices, PrintZone, ShirtPrices, VestPrices, ViewSide } from '@/types'
 import type { Design, Finish } from '@/lib/design'
 import type { GarmentKind } from '@/features/garment-art/art-data'
 import { FABRICS, PRINT_ZONES } from '@/data/garments'
@@ -54,15 +54,17 @@ export interface Product {
   reflectivePiecePrice?: number
   /** Jas almamater: tambahan harga bis per letak per pcs (diisi di Dasbor Admin). */
   bisPrices?: BisPrices
-  /** Jas, rompi & PDH: harga saku tambahan & pengunci tutupnya. */
+  /** Jas, rompi, PDH & kemeja: harga saku tambahan & pengunci tutupnya. */
   pocketPrices?: PocketPrices
   /** Rompi: tambahan harga kain, kupluk, belahan, ventilasi, bis & pita. */
   vestPrices?: VestPrices
-  /** PDH: tambahan harga kerah, ventilasi, lidah punggung & bis kain. */
+  /** PDH & kemeja: tambahan harga kerah, bis kain & pilihan khususnya masing-masing. */
   shirtPrices?: ShirtPrices
+  /** Model dengan potongan warna: harga per potongan kain berwarna & bis di garisnya. */
+  cutPrices?: CutPrices
   /** Model 3D: tambahan harga kain lebih dari satu warna per pcs (diisi di Dasbor Admin). */
   colorPrices?: ColorPrices
-  /** Kaos & PDH: lengan yang dipakai produk ini (diisi productFor). */
+  /** Kaos, PDH & kemeja: lengan yang dipakai produk ini (diisi productFor). */
   sleeve?: SleeveId
   /**
    * Hanya etalase: tampil di rak & pop-up dengan tombol Konsultasi, belum bisa didesain
@@ -178,9 +180,10 @@ const ART_SEEDS: ArtSeed[] = [
     kind: 'shirt',
     name: 'Kemeja Kantor',
     description: 'Kemeja kerja rapi untuk kantor, sekolah, dan instansi. Dua saku dada bertutup.',
-    details: ['Taipan Tropical', 'Saku flap', 'Lengan panjang'],
-    body: '#a9cbe3',
+    details: ['Tropical / Drill', 'Potongan warna bebas', 'Pratinjau 3D'],
+    body: '#ffffff',
     trim: '#e8e6df',
+    model3d: 'kemeja-kantor',
   },
   {
     id: 'pdh',
@@ -308,6 +311,7 @@ function artProduct(seed: ArtSeed, record?: MockupTemplate): Product {
     pocketPrices: model?.pockets ? record?.pocketPrices : undefined,
     vestPrices: model?.vest ? record?.vestPrices : undefined,
     shirtPrices: model?.shirt ? record?.shirtPrices : undefined,
+    cutPrices: model?.cuts ? record?.cutPrices : undefined,
     colorPrices: model ? record?.colorPrices : undefined,
     // Foto gantungan dari admin menggantikan ilustrasi di rak
     rackFront: assetUrl(record?.hangerFrontImg),
@@ -333,7 +337,9 @@ const ADMIN_CATEGORY: Partial<Record<GarmentType, string>> = { kaos: 'Kaos / T-S
  */
 export function replacementOf(m: MockupTemplate) {
   if (m.model3d) return undefined
-  const seed = ART_SEEDS.find((s) => s.model3d && s.category === categoryOf(m))
+  // Nama yang tidak dikenal (mis. "Celana") bukan kemeja: tetap tampil sebagai produknya sendiri
+  const category = knownCategoryOf(m)
+  const seed = ART_SEEDS.find((s) => s.model3d && s.category === category)
   return seed?.model3d ? { productId: seed.id, title: MODELS_3D[seed.model3d].title } : undefined
 }
 const replacedBy3D = (m: MockupTemplate) => !!replacementOf(m)
@@ -389,7 +395,7 @@ function catalogPhotosOf(m?: MockupTemplate): CatalogPhoto[] | undefined {
   return list?.length ? list : undefined
 }
 
-function categoryOf(m: MockupTemplate): GarmentType {
+function knownCategoryOf(m: MockupTemplate): GarmentType | undefined {
   const c = `${m.category} ${m.name}`.toLowerCase()
   if (/pdh|pdl|dinas/.test(c)) return 'pdh'
   if (/almamater|blazer|\bjas\b/.test(c)) return 'jas'
@@ -398,8 +404,9 @@ function categoryOf(m: MockupTemplate): GarmentType {
   if (/rompi|vest/.test(c)) return 'rompi'
   if (/hoodie|sweater/.test(c)) return 'hoodie'
   if (/jaket|bomber|jacket/.test(c)) return 'jaket'
-  return 'kemeja'
+  return /kemeja|\bshirt\b/.test(c) ? 'kemeja' : undefined
 }
+const categoryOf = (m: MockupTemplate): GarmentType => knownCategoryOf(m) ?? 'kemeja'
 
 function photoProduct(m: MockupTemplate): Product {
   const category = categoryOf(m)
@@ -465,7 +472,7 @@ function showcaseProduct(m: MockupTemplate): Product {
 }
 
 /**
- * Susun katalog: hanya produk milik toko, yaitu model 3D (kaos, PDH) dan mockup foto dari Dasbor Admin.
+ * Susun katalog: hanya produk milik toko, yaitu model 3D (kaos, PDH, kemeja, …) dan mockup foto dari Dasbor Admin.
  * Ilustrasi contoh bawaan (polo, rompi, jaket, dll.) tidak ditampilkan. Model 3D menggantikan mockup foto
  * berkategori sama (PDH 3D menggantikan foto PDH), dan mockup contoh ("demo_") disembunyikan bila sudah
  * ada mockup asli.
@@ -489,7 +496,7 @@ export function buildCatalog(mockups: MockupTemplate[]): Product[] {
   return [...rest.slice(0, mid), ...centre, ...photos, ...rest.slice(mid), ...showcase]
 }
 
-/** Jas, rompi & PDH: titik cetak & bagian warna mengikuti saku (dan pilihan model) yang terpasang. Hasilnya disimpan per susunan. */
+/** Jas, rompi, PDH & kemeja: titik cetak & bagian warna mengikuti saku (dan pilihan model) yang terpasang. Hasilnya disimpan per susunan. */
 const pocketCache = new WeakMap<Product, WeakMap<object, WeakMap<object, Product>>>()
 function productForPockets(product: Product, model: Model3DSpec, design: Pick<Design, 'pockets' | 'vest' | 'shirt'>): Product {
   const pockets = pocketsOf(model, design.pockets)!
@@ -512,7 +519,7 @@ function productForPockets(product: Product, model: Model3DSpec, design: Pick<De
   return out
 }
 
-/** Kaos & PDH: model, titik cetak & skala sisi dari lengan itu, dan harga dasar + tambahan lengannya. */
+/** Kaos, PDH & kemeja: model, titik cetak & skala sisi dari lengan itu, dan harga dasar + tambahan lengannya. */
 const sleeveCache = new WeakMap<Product, Map<SleeveId, Product>>()
 function productForSleeve(product: Product, base: Model3DSpec, sleeve?: string): Product {
   if (!sleevesOf(base).length) return product
@@ -540,7 +547,7 @@ function productForSleeve(product: Product, base: Model3DSpec, sleeve?: string):
 }
 
 /**
- * Produk menurut desainnya: lengan (kaos, PDH), lalu saku & pilihan modelnya (jas, rompi, PDH). Produk tanpa
+ * Produk menurut desainnya: lengan (kaos, PDH, kemeja), lalu saku & pilihan modelnya (jas, rompi, PDH, kemeja). Produk tanpa
  * pilihan itu dikembalikan apa adanya. Hasilnya disimpan, jadi pemanggilan yang sama memberi objek yang sama.
  */
 export function productFor(product: Product, design: Pick<Design, 'sleeve' | 'pockets' | 'vest' | 'shirt'>): Product {

@@ -1,9 +1,10 @@
 // ==========================================================
-// Isian yang sama di menu Model rompi dan PDH: kartu bergambar, baris bersakelar, dan ventilasi punggung.
+// Isian di menu Model rompi, PDH & kemeja: kartu bergambar, baris bersakelar, ventilasi punggung, dan ujung bawah.
 // ==========================================================
-import type { ReactNode } from 'react'
-import type { VestVent, DesignVest } from '@/lib/design'
+import { useState, type ReactNode } from 'react'
+import type { VestVent, DesignVest, ShirtHem } from '@/lib/design'
 import { cm, type Model3DSpec, type VentPatch } from '@/lib/model3d'
+import { lengthText, type ShirtInfo } from '@/lib/shirt'
 import type { VestInfo } from '@/lib/vest'
 import { rupiah } from '@/lib/format'
 import { cn } from '@/lib/utils'
@@ -71,6 +72,78 @@ export function hemOf(model: Model3DSpec) {
   const [, top, , height] = model.info.pola.belakang!.rect_cm
   const bottom = top + height
   return { bottom, heightOf: (y: number) => Math.round((bottom - y) * 2) / 2 }
+}
+
+const HEM_ICON: Record<ShirtHem['bentuk'], string> = { lengkung: 'M2 1V6Q4 13 11 13Q18 13 20 6V1', lurus: 'M2 1V12H20V1' }
+
+/** Kemeja: bentuk & panjang ujung bawah, dan belahan di kedua sampingnya. */
+export function HemFields({
+  info,
+  value: h,
+  prices,
+  disabled,
+  onChange,
+  onCommit,
+}: {
+  info: NonNullable<ShirtInfo['ujung_bawah']>
+  value: ShirtHem
+  prices: { lengthPerCm?: number; sideSlit?: number }
+  disabled: boolean
+  onChange: (patch: Partial<Pick<ShirtHem, 'bentuk' | 'tambahCm' | 'belahanCm'>>, live?: boolean) => void
+  onCommit: () => void
+}) {
+  // Tinggi belahan terakhir tetap diingat saat belahannya dimatikan
+  const [slit, setSlit] = useState(h.belahanCm || info.belahan.bawaan_cm)
+  return (
+    <div className="space-y-3">
+      <Choice
+        label="Ujung bawah"
+        value={h.bentuk}
+        options={Object.entries(info.bentuk).map(([id, b]) => [id as ShirtHem['bentuk'], b.nama])}
+        disabled={disabled}
+        onPick={(bentuk) => onChange({ bentuk })}
+        icon={(id) => (
+          <svg viewBox="0 0 22 15" className="h-3.5" fill="none" stroke="currentColor" strokeWidth={1.6} aria-hidden>
+            <path d={HEM_ICON[id]} />
+          </svg>
+        )}
+      />
+      <Slider
+        label={`Badan dipanjangkan${prices.lengthPerCm ? ` · ${plus(prices.lengthPerCm)} per cm` : ''}`}
+        value={h.tambahCm}
+        min={info.tambah_cm[0]}
+        max={info.tambah_cm[1]}
+        step={info.langkah_cm}
+        format={(v) => (v ? `+${cm(v)}` : 'Ukuran bawaan')}
+        onChange={(tambahCm) => onChange({ tambahCm }, true)}
+        onCommit={onCommit}
+      />
+      <p className="text-xs leading-relaxed text-muted-foreground">
+        Panjang badannya {lengthText(h.panjangCm)}.{h.kancingTambahan && ' Kancing depannya bertambah satu.'}
+      </p>
+      <SwitchRow
+        title="Belahan samping"
+        hint={`Bukaan di jahitan kiri dan kanan${prices.sideSlit ? ` · ${plus(prices.sideSlit)}` : ''}`}
+        on={h.belahanCm > 0}
+        disabled={disabled}
+        onToggle={() => onChange({ belahanCm: h.belahanCm ? 0 : slit })}
+      >
+        <Slider
+          label="Tinggi belahan"
+          value={h.belahanCm}
+          min={info.belahan.batas_cm[0]}
+          max={info.belahan.batas_cm[1]}
+          step={info.belahan.langkah_cm}
+          format={cm}
+          onChange={(belahanCm) => {
+            setSlit(belahanCm)
+            onChange({ belahanCm }, true)
+          }}
+          onCommit={onCommit}
+        />
+      </SwitchRow>
+    </div>
+  )
 }
 
 export function VentFields({

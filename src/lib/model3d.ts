@@ -1,17 +1,17 @@
 // ==========================================================
-// Mockup 3D (kaos O-neck, kaos raglan, PDH, jas almamater, rompi): peta sisi Studio → pola di
+// Mockup 3D (kaos O-neck, kaos raglan, PDH, kemeja, jas almamater, rompi): peta sisi Studio → pola di
 // atlas desain, titik cetak, garis jahitan badan, pilihan lengan, dan ukuran lapisan dalam cm.
 // Penggambarannya ada di features/studio/render3d.ts.
 //
 // Atlas desain = satu kanvas persegi (sisi = info.atlas.sisi_cm: kaos 128/160/176 cm menurut
-// lengan, PDH 150 cm; x ke kanan, y ke bawah) berisi pola depan, belakang, lengan, dan potongan kecil.
+// lengan, PDH & kemeja 150 cm; x ke kanan, y ke bawah) berisi pola depan, belakang, lengan, dan potongan kecil.
 // Lapisan Studio tetap memakai koordinat 0–1, relatif terhadap kotak pola sisinya.
 //
 // Kaos punya pilihan lengan (pendek, 3/4, panjang): tiap lengan = info (JSON) sendiri.
 // modelVariant(model, lengan) memberi spesifikasi dengan info lengan itu.
 // ==========================================================
 import type { PrintZone, ViewSide } from '@/types'
-import { isPiece, layerAspect, type BackFlap, type ClothBis, type Design, type DesignBis, type DesignLayer, type DesignPockets, type DesignReflective, type DesignShirt, type DesignVest, type HoodState, type VestTape, type PocketArea, type PocketEntry, type SavedBis, type ReflectiveLayer, type ReflectiveOrient, type Finish, type PatchStyle, type ReflectiveEdgePosition, type ReflectivePlacement, type StitchColor, type ThreadSize } from '@/lib/design'
+import { isPiece, layerAspect, type BackFlap, type ClothBis, type CutLine, type Design, type DesignBis, type DesignCuts, type DesignLayer, type DesignPockets, type DesignReflective, type DesignShirt, type DesignVest, type HoodState, type Join, type JoinEnd, type VestTape, type PocketArea, type PocketJoin, type PocketColorKey, type PocketEntry, type SavedBis, type ReflectiveLayer, type ReflectiveOrient, type Finish, type PatchStyle, type ReflectiveEdgePosition, type ReflectivePlacement, type ShirtHem, type StitchColor, type ThreadSize } from '@/lib/design'
 import kaosPendek from '@/data/kaos/kaos_oneck.json'
 import kaos34 from '@/data/kaos/kaos_oneck_34.json'
 import kaosPanjang from '@/data/kaos/kaos_oneck_lp.json'
@@ -22,6 +22,11 @@ import pdhRaw from '@/data/pdh.json'
 import pdhGulung from '@/data/pdh_gl.json'
 import pdhPendek from '@/data/pdh_pd.json'
 import pdhAwal from '@/data/pdh_awal.json'
+import kemejaRaw from '@/data/kemeja.json'
+import kemejaTanpaManset from '@/data/kemeja_tm.json'
+import kemejaPendek from '@/data/kemeja_pd.json'
+import kemejaGulung from '@/data/kemeja_gl.json'
+import kemejaAwal from '@/data/kemeja_awal.json'
 import almaRaw from '@/data/alma.json'
 import almaPockets from '@/data/alma_saku_awal.json'
 import rompiRaw from '@/data/rompi.json'
@@ -31,11 +36,13 @@ import rompiAwal from '@/data/rompi_awal.json'
 export type Pola = string
 /** Bagian model kaos (PDH punya lebih banyak; lihat pdh3d.d.ts). */
 export type Part = 'Badan' | 'LenganKanan' | 'LenganKiri' | 'Kerah'
-export type View3D = 'depan' | 'belakang' | 'kiri' | 'kanan'
-/** Pilihan lengan (kaos3d.js 8+, pdh3d.js 5.1+); 'gulung' = lengan panjang digulung (PDH). */
-export type SleeveId = 'gulung' | 'pendek' | '34' | 'panjang'
-export const SLEEVE_IDS: SleeveId[] = ['gulung', 'pendek', '34', 'panjang']
-export const SLEEVE_LABEL: Record<SleeveId, string> = { gulung: 'Lengan digulung', pendek: 'Lengan pendek', '34': 'Lengan 3/4', panjang: 'Lengan panjang' }
+export type View3D = 'depan' | 'belakang' | 'kiri' | 'kanan' | 'belahan'
+/** Pilihan lengan (kaos3d.js 8+, pdh3d.js 5.1+, kemeja3d.js); 'gulung' = lengan panjang digulung (PDH & kemeja), 'tanpa_manset' = lengan panjang berkelim lurus (kemeja). */
+export type SleeveId = 'tanpa_manset' | 'gulung' | 'pendek' | '34' | 'panjang'
+export const SLEEVE_IDS: SleeveId[] = ['tanpa_manset', 'gulung', 'pendek', '34', 'panjang']
+export const SLEEVE_LABEL: Record<SleeveId, string> = { tanpa_manset: 'Lengan panjang tanpa manset', gulung: 'Lengan digulung', pendek: 'Lengan pendek', '34': 'Lengan 3/4', panjang: 'Lengan panjang' }
+/** Nama pendek untuk tombol di atas kanvas bila pilihannya lebih dari tiga (kanvas HP sempit). */
+export const SLEEVE_SHORT: Record<SleeveId, string> = { tanpa_manset: 'Tanpa manset', gulung: 'Digulung', pendek: 'Pendek', '34': '3/4', panjang: 'Panjang' }
 export const isSleeve = (v: unknown): v is SleeveId => SLEEVE_IDS.includes(v as SleeveId)
 /** Sisi garis jahitan mendatar di badan: dada atau punggung. */
 export type SeamSide = 'depan' | 'belakang'
@@ -49,6 +56,8 @@ export interface SeamInfo {
   x_cm: [number, number]
   turun_cm: { bawaan: number; min: number; maks: number }
   bagian_warna: string
+  /** Sambungan yang memang selalu ada (bahu belakang kemeja): tingginya tetap, hanya warna bagian atasnya yang bisa dipilih. */
+  tetap?: boolean
 }
 
 export interface SeamState {
@@ -99,6 +108,8 @@ export interface PickHit3D {
   /** Hanya model dengan pilihan saku: id saku yang kena (rompi: juga id pita / 'ventilasi'), dan apakah itu sisi cerminnya. */
   saku?: ItemId | null
   cermin?: boolean
+  /** Hanya model dengan potongan warna: nomor potongan kain yang kena (untuk warnaiPotongan). */
+  potongan?: number | null
 }
 
 /** Yang bisa dipilih & diseret di baju: nomor saku, (rompi) id pita "p_1", 'ventilasi', atau (PDH) 'lidah_punggung'. */
@@ -113,9 +124,46 @@ export interface PocketSpot {
   cermin: boolean
   tapak: [number, number][]
   ruang: [number, number][]
+  /** Kemeja, saku berwarna lebih dari satu: letak ujung tiap sambungan & ukuran tiap potongan kainnya (cm). */
+  ukur?: Partial<Record<PocketJoin, JoinEnd[]>>
+  potongan?: { kunci: PocketColorKey; warna: string; lebarCm: number; tinggiCm: number }[]
+}
+/** Potongan kain yang sedang tampil (getDaftarPotongan); `kotak` = ukuran terluar tanpa kampuh, `utuh` = seluruh polanya tidak terpotong. */
+export interface CutPiece {
+  id: number
+  nomor: number
+  nama: string
+  pola: Pola
+  warna: string | null
+  x: number
+  y: number
+  kotak: { x: number; y: number; w: number; h: number }
+  luasCm2: number
+  tebalCm: number
+  utuh: boolean
+}
+/** Garis yang benar-benar dipotong, sudah dihaluskan & disambung sampai tepi kain (getGarisPotong). */
+export interface CutPath {
+  id: number
+  pola: Pola
+  titik: [number, number][]
+  tertutup: boolean
+  turunan: string | null
+  jahit: CutLine['jahit']
+  panjangCm: number
+}
+/** Alat potong yang sedang dipakai langsung di kanvas. */
+export type CutTool = 'gambar' | 'geser' | 'warnai'
+export interface CutToolOptions {
+  warna?: string
+  cermin?: boolean
+  terus?: 'otomatis' | false
+  saatBerubah?: (e: { jenis: string; garis?: number; selesai: boolean }) => void
+  saatPilih?: (e: { garis: number; titik: number | null } | null) => void
+  saatGagal?: (sebab: 'pendek' | 'luar' | 'penuh') => void
 }
 /** Perubahan satu saku untuk ubahSaku() / tambahSaku(). */
-export type PocketPatch = Partial<Omit<PocketEntry, 'id' | 'warna'>> & { warna?: Record<string, string | null> | null; sisi?: 'kiri' | 'kanan' | 'keduanya' }
+export type PocketPatch = Partial<Omit<PocketEntry, 'id' | 'warna' | 'sambungan'>> & { warna?: Record<string, string | null> | null; sambungan?: Partial<Record<PocketJoin, Partial<Join>>> | null; sisi?: 'kiri' | 'kanan' | 'keduanya' }
 
 /** Titik 3D three.js (cukup yang dipakai situs). */
 export interface Vec3Like {
@@ -125,7 +173,7 @@ export interface Vec3Like {
   set(x: number, y: number, z: number): unknown
 }
 
-/** Anggota penampil yang dipakai situs; kaos3d.js dan pdh3d.js sama-sama memenuhinya. */
+/** Anggota penampil yang dipakai situs; kaos3d.js, pdh3d.js, kemeja3d.js, … sama-sama memenuhinya. */
 export interface Viewer3D {
   info: Model3DInfo
   renderer: { domElement: HTMLCanvasElement; getPixelRatio(): number; toneMappingExposure: number }
@@ -142,11 +190,13 @@ export interface Viewer3D {
   }
   designCanvas: HTMLCanvasElement
   designCtx: CanvasRenderingContext2D
-  maskImage: HTMLImageElement
+  /** Kemeja: ikut berubah saat lengan atau ujung bawahnya diganti. */
+  maskImage: HTMLImageElement | HTMLCanvasElement
   setPartColor(part: string, hex: string): void
   updateDesign(): void
   /** `badan`: menembus saku ke kain badan di bawahnya (model dengan pilihan saku). */
   pick(clientX: number, clientY: number, opt?: { badan?: boolean }): PickHit3D | null
+  /** 'belahan' = belahan samping kemeja, dari dekat. */
   setView(name: View3D, ms?: number): void
   /** Pindah sudut pandang seketika (kaos3d.js, pdh3d.js 4.8+). */
   setViewNow?(name: View3D): void
@@ -155,8 +205,10 @@ export interface Viewer3D {
   dispose(): void
   /** Hanya model yang punya garis jahitan badan (PDH). */
   setSeam?(side: SeamSide, opt: { on?: boolean; heightCm?: number; color?: string | null }): SeamState | null
+  /** Kemeja: `yCm` = tinggi garisnya di atlas. */
+  getSeam?(side: SeamSide): { on: boolean; color: string | null; yCm: number } | null
   /** Jas almamater: bis (list tepi) timbul. Rompi: reflektif di tepi kain (jenis, letak, lebarCm). PDH: bis kain (ClothBis + potongannya). */
-  setBis?(opt: Partial<ClothBis> & { pieces?: ReflectivePiece[]; jenis?: 'tanpa' | 'reflektif'; letak?: Partial<DesignVest['bis']['letak']>; tunda?: boolean; aktif?: boolean; warna?: string; lebarCm?: number; sakuAtas?: boolean; sakuBawah?: boolean; bentukAtas?: 'U' | 'atas'; bentukBawah?: 'U' | 'atas'; lengan?: number; lenganLetakCm?: number; lenganJarakCm?: number }): unknown
+  setBis?(opt: Partial<Omit<ClothBis, 'sambungan'>> & { sambungan?: Partial<NonNullable<ClothBis['sambungan']>> } & { pieces?: ReflectivePiece[]; jenis?: 'tanpa' | 'reflektif'; letak?: Partial<DesignVest['bis']['letak']>; tunda?: boolean; aktif?: boolean; warna?: string; lebarCm?: number; sakuAtas?: boolean; sakuBawah?: boolean; bentukAtas?: 'U' | 'atas'; bentukBawah?: 'U' | 'atas'; lengan?: number; lenganLetakCm?: number; lenganJarakCm?: number }): unknown
   /** Hanya model dengan pilihan saku (jas almamater, rompi, PDH). null / false = tidak ada tempat, tidak ada yang berubah. */
   getSaku?(): PocketEntry[]
   setSaku?(list: PocketEntry[] | null): PocketEntry[]
@@ -202,7 +254,33 @@ export interface Viewer3D {
   clearDesign?(): void
   /** Hanya model dengan efek teknik: gambar satu lapisan beserta efek sablon/bordirnya. */
   drawLayer?(src: CanvasImageSource, opt: DrawLayerOptions): boolean
-  /** Kaos (7+) & PDH: lengan aktif & penggantinya (info, masker, ukuran kanvas ikut berganti). */
+  /** Hanya kemeja (kemeja3d.js 1.3): ujung bawah, dan garis tepi tiap pola yang sedang tampil (cm di atlas). */
+  setUjungBawah?(opt: Partial<Pick<ShirtHem, 'bentuk' | 'tambahCm' | 'belahanCm'>> | null): unknown
+  getUjungBawah?(): ShirtHem
+  getGarisPola?(): Record<Pola, [number, number][]>
+  /** Potongan warna. Nomor garis tetap sama setelah setPotongan(); tambahBentukPotong() = null bila garisnya sudah penuh. */
+  setPotongan?(opt: Pick<DesignCuts, 'garis' | 'warna'> | null): unknown
+  getPotongan?(): Pick<DesignCuts, 'garis' | 'warna'>
+  ubahGarisPotong?(id: number, opt: Partial<Omit<CutLine, 'id' | 'bis'>> & { bis?: Partial<NonNullable<CutLine['bis']>> | null }): boolean
+  hapusGarisPotong?(id: number): boolean
+  warnaiPotongan?(id: number, hex: string | null, opt?: { cermin?: boolean; terus?: boolean }): number[]
+  tambahBentukPotong?(id: string, opt?: { warna?: string }): number[] | null
+  hapusBentukPotong?(id: string): boolean
+  getGarisPotong?(): CutPath[]
+  getDaftarPotongan?(): CutPiece[]
+  getPeringatanPotong?(): { jenis: 'tajam' | 'sempit'; garis?: number; potongan?: number; pesan: string }[]
+  lukisPotongan?(ctx: CanvasRenderingContext2D, opt?: { sisi?: number; alfa?: number }): void
+  /** `mode` kosong (undefined) = alatnya tetap, hanya pilihannya yang berubah. */
+  setModePotong?(mode: CutTool | null | undefined, opt?: CutToolOptions): CutTool | null
+  getModePotong?(): CutTool | null
+  /** Garis & titik yang sedang dipegang. Titik yang baru lahir saat garisnya diseret tidak dikabarkan lewat saatPilih. */
+  getPilihanPotong?(): { garis: number; titik: number | null } | null
+  pilihGarisPotong?(id: number | null, titik?: number | null): void
+  hapusTitikPotong?(id: number, titik: number): boolean
+  sudutTitikPotong?(id: number, titik: number): boolean
+  /** Selesai saat kartu grafisnya siap menampilkan potongan warna & saku berwarna lebih dari satu. */
+  siapkanPotong?(): Promise<unknown>
+  /** Kaos (7+), PDH & kemeja: lengan aktif & penggantinya (info, masker, ukuran kanvas ikut berganti). */
   getSleeve?(): SleeveId
   setSleeve?(id: SleeveId): Promise<unknown>
   /** Kaos 9.0 / PDH 5.4: pilihan yang punya model gantung tampil di gantungan kayu ZY CLOTHES. */
@@ -265,7 +343,7 @@ export interface Model3DSpec {
   /** Judul pendek ("Kaos 3D"). */
   title: string
   /** Modul penampil yang dipakai. */
-  viewer: 'kaos' | 'pdh' | 'alma' | 'rompi'
+  viewer: 'kaos' | 'pdh' | 'kemeja' | 'alma' | 'rompi'
   /** Folder aset model di public/ (diawali "/", disesuaikan dengan BASE_URL saat dimuat). */
   baseUrl: string
   info: Model3DInfo
@@ -281,13 +359,19 @@ export interface Model3DSpec {
   reflective?: boolean
   /** Bisa diberi bis (list tepi) timbul (jas almamater). */
   bis?: boolean
-  /** Sakunya bisa dipilih & digeser: susunan awalnya (jas almamater, rompi, PDH). */
+  /** Badan & lengannya bisa dibagi garis potong, tiap potongan dengan warna sendiri (kemeja; penampilnya punya setPotongan). */
+  cuts?: boolean
+  /** Sakunya bisa dipilih & digeser: susunan awalnya (jas almamater, rompi, PDH, kemeja). */
   pockets?: DesignPockets
-  /** PDH: susunan saku awal tiap lengan (letaknya di atlas sedikit berbeda); `pockets` = milik lengan yang dipakai. */
+  /** PDH & kemeja: susunan saku awal tiap lengan (letaknya di atlas sedikit berbeda); `pockets` = milik lengan yang dipakai. */
   sleevePockets?: Partial<Record<SleeveId, DesignPockets>>
+  /** Jenis saku saat "Tambah saku" ditekan (kosong = lihat newPocketKind). */
+  newPocket?: string
+  /** Bahannya pilihan kain modelnya sendiri (info.kain), bukan daftar bahan toko; tambahan harganya dari Dasbor Admin. */
+  ownFabrics?: boolean
   /** Rompi: kain, kerah, tengah depan, kupluk, ventilasi, pita, … yang bisa dipilih; ini susunan awalnya. */
   vest?: DesignVest
-  /** PDH: kerah, lidah bahu, ventilasi, lidah punggung, bis kain yang bisa dipilih; ini susunan awalnya. */
+  /** PDH & kemeja: kerah, bis kain, dan pilihan khususnya masing-masing (yang tidak ada di sini tidak ditampilkan); ini susunan awalnya. */
   shirt?: DesignShirt
   /** Kaos: model yang dibuka penampil ('kaos' = O-neck, 'raglan'). */
   kaosModel?: 'kaos' | 'raglan'
@@ -484,6 +568,60 @@ export const PDH_LENGAN_PANJANG: Model3DSpec = {
   },
 }
 
+/** Susunan awal kemeja (kerah kemeja, satu saku dada kiri) untuk tiap lengan, dibuat dengan cara yang sama dengan PDH_AWAL. */
+const KEMEJA_AWAL = kemejaAwal as unknown as { shirt: DesignShirt; pockets: Partial<Record<SleeveId, DesignPockets>> }
+const kemejaSleeve = (raw: { saku: object }) => asInfo({ ...kemejaRaw, ...raw, saku: { ...kemejaRaw.saku, ...raw.saku } })
+
+/** Kemeja kantor (kemeja3d.js 1.3): semua bagian kain mengikuti warna badan sampai diberi warna sendiri. Tanpa gantungan & frame 360. */
+export const KEMEJA_KANTOR: Model3DSpec = {
+  label: 'kemeja',
+  title: 'Kemeja 3D',
+  viewer: 'kemeja',
+  // Folder memakai nomor versi: berkas lama yang tersimpan di browser pengunjung tidak tercampur
+  baseUrl: '/models/kemeja-1.3/',
+  info: asInfo(kemejaRaw),
+  variants: { panjang: asInfo(kemejaRaw), tanpa_manset: kemejaSleeve(kemejaTanpaManset), gulung: kemejaSleeve(kemejaGulung), pendek: kemejaSleeve(kemejaPendek) },
+  defaultSleeve: 'panjang',
+  slots: [
+    { key: 'body', label: 'Badan', default: '#ffffff', fabric: true },
+    { key: 'sleeves', label: 'Lengan', default: '#ffffff', fabric: true, follow: 'body' },
+    { key: 'strap', label: 'Tali pengait lengan', default: '#ffffff', fabric: true, follow: 'sleeves' },
+    { key: 'collar', label: 'Kerah', default: '#ffffff', fabric: true, follow: 'body' },
+    { key: 'cuffs', label: 'Manset', default: '#ffffff', fabric: true, follow: 'sleeves' },
+    { key: 'pocket', label: 'Saku', default: '#ffffff', fabric: true, follow: 'body' },
+    { key: 'flap', label: 'Tutup saku', default: '#ffffff', fabric: true, follow: 'body' },
+    { key: 'buttons', label: 'Kancing', default: '#ffffff', fabric: false },
+    { key: 'snaps', label: 'Kancing besi saku', default: '#b4b5b8', fabric: false },
+  ],
+  parts: {
+    body: ['Badan'],
+    sleeves: ['LenganKanan', 'LenganKiri'],
+    strap: ['TaliLengan'],
+    collar: ['Kerah'],
+    cuffs: ['Manset'],
+    pocket: ['Saku'],
+    flap: ['TutupSaku'],
+    buttons: ['Kancing'],
+    snaps: ['Kepala'],
+  },
+  effects: true,
+  cuts: true,
+  pockets: KEMEJA_AWAL.pockets.panjang,
+  sleevePockets: KEMEJA_AWAL.pockets,
+  newPocket: 'kemeja',
+  ownFabrics: true,
+  shirt: KEMEJA_AWAL.shirt,
+  zoneMeta: {
+    atas_saku_kiri: { name: 'Atas Saku Kiri', price: 10000 },
+    dada_kanan: { name: 'Dada Kanan', price: 10000 },
+    saku_kiri: { name: 'Saku Kiri', price: 15000 },
+    lengan_kiri: { name: 'Lengan Kiri', price: 15000 },
+    lengan_kanan: { name: 'Lengan Kanan', price: 15000 },
+    punggung_atas: { name: 'Punggung Atas', price: 25000 },
+    punggung: { name: 'Punggung', price: 45000 },
+  },
+}
+
 const firstOnSide = (a: PocketArea, _i: number, all: PocketArea[]) => a.saku != null && a.pola !== 'belakang' && all.find((b) => b.saku != null && b.pola === a.pola) === a
 /** Titik saku yang diwakili titik Admin "kantong kiri/kanan" (saku pertama tiap sisi depan). */
 export const adminPocketAreas = (pockets: DesignPockets) => pockets.areas.filter(firstOnSide)
@@ -602,13 +740,14 @@ export const MODELS_3D = {
   'kaos-oneck': KAOS_ONECK,
   'kaos-raglan': KAOS_RAGLAN,
   'pdh-lengan-panjang': PDH_LENGAN_PANJANG,
+  'kemeja-kantor': KEMEJA_KANTOR,
   'jas-almamater': JAS_ALMAMATER,
   rompi: ROMPI,
 } as const
 export type Model3DKey = keyof typeof MODELS_3D
 
 // ---------------------------------------------------------------
-// Pilihan lengan (kaos, PDH): satu spesifikasi per lengan, info-nya dari JSON lengan itu.
+// Pilihan lengan (kaos, PDH, kemeja): satu spesifikasi per lengan, info-nya dari JSON lengan itu.
 // Objeknya disimpan, jadi spesifikasi lengan yang sama selalu objek yang sama (aman untuk React).
 // ---------------------------------------------------------------
 const variantCache = new WeakMap<Model3DSpec, Map<SleeveId, Model3DSpec>>()
@@ -705,7 +844,7 @@ export function allZones3d(model: Model3DSpec): PrintZone[] {
 }
 
 // ---------------------------------------------------------------
-// Garis jahitan badan (PDH): sakelar + tinggi per sisi disimpan di Design.seams,
+// Garis jahitan badan (PDH, rompi, kemeja): sakelar + tinggi per sisi disimpan di Design.seams,
 // warna badan di atas garis di Design.colors[YOKE_KEY[sisi]] (kosong = ikut badan).
 // ---------------------------------------------------------------
 export const SEAM_SIDES: SeamSide[] = ['depan', 'belakang']
@@ -722,21 +861,29 @@ function seamOnVent(info: SeamInfo, side: SeamSide, heightCm: number, { vest, sh
   const v = vest?.ventilasi ?? shirt?.ventilasi
   if (side !== 'belakang' || !v || v.jenis === 'tanpa' || v.jenis === 'tegak') return false
   const y = info.y_atas_pola_cm + heightCm
-  const edge = v[v.jenis].y + (shirt?.hitung.celahTurun ?? 0)
+  const edge = v[v.jenis].y + (shirt?.hitung?.celahTurun ?? 0)
   return y > edge - 3 && y < edge + (v.jenis === 'lancip' ? 7 : 0) + 3
 }
 
-/** Garis jahitan yang dipakai satu desain (ringkasan pesanan & lembar produksi). */
+/** Nama kain di atas garis, untuk daftar warna: "Dada atas", "Bahu belakang". */
+export const seamPart = (info: SeamInfo, side: SeamSide) => (info.tetap ? 'Bahu belakang' : `${SEAM_LABEL[side]} atas`)
+
+/**
+ * Garis jahitan yang dipakai satu desain (ringkasan pesanan & lembar produksi); `part` = nama kain di atasnya.
+ * Sambungan bahu kemeja selalu ada, jadi baru disebut bila bahunya berwarna sendiri, dan tanpa ukuran (`text` kosong).
+ */
 export function activeSeams(model: Model3DSpec | undefined, design: Pick<Design, 'seams' | 'colors' | 'vest' | 'shirt'>) {
   if (!model) return []
   const body = design.colors.body ?? model.slots[0]?.default ?? '#ffffff'
   return SEAM_SIDES.flatMap((side) => {
     const info = seamInfo(model, side)
     const s = design.seams?.[side]
-    if (!info || !(s?.on ?? info.aktif_bawaan)) return []
-    const heightCm = s?.heightCm ?? info.turun_cm.bawaan
+    if (!info || !(info.tetap ? design.colors[YOKE_KEY[side]] : (s?.on ?? info.aktif_bawaan))) return []
+    const heightCm = info.tetap ? info.turun_cm.bawaan : (s?.heightCm ?? info.turun_cm.bawaan)
     const color = design.colors[YOKE_KEY[side]] ?? body
-    return [{ side, label: SEAM_LABEL[side], heightCm, color, text: seamOnVent(info, side, heightCm, design) ? 'menyatu dengan tepi celah ventilasi' : `${heightCm.toLocaleString('id-ID', { maximumFractionDigits: 1 })} cm dari bahu` }]
+    const part = seamPart(info, side)
+    if (info.tetap) return [{ side, label: SEAM_LABEL[side], part, heightCm, color, text: '' }]
+    return [{ side, label: SEAM_LABEL[side], part, heightCm, color, text: seamOnVent(info, side, heightCm, design) ? 'menyatu dengan tepi celah ventilasi' : `${heightCm.toLocaleString('id-ID', { maximumFractionDigits: 1 })} cm dari bahu` }]
   })
 }
 
@@ -916,8 +1063,9 @@ function remapPita(l: ReflectiveLayer, cx: number, cy: number, [bx, by, bw, bh]:
 }
 
 const POLA_NAME: Record<string, string> = { depan: 'badan depan', belakang: 'punggung', lengan_kiri: 'lengan kiri', lengan_kanan: 'lengan kanan' }
+export const polaName = (pola: Pola) => POLA_NAME[pola] ?? pola
 /** Satu potongan untuk catatan pesanan, mis. "36 cm tegak di badan depan". */
-export const pitaText = (l: ReflectiveLayer) => `${cm(l.lengthCm)} ${l.orient} di ${POLA_NAME[SIDE_POLA[l.side]] ?? SIDE_POLA[l.side]}`
+export const pitaText = (l: ReflectiveLayer) => `${cm(l.lengthCm)} ${l.orient} di ${polaName(SIDE_POLA[l.side])}`
 /** "2 potongan (36 cm tegak di badan depan; …)". */
 export const piecesText = (pieces: ReflectiveLayer[]) => `${pieces.length} potongan (${pieces.map(pitaText).join('; ')})`
 

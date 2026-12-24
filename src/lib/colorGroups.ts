@@ -2,6 +2,7 @@
 // Dipakai di ringkasan pesanan, SPK, invoice, pesan WA dan gambar unduhan.
 import { FABRIC_COLOR_DATABASE } from '@/data/fabricColors'
 import type { Product } from '@/lib/catalog'
+import { cutFabricColors } from '@/lib/cuts'
 import type { Design } from '@/lib/design'
 import { activeSeams, NON_FABRIC_SLOTS, slotColors } from '@/lib/model3d'
 import { pocketFabricColors } from '@/lib/pockets'
@@ -23,14 +24,16 @@ export interface ColorGroup {
 }
 
 /** Semua bagian berwarna (termasuk bagian di atas garis jahitan yang aktif), dikelompokkan per warna. */
-export function colorGroups(product: Product, design: Pick<Design, 'colors' | 'seams' | 'pockets' | 'vest' | 'shirt'>): ColorGroup[] {
+export function colorGroups(product: Product, design: Pick<Design, 'colors' | 'seams' | 'pockets' | 'vest' | 'shirt' | 'cuts'>): ColorGroup[] {
   // Bagian tanpa warna sendiri mengikuti bagian lain (badan, lengan, lidah bahu, …)
   const followed = product.model3d && slotColors(product.model3d, design)
   const parts: { label: string; hex: string }[] = product.colorSlots.map((s) => ({ label: s.label, hex: design.colors[s.key] ?? (s.follow ? followed?.[s.key] : undefined) ?? s.default }))
   // Bagian di atas garis jahitan tepat setelah Badan (urutan sama dengan menu Warna)
-  parts.splice(1, 0, ...activeSeams(product.model3d, design).map((g) => ({ label: `${g.label} atas`, hex: g.color })))
+  parts.splice(1, 0, ...activeSeams(product.model3d, design).map((g) => ({ label: g.part, hex: g.color })))
   // Saku yang diberi warna kain sendiri
   parts.push(...pocketFabricColors(product.model3d, design.pockets))
+  // Potongan kain badan & lengan yang diberi warna sendiri
+  parts.push(...cutFabricColors(product.model3d, design.cuts))
   const groups: ColorGroup[] = []
   for (const p of parts) {
     const hex = p.hex.toLowerCase()

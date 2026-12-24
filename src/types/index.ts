@@ -129,14 +129,16 @@ export interface BisPrices {
 }
 
 /**
- * Jas almamater: harga saku, diisi di Dasbor Admin; dihitung per saku (kanan & kiri = 2). Kosong = Rp 0.
- * Susunan saku awal sudah termasuk harga jas, jadi hanya kelebihannya yang ditambahkan.
+ * Jas, rompi, PDH & kemeja: harga saku, diisi di Dasbor Admin; dihitung per saku (kanan & kiri = 2). Kosong = Rp 0.
+ * Susunan saku awal sudah termasuk harga bajunya, jadi hanya kelebihannya yang ditambahkan.
  */
 export interface PocketPrices {
   /** Menurut jenis saku (info.saku.jenis[].id). */
   kinds?: Partial<Record<string, number>>
   /** Menurut pengunci tutup ('kancing' | 'perekat' | 'besi'). */
   locks?: Partial<Record<string, number>>
+  /** Kemeja: tambahan untuk tiap saku yang kain atau tutupnya disambung dari beberapa warna. */
+  colors?: number
 }
 
 /** Rompi: tambahan harga per pcs untuk pilihannya, diisi di Dasbor Admin. Kosong = Rp 0. */
@@ -154,18 +156,32 @@ export interface VestPrices {
   edges?: Partial<Record<string, number>>
 }
 
-/** PDH: tambahan harga pilihan modelnya per pcs (diisi di Dasbor Admin). Kosong = Rp 0. */
+/** PDH & kemeja: tambahan harga pilihan modelnya per pcs (diisi di Dasbor Admin). Kosong = Rp 0. */
 export interface ShirtPrices {
+  /** Kemeja: menurut jenis kain (info.kain.pilihan[].id). */
+  fabrics?: Partial<Record<string, number>>
   /** Menurut kerahnya (info.kerah.pilihan[].id). */
   collars?: Partial<Record<string, number>>
   /** Ventilasi punggung (jenis mana pun). */
   vent?: number
   /** Lidah punggung, per buah (kiri & kanan = 2). */
   backFlap?: number
+  /** Kemeja: badan dipanjangkan, per cm. */
+  lengthPerCm?: number
+  /** Kemeja: belahan di kedua sampingnya. */
+  sideSlit?: number
   /** Bis kain melingkar, per letak. */
   clothBis?: number
   /** Satu potongan bis kain, berapa pun panjangnya. */
   clothBisPiece?: number
+}
+
+/** Model dengan potongan warna (kemeja): tambahan harga per pcs, diisi di Dasbor Admin. Kosong = Rp 0. */
+export interface CutPrices {
+  /** Tiap potongan kain yang diberi warna sendiri. */
+  piece?: number
+  /** Bis kain di sepanjang satu garis potong. */
+  piping?: number
 }
 
 /** Ukuran satu foto sisi pada model badan (semua dalam pecahan 0–1). */
@@ -236,12 +252,14 @@ export interface MockupTemplate {
   reflectivePiecePrice?: number
   /** Jas almamater: tambahan harga bis per letak per pcs. */
   bisPrices?: BisPrices
-  /** Jas almamater: harga saku tambahan & pengunci tutupnya. */
+  /** Jas, rompi, PDH & kemeja: harga saku tambahan & pengunci tutupnya. */
   pocketPrices?: PocketPrices
   /** Rompi: tambahan harga kain, kupluk, belahan, ventilasi, bis & pita. */
   vestPrices?: VestPrices
-  /** PDH: tambahan harga kerah, ventilasi, lidah punggung & bis kain per pcs. Kosong = Rp 0. */
+  /** PDH & kemeja: tambahan harga kerah, bis kain & pilihan khususnya masing-masing per pcs. Kosong = Rp 0. */
   shirtPrices?: ShirtPrices
+  /** Model dengan potongan warna: harga per potongan kain berwarna & bis di garisnya. */
+  cutPrices?: CutPrices
   /** Model 3D: tambahan harga kain lebih dari satu warna per pcs. Kosong = Rp 0. */
   colorPrices?: ColorPrices
   /** Katalog model & varian (pop-up rak → "Lihat katalog"). Path "/catalog/…" atau data URL (belum terbit). */

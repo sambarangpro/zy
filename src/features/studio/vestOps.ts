@@ -117,12 +117,21 @@ interface Box {
   aspect: number
   rot: number
 }
+/** Garis tepi pola kemeja, disimpan selama lengan & ujung bawahnya sama (freeSpot memakainya ratusan kali). */
+const outlines = new WeakMap<Viewer3D, { key: string; value: Record<string, Outline> }>()
+function outlineOf(v: Viewer3D, pola: Pola) {
+  const key = JSON.stringify([v.getSleeve?.(), v.getUjungBawah?.()])
+  let hit = outlines.get(v)
+  if (hit?.key !== key) outlines.set(v, (hit = { key, value: v.getGarisPola!() }))
+  return hit.value[pola]
+}
 /** Bagian kotak logo (0..1) yang di luar kain badan atau di balik daun kerah yang sedang terpasang. */
 function cutPart(v: Viewer3D, b: Box) {
   const collar = (v.info as unknown as { kerah: { pilihan: CollarOutline[] } }).kerah.pilihan.find((k) => k.id === v.getKerah!())
-  const cloth = collar?.garis_pola?.[b.pola]
+  // Kemeja: kainnya menurut lengan & ujung bawah yang sedang dipakai
+  const cloth = v.getGarisPola ? outlineOf(v, b.pola) : collar?.garis_pola?.[b.pola]
   if (!cloth) return 0
-  const flap = collar.tertutup_kerah?.[b.pola]
+  const flap = collar?.tertutup_kerah?.[b.pola]
   const r = (b.rot * Math.PI) / 180
   const c = Math.cos(r)
   const s = Math.sin(r)
@@ -141,7 +150,7 @@ const boxOf = (model: Model3DSpec, l: DesignLayer): Box => {
   return { pola: clipPola(model, l.side, b.cx), x: b.cx, y: b.cy, w: b.w, aspect: layerAspect(l), rot: l.rotation }
 }
 
-/** Keadaan sebelum satu perubahan rompi / PDH: logo di atas tiap saku, dan seberapa terpotong logo di badan. */
+/** Keadaan sebelum satu perubahan rompi / PDH / kemeja: logo di atas tiap saku, dan seberapa terpotong logo di badan. */
 export interface VestStart {
   pockets: PocketStart[]
   cut: Map<string, number>

@@ -1,16 +1,17 @@
 // ==========================================================
-// Panggung Studio 3D: kaos / PDH / jas / rompi yang bisa diputar; logo/teks diseret langsung di kain.
+// Panggung Studio 3D: kaos / PDH / kemeja / jas / rompi yang bisa diputar; logo/teks diseret langsung di kain.
 // Dipakai untuk produk yang punya model 3D (product.model3d); produk foto & ilustrasi
 // tetap memakai Stage (2D). Ukuran & putaran lapisan diatur lewat panel "Ubah".
 // ==========================================================
 import { useEffect, useRef, useState } from 'react'
 import type { ViewSide } from '@/types'
 import type { Product } from '@/lib/catalog'
-import type { Design, DesignLayer } from '@/lib/design'
-import { cmToLayer, layerAtCm, layerCm, POLA_SIDE, polaWidth, type Pola, SIDE_VIEW, sidePolaOf, type ItemId, type Model3DSpec, type Viewer3D } from '@/lib/model3d'
+import type { Design, DesignCuts, DesignLayer } from '@/lib/design'
+import { cmToLayer, layerAtCm, layerCm, POLA_SIDE, polaWidth, type Pola, SIDE_VIEW, sidePolaOf, type ItemId, type Model3DSpec, type View3D, type Viewer3D } from '@/lib/model3d'
 import { clamp } from '@/lib/format'
 import { cn, isTouch } from '@/lib/utils'
 import { loadLayerAssets, type LayerAssets } from './render'
+import { refreshedCuts } from './cutOps'
 import { applyPockets } from './pocketOps'
 import { applyShirt, applyTapes, applyTapesAndPockets, shirtApplied } from './shirtOps'
 import { applyVest, finishVest, startVest, vestApplied } from './vestOps'
@@ -20,13 +21,17 @@ interface Stage3DProps {
   product: Product
   model: Model3DSpec
   side: ViewSide
+  /** Berubah = hadapkan lagi ke `side` walau sisinya sama (bajunya bisa sudah diputar tangan). */
+  turn?: number
+  /** Tampak dekat menggantikan tampak sisi, mis. belahan samping kemeja. */
+  closeUp?: View3D
   colors: Record<string, string>
-  /** Garis jahitan badan (PDH). */
+  /** Garis jahitan badan (PDH, rompi, kemeja). */
   seams?: Design['seams']
   /** Pita reflektif (PDH). */
   reflective?: Design['reflective']
   bis?: Design['bis']
-  /** Saku yang bisa dipilih & diseret di baju (jas almamater, rompi, PDH); juga pita rompi, celah ventilasi & lidah punggungnya. */
+  /** Saku yang bisa dipilih & diseret di baju (jas almamater, rompi, PDH, kemeja); juga pita rompi, celah ventilasi & lidah punggungnya. */
   pockets?: {
     value: Design['pockets']
     selectedId: ItemId | null
@@ -36,8 +41,12 @@ interface Stage3DProps {
   }
   /** Rompi: kain, kerah, kupluk, ventilasi, pita, … desain ini. */
   vest?: Design['vest']
-  /** PDH: kerah, lidah bahu, ventilasi, lidah punggung, bis kain, … desain ini. */
+  /** PDH & kemeja: kerah, bis kain, dan pilihan khususnya masing-masing. */
   shirt?: Design['shirt']
+  /** Potongan warna desain ini (kemeja). */
+  cuts?: Design['cuts']
+  /** Garis jahitan atau ujung bawah ikut membagi potongannya: hitungan baru untuk rencana `from`. */
+  onCuts?: (from: DesignCuts, now: DesignCuts) => void
   /** Rompi & PDH: pilihan yang sedang dimuat dari menu (mis. "kerah"); selama itu kanvas tidak digambar ulang. */
   loading?: string | null
   /** Rompi & PDH: penampil sedang disamakan dengan desain (Urungkan / Ulangi). */
@@ -72,7 +81,7 @@ interface Drag {
   oy: number
 }
 
-export function Stage3D({ product, model, side, colors, seams, reflective, bis, pockets, vest, shirt, loading, onSyncing, onSettled, onViewer, night = false, light = 1, layers, selectedId, onSelect, onPreview, onCommit, showZones, onDropFiles, draft = false, className, hintClassName }: Stage3DProps) {
+export function Stage3D({ product, model, side, turn = 0, closeUp, colors, seams, reflective, bis, pockets, vest, shirt, cuts, onCuts, loading, onSyncing, onSettled, onViewer, night = false, light = 1, layers, selectedId, onSelect, onPreview, onCommit, showZones, onDropFiles, draft = false, className, hintClassName }: Stage3DProps) {
   const wrap = useRef<HTMLDivElement>(null)
   const box = useRef<HTMLDivElement>(null)
   const kaosRef = useRef<Viewer3D | null>(null)
@@ -106,7 +115,7 @@ export function Stage3D({ product, model, side, colors, seams, reflective, bis, 
     let kaos: Viewer3D | null = null
     let stopFraming = () => {}
     setStatus('loading')
-    createViewer(el, model, { start: { vest, shirt, pockets: pockets?.value, reflective, layers } })
+    createViewer(el, model, { start: { vest, shirt, pockets: pockets?.value, reflective, layers, cuts, seams } })
       .then((k) => {
         if (!alive) {
           k.dispose()
@@ -134,7 +143,7 @@ export function Stage3D({ product, model, side, colors, seams, reflective, bis, 
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [baseKey])
 
-  // Ganti lengan (kaos): muat model lengan itu, lalu desain digambar ulang di atlas barunya. PDH: bersama pilihan lainnya, di bawah
+  // Ganti lengan (kaos): muat model lengan itu, lalu desain digambar ulang di atlas barunya. PDH & kemeja: bersama pilihan lainnya, di bawah
   useEffect(() => {
     const k = kaosRef.current
     const want = model.sleeve
@@ -156,13 +165,13 @@ export function Stage3D({ product, model, side, colors, seams, reflective, bis, 
     }
   }, [status, model.sleeve, model.shirt])
 
-  // Saku (jas, rompi, PDH): terpisah dari warna, jadi menyeret saku tidak menyusun ulang warna & bis.
-  // Rompi & PDH: pilihan lain ikut disamakan bila berbeda (Urungkan / Ulangi); memuat kerah & lengan perlu waktu, jadi dikerjakan berurutan.
+  // Saku (jas, rompi, PDH, kemeja): terpisah dari warna, jadi menyeret saku tidak menyusun ulang warna & bis.
+  // Rompi, PDH & kemeja: pilihan lain ikut disamakan bila berbeda (Urungkan / Ulangi); memuat kerah & lengan perlu waktu, jadi dikerjakan berurutan.
   const placed = pockets?.value
-  const want = useRef({ model, vest, shirt, pockets: placed, reflective, layers })
+  const want = useRef({ model, vest, shirt, pockets: placed, reflective, layers, cuts, seams })
   const chain = useRef<Promise<void>>(Promise.resolve())
   useEffect(() => {
-    want.current = { model, vest, shirt, pockets: placed, reflective, layers }
+    want.current = { model, vest, shirt, pockets: placed, reflective, layers, cuts, seams }
     const k = kaosRef.current
     if (!k || status !== 'ready') return
     if (model.vest ? vestApplied(k, model, vest) : !model.shirt || shirtApplied(k, model, shirt)) {
@@ -189,7 +198,7 @@ export function Stage3D({ product, model, side, colors, seams, reflective, bis, 
     chain.current = job
     // Pita & lapisan dibaca saat dijalankan; perubahannya sendiri dipasang bersama gambarnya di bawah
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [status, model, vest, shirt, placed])
+  }, [status, model, vest, shirt, placed, cuts])
   useEffect(() => onSyncing?.(syncing), [syncing, onSyncing])
 
   // Warna kain & garis jahitan (PDH: warna lidah punggung bergantung pada ada tidaknya lidah bahu)
@@ -199,6 +208,19 @@ export function Stage3D({ product, model, side, colors, seams, reflective, bis, 
     if (k && status === 'ready') applyColors(k, model, { colors, seams, bis, shirt })
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [status, model, colorKey])
+
+  // Garis jahitan & ujung bawah ikut membagi potongan warna: ukurannya di desain disamakan lagi dengan yang terpasang
+  const seamKey = JSON.stringify(seams)
+  useEffect(() => {
+    const k = kaosRef.current
+    if (!k || status !== 'ready' || switching || !cuts) return
+    const id = requestAnimationFrame(() => {
+      const now = refreshedCuts(k, model, cuts)
+      if (now) onCuts?.(cuts, now)
+    })
+    return () => cancelAnimationFrame(id)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [status, switching, model, cuts, seamKey, shirt])
 
   // Cahaya malam (pratinjau pantulan pita reflektif)
   useEffect(() => {
@@ -218,8 +240,8 @@ export function Stage3D({ product, model, side, colors, seams, reflective, bis, 
 
   // Arah pandang mengikuti tombol sisi
   useEffect(() => {
-    if (status === 'ready' && kaosRef.current) turnTo(kaosRef.current, SIDE_VIEW[side])
-  }, [status, side])
+    if (status === 'ready' && kaosRef.current) turnTo(kaosRef.current, closeUp ?? SIDE_VIEW[side])
+  }, [status, side, turn, closeUp])
 
   // Gambar logo & font
   const assetKey = layers.map((l) => (l.type === 'image' ? `${l.blend ?? ''}${l.src.slice(-40)}` : l.type === 'text' ? `${l.font}${l.weight}` : '')).join('|')
@@ -240,9 +262,9 @@ export function Stage3D({ product, model, side, colors, seams, reflective, bis, 
     if (!k || status !== 'ready' || switching) return
     const id = requestAnimationFrame(() => {
       if (model.shirt) {
-        // PDH: pita reflektif & bis kain, termasuk potongan yang sedang diseret
-        const vented = k.getVentilasi?.().jenis !== 'tanpa'
-        const from = vented ? startVest(k, model, layers) : null
+        // PDH & kemeja: pita reflektif & bis kain, termasuk potongan yang sedang diseret
+        const vent = k.getVentilasi?.()
+        const from = vent && vent.jenis !== 'tanpa' ? startVest(k, model, layers) : null
         applyTapes(k, model, { shirt, reflective, layers })
         if (from) onSettled?.(k, finishVest(k, model, from, layers))
       }
@@ -265,7 +287,8 @@ export function Stage3D({ product, model, side, colors, seams, reflective, bis, 
   const onPointerDownCapture = (e: React.PointerEvent) => {
     setHintSeen(true)
     const k = kaosRef.current
-    if (!k || e.button > 0 || drag.current || pocketDrag.current || switching) return
+    // Alat potong sedang dipakai: sentuhannya urusan penampil (menarik garis, menggeser titik, mewarnai)
+    if (!k || e.button > 0 || drag.current || pocketDrag.current || switching || k.getModePotong?.()) return
     const hit = k.pick(e.clientX, e.clientY)
     const pola = hit?.pola ? sidePolaOf(hit.pola) : undefined
     const target = hit && pola ? layerAtCm(model, layers, pola, hit.xCm, hit.yCm) : null

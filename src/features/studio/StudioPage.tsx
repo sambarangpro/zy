@@ -1,5 +1,5 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
-import { ArrowLeft, ArrowRight, createLucideIcon, Download, Palette, RectangleHorizontal, Redo2, SeparatorHorizontal, Shapes, Shirt, Spline, Undo2, X, Grid2x2Check } from 'lucide-react'
+import { ArrowLeft, ArrowRight, createLucideIcon, Download, Palette, RectangleHorizontal, Redo2, Scissors, SeparatorHorizontal, Shapes, Shirt, Spline, Undo2, X, Grid2x2Check } from 'lucide-react'
 import type { PrintZone, ViewSide } from '@/types'
 import { useApp } from '@/app/store'
 import { navigate } from '@/app/router'
@@ -7,17 +7,20 @@ import { Button } from '@/components/ui/button'
 import { CATEGORY_LABEL, productFor, SIDE_LABEL, type Product } from '@/lib/catalog'
 import { finishFamily, isEmbroidery, isPiece, isPita, layerAspect, techniqueLabel, type Design, type DesignBis, type DesignLayer, type DesignReflective, type DesignSeam, type ReflectiveLayer, type Finish, type ImageLayer, type ImageBlend, type TextLayer } from '@/lib/design'
 import { designFabric, fabricColors, fabricsFor, garmentExtras, garmentPrice, layerPrice, pocketCostPerPcs, printCostPerPcs, trimCostPerPcs, zoneAt } from '@/lib/pricing'
-import { fromCenter, isArm, mirrored, newPocketKind, pocketGroup, pocketKind, pocketName, pocketPlace, pocketSide, pocketsOf, slitPocket, wideChoice } from '@/lib/pockets'
+import { fromCenter, isArm, mirrored, newPocketKind, pocketGroup, pocketKind, pocketName, pocketPlace, pocketSide, pocketsOf, recolorStrips, slitPocket, wideChoice } from '@/lib/pockets'
 import { readImageFile } from '@/lib/assets'
 import { luminance } from '@/features/garment-art/art-data'
-import { activeSeams, bisOf, drawSideOf, modelVariant, POLA_SIDE, polaAspect, polaWidth, REFLECTIVE_OPTIONS, reflectiveOf, reflectiveStackCm, remapLayers, seamInfo, SEAM_LABEL, SEAM_SIDE_VIEW, SEAM_SIDES, SLEEVE_LABEL, sleevesOf, slotColors, YOKE_KEY, type ItemId, type PocketPatch, type SeamSide, type SleeveId, type Viewer3D } from '@/lib/model3d'
+import { activeSeams, bisOf, drawSideOf, modelVariant, POLA_SIDE, polaAspect, polaWidth, REFLECTIVE_OPTIONS, reflectiveOf, reflectiveStackCm, remapLayers, seamInfo, SEAM_LABEL, SEAM_SIDE_VIEW, SEAM_SIDES, seamPart, SLEEVE_LABEL, SLEEVE_SHORT, sleevesOf, slotColors, YOKE_KEY, type ItemId, type PocketPatch, type SeamSide, type SleeveId, type View3D, type Viewer3D } from '@/lib/model3d'
 import { shirtInfo } from '@/lib/shirt'
 import { tapeName } from '@/lib/vest'
 import { rupiah, uid, clamp } from '@/lib/format'
 import { cn, lowerFirst } from '@/lib/utils'
 import { useHistory } from './useHistory'
 import { Stage } from './Stage'
-import { AddPanel, BisPanel, ColorPanel, LayerProps, LayersPanel, PitaPanel, SeamPanel, type SeamControl } from './panels'
+import { AddPanel, BisPanel, ColorPanel, LayerProps, LayersPanel, SeamPanel, type SeamControl } from './panels'
+import { CutBar, CutPanel } from './CutPanel'
+import { useCuts } from './useCuts'
+import { PitaPanel } from './PitaPanel'
 import { PocketPanel, type PocketSideChoice } from './PocketPanel'
 import { carryLogos, samePockets, startPocket, type PocketStart } from './pocketOps'
 import { snapshotModel } from './shirtOps'
@@ -31,8 +34,8 @@ import { LightControl, useLight } from './LightControl'
 // Kanvas 3D (three.js) hanya dimuat untuk produk yang punya model 3D.
 const Stage3D = lazy(() => import('./Stage3D').then((m) => ({ default: m.Stage3D })))
 
-/** Menu per topik: Model, Garis & Pita pada PDH dan rompi, Saku pada jas, PDH & rompi, Bis pada jas. */
-type Tool = 'model' | 'warna' | 'garis' | 'pita' | 'saku' | 'bis' | 'desain'
+/** Menu per topik: Model, Garis & Pita pada PDH dan rompi, Potong & Bis kain pada kemeja, Saku pada semuanya & jas, Bis pada jas. */
+type Tool = 'model' | 'warna' | 'garis' | 'potong' | 'pita' | 'saku' | 'bis' | 'desain'
 
 const PocketIcon = createLucideIcon('saku', [
   ['path', { d: 'M5 4h14v11l-7 5-7-5z', key: 'badan' }],
@@ -43,6 +46,7 @@ const ALL_TOOLS: { key: Tool; label: string; icon: typeof Palette }[] = [
   { key: 'model', label: 'Model', icon: Shirt },
   { key: 'warna', label: 'Warna', icon: Palette },
   { key: 'garis', label: 'Garis', icon: SeparatorHorizontal },
+  { key: 'potong', label: 'Potong', icon: Scissors },
   { key: 'pita', label: 'Pita', icon: RectangleHorizontal },
   { key: 'saku', label: 'Saku', icon: PocketIcon },
   { key: 'bis', label: 'Bis', icon: Spline },
@@ -75,7 +79,10 @@ function Studio({ product: baseProduct, initial }: { product: Product; initial: 
   // Kaos & PDH: model, titik cetak & harga mengikuti lengan yang dipilih di kanvas; jas, rompi & PDH: titik cetak mengikuti sakunya
   const product = productFor(baseProduct, d)
   const sleeves = sleevesOf(baseProduct.model3d)
-  const [side, setSide] = useState<ViewSide>(product.sides[0] ?? 'front')
+  const [view, setView] = useState<{ side: ViewSide; turn: number; closeUp?: View3D }>({ side: product.sides[0] ?? 'front', turn: 0 })
+  const side = view.side
+  /** Hadapkan bajunya ke satu sisi. `again` (tombol sisi): diputar lagi walau sisinya sama, sebab bajunya bisa sudah diputar tangan. */
+  const setSide = useCallback((to: ViewSide, again = false) => setView((v) => (v.side === to && !v.closeUp && !again ? v : { side: to, turn: v.turn + 1 })), [])
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [tool, setTool] = useState<Tool>('desain')
   // Menu Garis → Warna: bagian di atas garis langsung terpilih
@@ -214,7 +221,9 @@ function Studio({ product: baseProduct, initial }: { product: Product; initial: 
   })
 
   const onText = () => {
-    const zone = chosenZone
+    // Baju berkancing / beritsleting di depan: bukan di tengah dada, tetapi di titik cetak pertama yang masih kosong
+    const opening = side === 'front' && product.model3d?.slots.some((s) => s.key === 'buttons' || s.key === 'zipper')
+    const zone = chosenZone ?? (opening ? sideZones.find((z) => !d.layers.some((l) => l.side === side && zoneAt(l, sideZones)?.id === z.id)) : undefined)
     const t = textLayer('TEKS ANDA', { w: 0.34, y: 0.3 })
     addLayer(zone ? { ...t, x: zone.x / 100, y: zone.y / 100, w: fitInZone(zone, layerAspect(t), 0.34), rotation: zone.rotationZ ?? 0 } : t)
   }
@@ -315,14 +324,20 @@ function Studio({ product: baseProduct, initial }: { product: Product; initial: 
   }
 
   // ---------- Warna ----------
+  /** Warna bagian diganti; strip di tengah saku yang sewarna dengan sakunya ikut. */
+  const recolor = (prev: Design, colors: Design['colors']): Design => {
+    const next = { ...prev, colors }
+    const pocketOf = (x: Design) => (model ? (slotColors(model, x).pocket ?? '') : '')
+    return { ...next, pockets: recolorStrips(prev.pockets, pocketOf(prev), pocketOf(next)) }
+  }
   const setColor = (key: string, hex: string, live = false) => {
-    const apply = (prev: Design) => ({ ...prev, colors: { ...prev.colors, [key]: hex } })
+    const apply = (prev: Design) => recolor(prev, { ...prev.colors, [key]: hex })
     if (live) history.preview(apply)
     else history.update(apply)
   }
   /** Hapus warna sendiri → bagian itu kembali mengikuti warna badan. */
   const followBody = (key: string) =>
-    history.update((prev) => ({ ...prev, colors: Object.fromEntries(Object.entries(prev.colors).filter(([k]) => k !== key)) }))
+    history.update((prev) => recolor(prev, Object.fromEntries(Object.entries(prev.colors).filter(([k]) => k !== key))))
 
   // ---------- Garis jahitan badan (PDH 3D) ----------
   const model = product.model3d
@@ -335,7 +350,9 @@ function Studio({ product: baseProduct, initial }: { product: Product; initial: 
           {
             side: s,
             label: SEAM_LABEL[s],
-            on: cur?.on ?? info.aktif_bawaan,
+            part: seamPart(info, s),
+            fixed: !!info.tetap,
+            on: info.tetap || (cur?.on ?? info.aktif_bawaan),
             heightCm: cur?.heightCm ?? info.turun_cm.bawaan,
             min: info.turun_cm.min,
             max: info.turun_cm.maks,
@@ -410,10 +427,26 @@ function Studio({ product: baseProduct, initial }: { product: Product; initial: 
     setSheet((s) => (s ? menu : s))
   }
   const vest = useVest({ viewer, model, design: d, history, syncing, onFace: setSide, onNote: setPocketNote, onSelect: selectPocket })
-  const shirt = useShirt({ viewer, model, base: baseProduct.model3d, design: d, history, syncing, onFace: setSide, onNote: setPocketNote, onSelect: selectPocket })
+  const shirt = useShirt({ viewer, model, base: baseProduct.model3d, design: d, history, syncing, onFace: setSide, onCloseUp: (to, closeUp) => setView((v) => ({ side: to, turn: v.turn + 1, closeUp })), onNote: setPocketNote, onSelect: selectPocket })
   /** Pilihan model produk ini: rompi atau PDH (produk lain: menganggur). */
   const options = model?.shirt ? shirt : vest
   const tape = vest.tape(pocketId)
+  /** Potongan warna (kemeja). */
+  const cuts = useCuts({
+    viewer,
+    model,
+    design: d,
+    history,
+    syncing: syncing || !!options.loading,
+    onFace: setSide,
+    onNote: setPocketNote,
+    onStart: () => {
+      setSelectedId(null)
+      setPocketId(null)
+      setTool('potong')
+      setSheet(null)
+    },
+  })
   /** Baju 3D siap diubah (rompi & PDH: tidak sedang memuat kerah, kupluk, atau lengan). */
   const ready = model?.vest || model?.shirt ? options.ready : !!viewer
 
@@ -452,7 +485,9 @@ function Studio({ product: baseProduct, initial }: { product: Product; initial: 
   const patchPocket = (p: PocketPatch, live = false) => {
     if (!pocket || !model) return
     // Ukuran & kemiringan dihitung dari letak saat penggeser mulai dipegang, jadi sakunya tidak merayap
-    const shift = changePocket(pocket.id, (v, s) => !!v.ubahSaku?.(pocket.id, live && !p.warna ? { ...p, x: s.entry.x, y: s.entry.y } : p), live)
+    const still = p.warna || p.sambungan || p.ikutPotongan !== undefined // hanya warnanya: sakunya memang tidak bergeser
+    if (still) cuts.wait()
+    const shift = changePocket(pocket.id, (v, s) => !!v.ubahSaku?.(pocket.id, live && !still ? { ...p, x: s.entry.x, y: s.entry.y } : p), live)
     if (live) return
     if (shift === null) return setPocketNote(p.jenis ? `${pocketKind(model, { jenis: p.jenis }).nama} tidak muat di sini. Geser atau hapus saku di dekatnya dulu.` : 'Tidak muat di sini. Geser atau hapus saku di dekatnya dulu.')
     setPocketNote(shift > 4 ? 'Sakunya dipindah ke tempat kosong terdekat supaya muat.' : shift > 1 ? 'Sakunya digeser sedikit supaya muat.' : '')
@@ -535,8 +570,8 @@ function Studio({ product: baseProduct, initial }: { product: Product; initial: 
         ? { name: tapeName(model, tape), place: `${tape.lebarCm.toLocaleString('id-ID')} cm`, menu: 'pita' as const }
         : pocketId === 'ventilasi'
           ? { name: 'Ventilasi punggung', place: '', menu: 'model' as const }
-          : model && shirt.shirt && pocketId === 'lidah_punggung'
-            ? { name: 'Lidah punggung', place: shirtInfo(model).lidah_punggung.sisi[shirt.shirt.lidahPunggung.sisi].toLowerCase(), menu: 'model' as const }
+          : model && shirt.shirt?.lidahPunggung && pocketId === 'lidah_punggung'
+            ? { name: 'Lidah punggung', place: shirtInfo(model).lidah_punggung?.sisi[shirt.shirt.lidahPunggung.sisi].toLowerCase() ?? '', menu: 'model' as const }
             : null
 
   // Hanya pratinjau: tidak disimpan di desain / pesanan
@@ -549,6 +584,10 @@ function Studio({ product: baseProduct, initial }: { product: Product; initial: 
   useEffect(() => {
     busyRef.current = loading
   }, [loading])
+  const cutsRef = useRef(cuts)
+  useEffect(() => {
+    cutsRef.current = cuts
+  })
 
   // ---------- Pintasan keyboard ----------
   useEffect(() => {
@@ -567,6 +606,11 @@ function Studio({ product: baseProduct, initial }: { product: Product; initial: 
       } else if (mod && e.key.toLowerCase() === 'd' && selectedId) {
         e.preventDefault()
         duplicate(selectedId)
+      } else if (cutsRef.current.tool && (e.key === 'Delete' || e.key === 'Backspace' || e.key === 'Escape')) {
+        // Selama alat potong dipakai: hapus titik / garis yang dipegang, Esc = selesai
+        e.preventDefault()
+        if (e.key === 'Escape') cutsRef.current.stop()
+        else if (cutsRef.current.removable) cutsRef.current.removePicked()
       } else if ((e.key === 'Delete' || e.key === 'Backspace') && selectedId) {
         e.preventDefault()
         remove(selectedId)
@@ -630,6 +674,22 @@ function Studio({ product: baseProduct, initial }: { product: Product; initial: 
     onRemove: remove,
   })
 
+  const seamPanel = (hint?: string) => (
+    <SeamPanel
+      hint={hint}
+      seams={seams}
+      colors={shownColors}
+      onSeam={setSeam}
+      onCommit={history.commit}
+      onPickColor={(key) => {
+        cuts.stop()
+        setColorPick(key)
+        setTool('warna')
+        setSheet((s) => (s ? 'warna' : s))
+      }}
+    />
+  )
+
   // ---------- Isi panel ----------
   const panel = (t: Tool | 'ubah'): ReactNode => {
     switch (t) {
@@ -645,7 +705,7 @@ function Studio({ product: baseProduct, initial }: { product: Product; initial: 
             slots={product.colorSlots}
             surcharge={product.colorPrices && { ...product.colorPrices, now: fabric }}
             colors={shownColors}
-            extraParts={seamsOn.map((g) => ({ key: g.colorKey, label: `${g.label} atas` }))}
+            extraParts={seamsOn.map((g) => ({ key: g.colorKey, label: g.part }))}
             onPreview={(k, hex) => setColor(k, hex, true)}
             onCommit={history.commit}
             onSet={(k, hex) => setColor(k, hex)}
@@ -657,19 +717,13 @@ function Studio({ product: baseProduct, initial }: { product: Product; initial: 
           />
         )
       case 'garis':
-        return (
-          <SeamPanel
-            seams={seams}
-            colors={shownColors}
-            onSeam={setSeam}
-            onCommit={history.commit}
-            onPickColor={(key) => {
-              setColorPick(key)
-              setTool('warna')
-              setSheet((s) => (s ? 'warna' : s))
-            }}
-          />
-        )
+        return seamPanel()
+      case 'potong':
+        return model?.cuts ? (
+          <CutPanel model={model} cuts={d.cuts} actions={cuts} colors={shownColors} bisColor={shirt.shirt?.bis.color ?? bodyColor} prices={product.cutPrices ?? {}} note={pocketNote} onFace={setSide}>
+            {seams.length > 0 && seamPanel('Sambungan mendatar bawaan bajunya, juga membagi potongan warnanya.')}
+          </CutPanel>
+        ) : null
       case 'pita':
         if (model && vest.vest)
           return (
@@ -687,15 +741,17 @@ function Studio({ product: baseProduct, initial }: { product: Product; initial: 
               }}
             />
           )
-        return reflective ? (
+        return reflective || shirt.shirt ? (
           <PitaPanel
-            reflective={{
-              value: reflective,
-              price: { ring: product.reflectivePrice ?? 0, piece: product.reflectivePiecePrice ?? 0 },
-              onChange: setReflective,
-              onCommit: history.commit,
-              pieces: tapeList(false),
-            }}
+            reflective={
+              reflective && {
+                value: reflective,
+                price: { ring: product.reflectivePrice ?? 0, piece: product.reflectivePiecePrice ?? 0 },
+                onChange: setReflective,
+                onCommit: history.commit,
+                pieces: tapeList(false),
+              }
+            }
             cloth={
               shirt.shirt
                 ? {
@@ -718,8 +774,9 @@ function Studio({ product: baseProduct, initial }: { product: Product; initial: 
             pockets={pockets}
             selected={pocket}
             colors={shownColors}
+            cutColors={!!d.cuts?.warna.length}
             ready={ready}
-            note={pocketNote}
+            note={pocketNote || cuts.waiting}
             changed={wideChoice(model) ? !samePockets(pockets.list, model.pockets!.list) : !!d.pockets}
             cost={(list) => pocketCostPerPcs(product, { pockets: { ...pockets, list } })}
             onSelect={(id) => {
@@ -791,10 +848,22 @@ function Studio({ product: baseProduct, initial }: { product: Product; initial: 
     }
   }
 
-  const TOOLS = ALL_TOOLS.filter((t) => (t.key === 'model' ? !!vest.vest || !!shirt.shirt : t.key === 'garis' ? seams.length > 0 : t.key === 'pita' ? !!reflective || !!vest.vest : t.key === 'saku' ? !!pockets : t.key === 'bis' ? !!bis : true))
+  const taped = !!reflective || !!vest.vest
+  const has: Record<Tool, boolean> = {
+    model: !!vest.vest || !!shirt.shirt,
+    warna: true,
+    garis: seams.length > 0 && !model?.cuts, // kemeja: garis jahitannya ada di menu Potong
+    potong: !!model?.cuts,
+    pita: taped || !!shirt.shirt,
+    saku: !!pockets,
+    bis: !!bis,
+    desain: true,
+  }
+  const TOOLS = ALL_TOOLS.filter((t) => has[t.key]).map((t) => (t.key === 'pita' && !taped ? { ...t, label: 'Bis', icon: Spline } : t))
 
-  /** Menu lain dibuka: pilihan bagian warna & kabar dari menu sebelumnya tidak ikut terbawa. */
-  const leaveMenu = () => {
+  /** Menu lain dibuka: alat potong, pilihan bagian warna & kabar dari menu sebelumnya tidak ikut terbawa. */
+  const leaveMenu = (to: Tool) => {
+    if (to !== 'potong') cuts.stop()
     setColorPick(undefined)
     setPocketNote('')
   }
@@ -809,7 +878,7 @@ function Studio({ product: baseProduct, initial }: { product: Product; initial: 
             <button
               key={t.key}
               onClick={() => {
-                leaveMenu()
+                leaveMenu(t.key)
                 setTool(t.key)
               }}
               aria-pressed={tool === t.key}
@@ -865,8 +934,15 @@ function Studio({ product: baseProduct, initial }: { product: Product; initial: 
         {/* Panggung: di HP pilihan lengan & sisi menumpang di atas kanvas, jadi kanvas 3D memakai seluruh tinggi yang tersisa */}
         <div className="relative flex min-h-0 flex-1 flex-col">
 
-        {/* Pilihan lengan (kaos, PDH): satu-satunya pilihan model di kanvas */}
-        {sleeves.length > 1 && (
+        {/* Selama alat potong dipakai, bilahnya menempati tempat pilihan lengan */}
+        {cuts.tool && (
+          <div className="pointer-events-none absolute inset-x-0 top-1 z-10 flex justify-center px-2 lg:static lg:z-10 lg:pt-2">
+            <CutBar actions={cuts} note={pocketNote} />
+          </div>
+        )}
+
+        {/* Pilihan lengan (kaos, PDH, kemeja): satu-satunya pilihan model di kanvas */}
+        {sleeves.length > 1 && !cuts.tool && (
           <div className={cn('pointer-events-none absolute inset-x-0 top-1 z-10 flex justify-center px-3 lg:static lg:pt-2', sheet && 'max-lg:hidden')}>
             <div role="radiogroup" aria-label="Lengan" className="pointer-events-auto flex rounded-full border border-foreground/10 bg-background/80 p-1 backdrop-blur">
               {sleeves.map((s) => {
@@ -877,6 +953,8 @@ function Studio({ product: baseProduct, initial }: { product: Product; initial: 
                     key={s}
                     role="radio"
                     aria-checked={on}
+                    aria-label={SLEEVE_LABEL[s]}
+                    title={SLEEVE_LABEL[s]}
                     disabled={!!model?.shirt && !ready}
                     onClick={() => setSleeve(s)}
                     className={cn(
@@ -884,7 +962,7 @@ function Studio({ product: baseProduct, initial }: { product: Product; initial: 
                       on ? 'bg-foreground text-background' : 'text-foreground/60 hover:text-foreground',
                     )}
                   >
-                    {SLEEVE_LABEL[s]}
+                    {(sleeves.length > 3 ? SLEEVE_SHORT : SLEEVE_LABEL)[s]}
                     {extra > 0 && <span className={cn('ml-1 tabular-nums', on ? 'text-background/60' : 'text-foreground/40')}>+{rupiah(extra).replace('Rp ', '')}</span>}
                   </button>
                 )
@@ -899,6 +977,8 @@ function Studio({ product: baseProduct, initial }: { product: Product; initial: 
               product={product}
               model={product.model3d}
               side={side}
+              turn={view.turn}
+              closeUp={view.closeUp}
               colors={d.colors}
               seams={d.seams}
               reflective={d.reflective}
@@ -915,6 +995,8 @@ function Studio({ product: baseProduct, initial }: { product: Product; initial: 
               }
               vest={d.vest}
               shirt={d.shirt}
+              cuts={d.cuts}
+              onCuts={(from, now) => history.amend((prev) => (prev.cuts === from ? { ...prev, cuts: now } : prev))}
               loading={options.loading}
               onSyncing={setSyncing}
               onSettled={shirt.settle}
@@ -933,7 +1015,7 @@ function Studio({ product: baseProduct, initial }: { product: Product; initial: 
               onDropFiles={onUpload}
               draft={history.previewing}
               className="flex-1"
-              hintClassName={sleeves.length > 1 ? 'top-11 lg:top-2' : undefined}
+              hintClassName={cuts.tool ? 'hidden' : sleeves.length > 1 && !sheet ? 'top-11 lg:top-2' : undefined}
             />
           </Suspense>
         ) : (
@@ -963,7 +1045,7 @@ function Studio({ product: baseProduct, initial }: { product: Product; initial: 
                 <button
                   key={s}
                   onClick={() => {
-                    setSide(s)
+                    setSide(s, true)
                     if (selected?.side !== s) setSelectedId(null)
                   }}
                   className={cn(
@@ -1055,7 +1137,7 @@ function Studio({ product: baseProduct, initial }: { product: Product; initial: 
             <button
               key={t.key}
               onClick={() => {
-                leaveMenu()
+                leaveMenu(t.key)
                 setSheet(sheet === t.key ? null : t.key)
               }}
               aria-pressed={sheet === t.key}

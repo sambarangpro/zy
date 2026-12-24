@@ -1,5 +1,5 @@
 // Lembar cetak: SPK (untuk produksi) atau Invoice (untuk pelanggan).
-import type { DesignPreview } from './useDesignPreviews'
+import { useCutMap, type DesignPreview } from './useDesignPreviews'
 import { createPortal } from 'react-dom'
 import { useEffect } from 'react'
 import { Printer, X } from 'lucide-react'
@@ -8,7 +8,8 @@ import { ZyLogo } from '@/components/brand/ZyLogo'
 import { Button, Chip } from '@/components/ui/button'
 import { productLabel, SIDE_LABEL, type Product } from '@/lib/catalog'
 import { finishNotes, techniqueLabel, type Design } from '@/lib/design'
-import { activeSeams, pitaText, reflectiveText } from '@/lib/model3d'
+import { cutTexts } from '@/lib/cuts'
+import { activeSeams, cm, pitaText, reflectiveText } from '@/lib/model3d'
 import { bisText, pocketTexts } from '@/lib/pockets'
 import { modelTexts } from '@/lib/shirt'
 import { colorGroups, colorName } from '@/lib/colorGroups'
@@ -49,6 +50,10 @@ export function PrintSheet({ mode, onMode, onClose, number, product, design, ord
   const names = order.names.filter((n) => n.name.trim())
   const layers = design.layers.filter((l) => !l.hidden)
   const spk = mode === 'spk'
+  const map = useCutMap(product, design, spk)
+  const cuts = cutTexts(product.model3d, design.cuts)
+  // Lembar produksi: potongan warnanya diuraikan di petanya sendiri
+  const choices = modelTexts(product.model3d, design).filter((t) => !map || !cuts.includes(t))
 
   return createPortal(
     <div className="fixed inset-0 z-[120] flex flex-col bg-foreground/40 backdrop-blur-sm animate-in fade-in duration-200">
@@ -60,8 +65,15 @@ export function PrintSheet({ mode, onMode, onClose, number, product, design, ord
           Invoice
         </Chip>
         <div className="ml-auto flex gap-2">
-          <Button size="sm" onClick={() => window.print()}>
-            <Printer /> Cetak / simpan PDF
+          <Button size="sm" disabled={map === undefined} onClick={() => window.print()}>
+            <Printer />
+            {map === undefined ? (
+              'Menyiapkan…'
+            ) : (
+              <span>
+                Cetak<span className="max-sm:hidden"> / simpan PDF</span>
+              </span>
+            )}
           </Button>
           <Button variant="ghost" size="icon-sm" aria-label="Tutup" onClick={onClose}>
             <X />
@@ -127,12 +139,15 @@ export function PrintSheet({ mode, onMode, onClose, number, product, design, ord
                   </div>
                 </div>
               ))}
-              {activeSeams(product.model3d, design).map((g) => (
-                <p key={g.side} className="flex items-center gap-2">
-                  <span className="inline-block h-px w-3 bg-neutral-500" />
-                  Garis {g.label.toLowerCase()} {g.text}
-                </p>
-              ))}
+              {activeSeams(product.model3d, design).map(
+                (g) =>
+                  g.text && (
+                    <p key={g.side} className="flex items-center gap-2">
+                      <span className="inline-block h-px w-3 bg-neutral-500" />
+                      Garis {g.label.toLowerCase()} {g.text}
+                    </p>
+                  ),
+              )}
               {reflectiveText(design.reflective, design.layers) && (
                 <p className="flex items-center gap-2">
                   <span className="inline-block size-3 rounded-full border border-neutral-300 bg-[linear-gradient(135deg,#d9dadc,#9ea1a6)]" />
@@ -145,7 +160,7 @@ export function PrintSheet({ mode, onMode, onClose, number, product, design, ord
                   {bisText(product.model3d, design)}
                 </p>
               )}
-              {modelTexts(product.model3d, design).map((t) => (
+              {choices.map((t) => (
                 <p key={t} className="mt-0.5 break-inside-avoid">
                   – {t}
                 </p>
@@ -270,6 +285,44 @@ export function PrintSheet({ mode, onMode, onClose, number, product, design, ord
               <div key={i}>{r && <p className="border-t border-neutral-300 pt-10">{r}</p>}</div>
             ))}
           </div>
+
+          {/* Lampiran untuk bagian potong, di halaman sendiri */}
+          {map && (
+            <Info title={`Peta potongan warna · No. ${number}`} className="mt-8 break-before-page print:mt-0">
+              <p className="text-neutral-600">
+                Pola dilihat dari luar. Garis biru = garis potong. Kotak bantu 5 cm, dihitung dari garis tengah{map.rows[0]?.some((p) => p.pola === 'depan' || p.pola === 'belakang') && ' dan titik leher'}. Ukuran potongan = lebar × tinggi terluar, tanpa kampuh.
+              </p>
+              {map.rows.map((row, i) => (
+                <div key={i} className={`flex flex-wrap items-end justify-center gap-x-[5mm] gap-y-4 ${i ? 'mt-4' : 'mt-3'}`}>
+                  {row.map((p) => (
+                    <figure key={p.pola} className="max-w-full break-inside-avoid text-center" style={{ width: `${p.widthMm}mm` }}>
+                      <img src={p.src} alt="" className="block h-auto w-full" />
+                      <figcaption className="mt-1 text-[9px] tracking-widest text-neutral-500 uppercase">{p.label}</figcaption>
+                    </figure>
+                  ))}
+                </div>
+              ))}
+              <div className="mt-4 columns-2 gap-6 sm:columns-3">
+                {map.pieces.map((r) => (
+                  <p key={r.nomor} className="flex break-inside-avoid items-start gap-2 border-b border-neutral-100 py-1">
+                    <span className="mt-[3px] inline-block size-3 shrink-0 rounded-full border border-neutral-300" style={{ background: r.warna }} />
+                    <b className="tabular-nums">{r.nomor}.</b>
+                    <span className="min-w-0">
+                      {r.nama}
+                      <span className="block text-neutral-600 tabular-nums">
+                        {cm(r.w).replace(' cm', '')} × {cm(r.h)} · {r.warna.toUpperCase()}
+                      </span>
+                    </span>
+                  </p>
+                ))}
+              </div>
+              {map.notes.map((t) => (
+                <p key={t} className="mt-1 break-inside-avoid">
+                  – {t}
+                </p>
+              ))}
+            </Info>
+          )}
         </div>
       </div>
     </div>,

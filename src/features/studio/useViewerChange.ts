@@ -1,5 +1,5 @@
 // ==========================================================
-// Mengubah pilihan model (rompi, PDH) dari menu Studio. Tiap perubahan dijalankan di penampil 3D dulu
+// Mengubah pilihan model (rompi, PDH, kemeja) dari menu Studio. Tiap perubahan dijalankan di penampil 3D dulu
 // (dialah yang menggeser saku, celah & pita supaya tidak bertabrakan), lalu hasilnya disalin ke desain
 // sebagai satu langkah Urungkan. Dipakai useVest dan useShirt.
 // ==========================================================
@@ -131,7 +131,7 @@ export function useViewerChange({
     else done()
   }
 
-  // ---------- Sama untuk rompi dan PDH ----------
+  // ---------- Sama untuk rompi, PDH & kemeja ----------
   const setVent = (p: VentPatch, live = false) => {
     if (!live) onFace('back')
     const run = (v: Viewer3D) => v.setVentilasi?.(p)

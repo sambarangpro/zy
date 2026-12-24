@@ -169,7 +169,15 @@ export type SavedBis = Partial<DesignBis> & { pockets?: boolean; pocketShape?: B
 // ---------------------------------------------------------------
 // Saku yang bisa dipilih & digeser (jas almamater, rompi, PDH). Isi `list` sama dengan getSaku() di penampilnya.
 // ---------------------------------------------------------------
-export type PocketColorKey = 'saku' | 'tutup' | 'kancing' | 'besi' | 'ritsleting'
+/** `saku2`, `saku3`, `tutup2` = warna kedua & ketiga kain saku / tutupnya (kemeja). */
+export type PocketColorKey = 'saku' | 'saku2' | 'saku3' | 'tutup' | 'tutup2' | 'kancing' | 'besi' | 'ritsleting'
+/** Sambungan dua warna kain: letaknya (0–100% dari bagiannya) & kemiringannya (derajat: 0 tegak, ±90 mendatar). */
+export interface Join {
+  letak: number
+  miring: number
+}
+/** Sambungan warna kedua & ketiga kain saku, dan warna kedua tutupnya. */
+export type PocketJoin = 'saku' | 'saku3' | 'tutup'
 export interface PocketEntry {
   id: number
   jenis: string
@@ -185,8 +193,14 @@ export interface PocketEntry {
   /** Ukuran sendiri (cm); null = ukuran normal. */
   lebar: number | null
   tinggi: number | null
+  /** Kemeja, saku bibir: tinggi sisi luarnya bila beda dari sisi dalam (cm). */
+  tinggiLuar?: number | null
   /** Warna khusus saku ini; null = ikut warna umum. */
   warna: Partial<Record<PocketColorKey, string>> | null
+  /** Kemeja: letak sambungan pada saku yang berwarna lebih dari satu. */
+  sambungan?: Partial<Record<PocketJoin, Join>> | null
+  /** Kemeja: potongan warna badan menerus di saku ini, selama sakunya sewarna badan. */
+  ikutPotongan?: boolean
   /** Juga dipasang di sisi seberang, dicerminkan. */
   pasangan: boolean
   pola: string
@@ -211,7 +225,17 @@ export interface DesignPockets {
   list: PocketEntry[]
   areas: PocketArea[]
   /** Per id saku: jarak tepi dalam ke garis tengah & tepi bawah ke ujung bawah bajunya (cm). Saku di lengan: `top` = tepi atas dari puncak lengan. */
-  place: Record<string, { inner: number; bottom: number; top?: number }>
+  place: Record<string, { inner: number; bottom: number; top?: number; cloth?: PocketCloth }>
+}
+/** Ujung satu sambungan, diukur seperti memakai penggaris: di tepi atas / bawah = cm dari sisi dalam, di sisi dalam / luar = cm dari tepi bawah. */
+export interface JoinEnd {
+  tepi: 'atas' | 'bawah' | 'dalam' | 'luar'
+  cm: number
+}
+/** Saku yang kainnya lebih dari satu warna: ukuran jadi tiap potongannya (tanpa kampuh) dan letak kedua ujung tiap sambungannya. */
+export interface PocketCloth {
+  pieces: { key: PocketColorKey; hex: string | null; w: number; h: number }[]
+  joins: Partial<Record<PocketJoin, JoinEnd[]>>
 }
 
 // ---------------------------------------------------------------
@@ -273,7 +297,7 @@ export interface DesignVest {
 }
 
 // ---------------------------------------------------------------
-// Pilihan PDH (penampil pdh3d.js 6.4). Bentuk isinya sama dengan getter di penampilnya.
+// Pilihan PDH (penampil pdh3d.js 6.4) & kemeja (kemeja3d.js 1.3). Bentuk isinya sama dengan getter di penampilnya.
 // ---------------------------------------------------------------
 /** Lidah kain kecil berkancing di punggung (seragam petugas keamanan). */
 export interface BackFlap {
@@ -293,19 +317,81 @@ export interface ClothBis {
   placements: Record<ReflectivePlacement, boolean>
   widthCm: number
   color: string
+  /** Kemeja: warna kedua (null = satu warna) dan sambungannya. `cermin` = kiri & kanan dada bercermin, `letakLengan` = letak sambungan di bis lengan (%). */
+  color2?: string | null
+  sambungan?: Join & { cermin: boolean; letakLengan: number }
 }
+/** Kemeja: ujung bawah melengkung / lurus, dipanjangkan sekian cm, dan belahan di kedua samping (0 = tanpa). */
+export interface ShirtHem {
+  bentuk: 'lengkung' | 'lurus'
+  tambahCm: number
+  belahanCm: number
+  /** Hitungan penampil untuk pesanan: panjang jadi dari bahu, dan kancing ketujuh bila dipanjangkan cukup jauh. */
+  panjangCm: { depan: number; belakang: number; sisi: number }
+  kancingTambahan: boolean
+}
+/** Pilihan kemeja & PDH. Yang bertanda tanya hanya ada di salah satunya (PDH: lidah & ventilasi; kemeja: ujung bawah). */
 export interface DesignShirt {
   /** Bahan yang dipilih (id di FABRICS); kosong = belum dipilih di Studio, ikut halaman pesanan. */
   bahan?: string
   kerah: string
   /** Hanya kerah yang tingginya bisa diatur (cm). */
   tinggiKerah: number | null
-  lidahBahu: boolean
-  ventilasi: DesignVest['ventilasi']
-  lidahPunggung: BackFlap
+  lidahBahu?: boolean
+  ventilasi?: DesignVest['ventilasi']
+  lidahPunggung?: BackFlap
   bis: ClothBis
+  ujung?: ShirtHem
   /** Hitungan penampil untuk pesanan: celah ventilasi digeser masuk / turun sekian cm supaya tidak tertutup pita. */
-  hitung: { celahMasuk: number; celahTurun: number }
+  hitung?: { celahMasuk: number; celahTurun: number }
+}
+
+// ---------------------------------------------------------------
+// Potongan warna: badan & lengan dibagi garis potong, tiap bidang di antaranya satu potongan kain dengan warna sendiri.
+// `garis` & `warna` sama dengan getPotongan() di penampil; dipakai model mana pun yang penampilnya mendukung (Model3DSpec.cuts).
+// ---------------------------------------------------------------
+/** Titik garis potong di atlas (cm); angka ketiga 1 = sudut tajam. */
+export type CutPoint = [number, number] | [number, number, 1]
+/** Bis kain di sepanjang satu garis potong. */
+export interface CutPiping extends Join {
+  lebarCm: number
+  warna: string
+  warna2: string | null
+}
+export interface CutLine {
+  id: number
+  pola: string
+  titik: CutPoint[]
+  tertutup: boolean
+  /** Juga di sisi seberang (kiri & kanan). */
+  cermin: boolean
+  /** Garis yang sampai di jahitan samping diteruskan ke sisi badan di baliknya. */
+  terus: boolean | 'otomatis'
+  jahit: 'tindas' | 'tanpa'
+  bis: CutPiping | null
+  /** Bagian dari bentuk siap pakai ini. */
+  bentuk?: string
+}
+/** Warna satu potongan, dikenali dari satu titik di dalamnya. */
+export interface CutColor {
+  pola: string
+  x: number
+  y: number
+  warna: string
+  bentuk?: string
+}
+export interface DesignCuts {
+  garis: CutLine[]
+  warna: CutColor[]
+  /** Hitungan penampil untuk harga, pesanan & lembar produksi, agar halamannya tidak perlu memuat 3D. */
+  hasil: {
+    /** Potongan yang berwarna sendiri: ukuran terluar tanpa kampuh (cm). */
+    kain: { nomor: number; nama: string; warna: string; w: number; h: number }[]
+    /** Garis buatan sendiri satu per satu; garis dari satu bentuk siap pakai digabung. */
+    garis: { nama: string; panjangCm: number; bis: CutPiping | null }[]
+    /** Catatan untuk penjahit (potongan terlalu sempit, lekukan terlalu tajam). */
+    catatan: string[]
+  }
 }
 
 export interface Design {
@@ -314,18 +400,20 @@ export interface Design {
   layers: DesignLayer[]
   /** Hanya model 3D yang punya garis jahitan badan; warna bagian atas ada di colors.yoke_depan / yoke_belakang. */
   seams?: Partial<Record<'depan' | 'belakang', DesignSeam>>
-  /** Pilihan lengan ('gulung' | 'pendek' | '34' | 'panjang'); kosong = lengan bawaan produk. */
+  /** Pilihan lengan ('tanpa_manset' | 'gulung' | 'pendek' | '34' | 'panjang'); kosong = lengan bawaan produk. */
   sleeve?: string
   /** Hanya PDH: pita reflektif; kosong = tanpa pita. */
   reflective?: DesignReflective
   /** Hanya jas almamater: bis tepi; kosong = tanpa bis. */
   bis?: SavedBis
-  /** Jas, rompi & PDH: saku yang sudah diubah pelanggan; kosong = susunan awal modelnya. */
+  /** Jas, rompi, PDH & kemeja: saku yang sudah diubah pelanggan; kosong = susunan awal modelnya. */
   pockets?: DesignPockets
   /** Hanya rompi: kain, kerah, ritsleting/kancing, kupluk, ventilasi, pita, …; kosong = bawaan. */
   vest?: DesignVest
-  /** Hanya PDH: bahan, kerah, lidah bahu, ventilasi, lidah punggung, bis kain; kosong = bawaan. */
+  /** PDH & kemeja: bahan, kerah, bis kain, dan pilihan khususnya masing-masing; kosong = bawaan. */
   shirt?: DesignShirt
+  /** Potongan warna badan & lengan; kosong = tanpa. */
+  cuts?: DesignCuts
   updatedAt: number
 }
 

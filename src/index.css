@@ -141,6 +141,12 @@
   }
 }
 
+/* Petunjuk alat potong di Studio: terbaca dulu, lalu memudar supaya bajunya tidak tertutup terus */
+@keyframes cut-hint {
+  0%, 85% { opacity: 1; }
+  100% { opacity: 0; visibility: hidden; }
+}
+
 @utility no-scrollbar {
   scrollbar-width: none;
   &::-webkit-scrollbar {
@@ -193,22 +199,25 @@
   background: oklch(0.7 0.008 85);
 }
 
-/* Cetak SPK / Invoice: hanya lembar #print-sheet yang dicetak */
+/* Cetak SPK / Invoice: hanya lembar #print-sheet yang dicetak. Pembungkusnya dibuat mengalir biasa, supaya halaman kedua dst. ikut tercetak */
 @media print {
   @page {
     size: A4;
     margin: 10mm;
   }
-  body * {
-    visibility: hidden;
+  :has(#print-sheet) > :not(:has(#print-sheet), #print-sheet) {
+    display: none !important;
   }
-  #print-sheet,
-  #print-sheet * {
-    visibility: visible;
+  :has(#print-sheet) {
+    position: static !important;
+    display: block !important;
+    overflow: visible !important;
+    padding: 0 !important;
+    background: none !important;
+    backdrop-filter: none !important;
+    animation: none !important;
   }
   #print-sheet {
-    position: absolute;
-    inset: 0 auto auto 0;
     width: 100%;
     max-width: none;
     /* Tepi kertas sudah dari @page: tanpa tepi ganda, gambar desain lebih besar */

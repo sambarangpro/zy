@@ -1,7 +1,9 @@
 import { useEffect, useState } from 'react'
 import type { ViewSide } from '@/types'
 import type { Product } from '@/lib/catalog'
+import { cutsOf } from '@/lib/cuts'
 import type { Design } from '@/lib/design'
+import type { CutMap } from '@/features/studio/cutMap'
 import { renderSides } from '@/features/studio/exportSheet'
 
 export interface DesignPreview {
@@ -38,6 +40,25 @@ export function useDesignPreviews(product: Product | undefined, design: Design |
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [product, key, height])
   return previews
+}
+
+/** Peta potongan warna untuk SPK: null = desainnya tanpa potongan warna (atau petanya gagal dibuat), undefined = masih disiapkan. */
+export function useCutMap(product: Product, design: Design, wanted: boolean) {
+  const model = product.model3d
+  const needed = wanted && !!cutsOf(model, design.cuts)
+  const [map, setMap] = useState<CutMap | null>()
+  useEffect(() => {
+    if (!needed) return
+    let alive = true
+    import('@/features/studio/render3d')
+      .then((m) => m.render3DCutMap(model!, design))
+      .catch(() => null)
+      .then((m) => alive && setMap(m))
+    return () => {
+      alive = false
+    }
+  }, [needed, model, design])
+  return needed ? map : null
 }
 
 /** Pangkas tepi kosong (transparan atau sewarna latar di pojok), sisakan sedikit ruang. */

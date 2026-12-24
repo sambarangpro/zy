@@ -1,10 +1,10 @@
 // ==========================================================
-// Mengubah saku lewat penampil 3D (jas almamater, rompi, PDH). Penampil yang menentukan letak sahnya
+// Mengubah saku lewat penampil 3D (jas almamater, rompi, PDH, kemeja). Penampil yang menentukan letak sahnya
 // (tidak menabrak saku lain, lapel, kancing, atau jahitan); hasilnya disalin ke desain.
 // ==========================================================
-import type { DesignLayer, DesignPockets, PocketEntry } from '@/lib/design'
-import { cmToLayer, layerCm, POLA_SIDE, polaFor, polaWidth, sidePolaOf, type Model3DSpec, type PocketSpot, type Viewer3D } from '@/lib/model3d'
-import { isArm, pocketSide } from '@/lib/pockets'
+import type { DesignLayer, DesignPockets, PocketCloth, PocketEntry } from '@/lib/design'
+import { cmToLayer, layerCm, POLA_SIDE, polaFor, polaWidth, sidePolaOf, type Model3DSpec, type PocketSpot, type Pola, type Viewer3D } from '@/lib/model3d'
+import { isArm, pocketSide, usedExtraColors } from '@/lib/pockets'
 
 const round = (v: number, d = 100) => Math.round(v * d) / d
 
@@ -20,6 +20,27 @@ export const near = (a: unknown, b: unknown): boolean => {
 /** Susunan sakunya sama; nomor sakunya boleh lain (penampil memberi nomor baru saat kembali ke susunan awal). */
 export const samePockets = (a: PocketEntry[], b: PocketEntry[]) => near(a.map((e) => ({ ...e, id: 0 })), b.map((e) => ({ ...e, id: 0 })))
 
+/** Ujung bawah baju (cm di atlas) tepat di bawah titik x. Kemeja: menurut ujung bawah yang sedang dipakai; model lain: dasar polanya. */
+function hemAt(v: Viewer3D, model: Model3DSpec, pola: Pola, x: number) {
+  const [, top, , height] = model.info.pola[pola]!.rect_cm
+  const edge = v.getGarisPola?.()[pola] ?? []
+  let y = 0
+  edge.forEach(([a, b], i) => {
+    const [c, d] = edge[(i + 1) % edge.length]!
+    if ((a - x) * (c - x) <= 0 && a !== c) y = Math.max(y, b + ((d - b) * (x - a)) / (c - a))
+  })
+  return y || top + height
+}
+
+/** Kain saku yang disambung dari beberapa warna: ukuran tiap potongan & letak sambungannya, untuk penjahit. */
+function pocketCloth(model: Model3DSpec, e: PocketEntry, spot: PocketSpot): PocketCloth | undefined {
+  if (!spot.potongan || !usedExtraColors(model, e).length) return undefined
+  return {
+    pieces: spot.potongan.map((p) => ({ key: p.kunci, hex: e.warna?.[p.kunci] ?? null, w: round(p.lebarCm, 10), h: round(p.tinggiCm, 10) })),
+    joins: Object.fromEntries(Object.entries(spot.ukur ?? {}).map(([k, ends]) => [k, ends.map((q) => ({ tepi: q.tepi, cm: round(q.cm, 10) }))])),
+  }
+}
+
 /** Susunan saku yang sedang terpasang di penampil, beserta titik cetak & jarak jahitnya, untuk disimpan di desain. */
 export function snapshotPockets(v: Viewer3D, model: Model3DSpec): DesignPockets {
   const list = v.getSaku?.() ?? []
@@ -28,12 +49,14 @@ export function snapshotPockets(v: Viewer3D, model: Model3DSpec): DesignPockets 
     const spot = v.letakSaku?.(e.id)[0]
     const pola = spot && model.info.pola[spot.pola]
     if (!spot || !pola) continue
-    const [, top, , height] = pola.rect_cm
+    const top = pola.rect_cm[1]
     const ys = spot.ruang.map(([, y]) => y)
+    const cloth = pocketCloth(model, e, spot)
     place[e.id] = {
       inner: round(Math.min(...spot.ruang.map(([x]) => Math.abs(x - (pola.garis_tengah_x_cm ?? 0)))), 10),
-      bottom: round(top + height - Math.max(...ys), 10),
+      bottom: round(hemAt(v, model, spot.pola, spot.x) - Math.max(...ys), 10),
       ...(isArm(spot.pola) ? { top: round(Math.min(...ys) - top, 10) } : {}),
+      ...(cloth ? { cloth } : {}),
     }
   }
   const areas = (v.getAreaCetak?.() ?? []).map((a) => ({ ...a, x_cm: round(a.x_cm), y_cm: round(a.y_cm), w_cm: round(a.w_cm), h_cm: round(a.h_cm) }))
@@ -45,7 +68,7 @@ export function applyPockets(v: Viewer3D, model: Model3DSpec, pockets?: DesignPo
   if (!model.pockets || !v.setSaku || !v.getSaku) return
   const { list } = pockets ?? model.pockets
   if (near(v.getSaku(), list)) return
-  // PDH: susunan awal juga dikirim sebagai daftar, supaya nomor sakunya tetap
+  // PDH & kemeja: susunan awal juga dikirim sebagai daftar, supaya nomor sakunya tetap
   v.setSaku(pockets || model.shirt ? list : null)
 }
 

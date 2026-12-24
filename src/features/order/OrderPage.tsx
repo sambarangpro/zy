@@ -56,6 +56,7 @@ function OrderForm({ product, design, onDesign, order, setOrder }: { product: Pr
   const vest = vestOf(product.model3d, design.vest)
   const shirt = shirtOf(product.model3d, design.shirt)
   const choices = modelTexts(product.model3d, design)
+  const seams = activeSeams(product.model3d, design).filter((g) => g.text)
   const wanted = designFabric(product, design) ?? order.fabricId
   const fabricId = fabrics.some((f) => f.id === wanted) ? wanted! : fabrics[0]!.id
   const fabric = fabrics.find((f) => f.id === fabricId)!
@@ -132,7 +133,7 @@ function OrderForm({ product, design, onDesign, order, setOrder }: { product: Pr
                   ))}
                 </div>
                 <div className="flex flex-wrap gap-1.5">
-                  {activeSeams(product.model3d, design).map((g) => (
+                  {seams.map((g) => (
                     <span key={g.side} className="inline-flex items-center gap-1.5 rounded-full border border-border bg-card px-2.5 py-1 text-xs">
                       Garis {g.label.toLowerCase()} {g.text}
                     </span>
@@ -438,7 +439,7 @@ function buildMessage({ product, design, order, sizes, q, fabricName, number }: 
   lines.push('Warna:')
   for (const g of colorGroups(product, design)) lines.push(`• ${colorName(g)}: ${g.parts.join(', ')}`)
   for (const e of q.extras) lines.push(`${e.label}: +${rupiah(e.price)}/pcs`)
-  for (const g of activeSeams(product.model3d, design)) lines.push(`Garis ${g.label.toLowerCase()}: ${g.text}`)
+  for (const g of activeSeams(product.model3d, design)) if (g.text) lines.push(`Garis ${g.label.toLowerCase()}: ${g.text}`)
   const pita = reflectiveText(design.reflective, design.layers)
   if (pita) lines.push(pita)
   const bis = bisText(product.model3d, design)

@@ -1,5 +1,5 @@
 // ==========================================================
-// Mesin gambar 3D: lapisan desain → kanvas atlas model (kaos / PDH / jas / rompi), dan tangkapan
+// Mesin gambar 3D: lapisan desain → kanvas atlas model (kaos / PDH / kemeja / jas / rompi), dan tangkapan
 // layar tiap sisi (unduhan & pratinjau pesanan) lewat penampil tersembunyi.
 // Dipakai Stage3D (layar), exportSheet, dan Dasbor Admin, jadi hasilnya sama.
 // ==========================================================
@@ -8,6 +8,8 @@ import type { Product } from '@/lib/catalog'
 import { layerAspect, stitchColorsOf, type Design, type DesignLayer, type DesignVest, type ImageBlend, type StitchColor, type TextLayer } from '@/lib/design'
 import { assetUrl } from '@/lib/assets'
 import { bisOf, clipPola, layerCm, polaFor, seamInfo, SEAM_SIDES, SIDE_VIEW, slotColors, YOKE_KEY, type Model3DSpec, type SleeveId, type View3D, type Viewer3D } from '@/lib/model3d'
+import { drawCutMap } from './cutMap'
+import { applyCuts } from './cutOps'
 import { applyPockets } from './pocketOps'
 import { applyShirt, shirtStart, type ShirtDesign } from './shirtOps'
 import { applyVest, vestStart } from './vestOps'
@@ -20,7 +22,7 @@ export interface ViewerOptions {
   hanger?: 'auto' | false
   /** Pop-up Koleksi: baju 3D seukuran frame 360 (lihat RackPage). */
   hangerFit?: { garmentHeight: number; garmentTop?: number; top?: number }
-  /** Rompi & PDH: kerah, kupluk, saku, … desain ini langsung dimuat (kosong = susunan awal). */
+  /** Rompi, PDH & kemeja: kerah, kupluk, saku, potongan warna, … desain ini langsung dimuat (kosong = susunan awal). */
   start?: Pick<Design, 'vest'> & ShirtDesign
 }
 
@@ -43,9 +45,17 @@ export async function createViewer(container: HTMLElement, model: Model3DSpec, {
     const { createPDH3D } = await import('@/lib/pdh3d')
     return createPDH3D(container, { ...common, ...shirtStart(model, start) })
   }
+  if (model.viewer === 'kemeja') {
+    const { createKemeja3D } = await import('@/lib/kemeja3d')
+    const { hanger: _h, hangerFit: _f, ...rest } = common
+    // Kanvas yang berubah ukuran diurus keepFraming(), sama dengan produk lain
+    const v = await createKemeja3D(container, { ...rest, bingkaiOtomatis: false, bingkai: container.clientWidth < container.clientHeight * 0.75 ? 0.72 : 0.64, ...shirtStart(model, start) })
+    applyCuts(v, model, start ?? {})
+    return v
+  }
   const { createKaos3D } = await import('@/lib/kaos3d')
   // Model (O-neck / raglan) dari produknya, lengan dari desain; JSON tiap pilihan dimuat modul dari baseUrl
-  const v: Viewer3D = await createKaos3D(container, { ...common, model: model.kaosModel ?? 'kaos', sleeve: (model.sleeve ?? 'pendek') as Exclude<SleeveId, 'gulung'> })
+  const v: Viewer3D = await createKaos3D(container, { ...common, model: model.kaosModel ?? 'kaos', sleeve: (model.sleeve ?? 'pendek') as Exclude<SleeveId, 'gulung' | 'tanpa_manset'> })
   // Samakan dengan PDH: klik kanan / Shift + seret / dua jari = geser kanvas (titik pusat tetap di sekitar kaos)
   const c = v.controls
   c.enablePan = true
@@ -59,7 +69,7 @@ export async function createViewer(container: HTMLElement, model: Model3DSpec, {
 }
 
 /**
- * Warna slot produk → bagian model, bis jas, lalu garis jahitan badan (PDH, rompi):
+ * Warna slot produk → bagian model, bis jas, lalu garis jahitan badan (PDH, rompi, kemeja):
  * sakelar & tinggi dari `seams`, warna bagian atas dari colors.yoke_* (kosong = ikut badan).
  */
 export function applyColors(v: Viewer3D, model: Model3DSpec, { colors, seams, bis, shirt }: Pick<Design, 'colors' | 'seams' | 'bis' | 'shirt'>) {
@@ -76,6 +86,10 @@ export function applyColors(v: Viewer3D, model: Model3DSpec, { colors, seams, bi
     const info = seamInfo(model, side)
     if (!info) continue
     const s = seams?.[side]
+    if (info.tetap) {
+      v.setSeam(side, { color: colors[YOKE_KEY[side]] ?? null })
+      continue
+    }
     v.setSeam(side, { on: s?.on ?? info.aktif_bawaan, heightCm: s?.heightCm ?? info.turun_cm.bawaan, color: colors[YOKE_KEY[side]] ?? null })
   }
 }
@@ -101,6 +115,7 @@ function setLevelView(v: Viewer3D & { setViewNow: (name: View3D) => void }, name
   const el = Math.asin(Math.max(-1, Math.min(1, front.y / (Math.hypot(front.x, front.y, front.z) || 1))))
   if (name === 'depan') return
   v.setViewNow(name)
+  if (name === 'belahan') return // tampak dekat: arah pustaka apa adanya
   const t = controls.target
   const x = camera.position.x - t.x
   const y = camera.position.y - t.y
@@ -456,6 +471,8 @@ async function dress(v: Viewer3D, model: Model3DSpec, design: ViewerOptions['sta
   if (model.vest) await applyVest(v, model, design.vest, design.pockets)
   else if (model.shirt) await applyShirt(v, model, design)
   else applyPockets(v, model, design.pockets)
+  // Warna potongannya disiapkan di latar; tanpa menunggu, bajunya terpotret masih polos
+  if (design.cuts) await v.siapkanPotong?.()
 }
 
 /** Tangkapan tampak depan tanpa desain (sampul kartu di Dasbor Admin). Hasil: data URL PNG. */
@@ -469,6 +486,17 @@ export function render3DFront(model: Model3DSpec, colors: Record<string, string>
     await viewNow(kaos, 'depan')
     const scale = height / (Math.max(1, box.clientHeight) * kaos.renderer.getPixelRatio())
     return kaos.screenshot({ scale })
+  })
+  queue = job.catch(() => null)
+  return job
+}
+
+/** Peta potongan warna desain ini untuk lembar produksi. */
+export function render3DCutMap(model: Model3DSpec, design: Design) {
+  const job = queue.then(async () => {
+    const { kaos } = await hiddenViewer(model, design)
+    await dress(kaos, model, design)
+    return drawCutMap(kaos, model, design)
   })
   queue = job.catch(() => null)
   return job

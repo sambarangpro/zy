@@ -1,18 +1,19 @@
 // ==========================================================
-// Pilihan PDH di menu Studio (lengan, bahan, kerah, lidah bahu, ventilasi, lidah punggung, bis kain):
+// Pilihan PDH & kemeja di menu Studio (lengan, bahan, kerah, lidah bahu, ventilasi, lidah punggung, ujung bawah, bis kain):
 // apa yang dijalankan di penampil 3D, dan kabar sesudahnya. Cara mencatatnya ke desain ada di useViewerChange.
 // ==========================================================
 import type { ViewSide } from '@/types'
-import { isPiece, type BackFlap, type ClothBis, type Design, type DesignLayer } from '@/lib/design'
-import { cm, modelVariant, type ItemId, type Model3DSpec, type SleeveId, type Viewer3D } from '@/lib/model3d'
+import { isPiece, type BackFlap, type ClothBis, type Design, type DesignLayer, type ShirtHem } from '@/lib/design'
+import { cm, modelVariant, type ItemId, type Model3DSpec, type SleeveId, type View3D, type Viewer3D } from '@/lib/model3d'
 import { shirtLook, shirtOf } from '@/lib/shirt'
+import { sameCuts } from './cutOps'
 import { near } from './pocketOps'
 import { snapshotModel } from './shirtOps'
 import type { finishVest } from './vestOps'
 import type { useHistory } from './useHistory'
-import { useViewerChange, type Outcome } from './useViewerChange'
+import { FITTED, lines, useViewerChange, type Outcome } from './useViewerChange'
 
-const unchanged = (now: Partial<Design>, d: Design) => near(now, { shirt: d.shirt, pockets: d.pockets })
+const unchanged = (now: Partial<Design>, d: Design) => near([now.shirt, now.pockets, now.cuts?.hasil], [d.shirt, d.pockets, d.cuts?.hasil]) && sameCuts(now.cuts, d.cuts)
 
 export function useShirt({
   viewer,
@@ -22,6 +23,7 @@ export function useShirt({
   history,
   syncing,
   onFace,
+  onCloseUp,
   onNote,
   onSelect,
 }: {
@@ -34,6 +36,8 @@ export function useShirt({
   /** Penampil sedang menyusul desain (Urungkan / Ulangi). */
   syncing: boolean
   onFace: (side: ViewSide) => void
+  /** Perlihatkan satu bagian dari dekat. */
+  onCloseUp: (side: ViewSide, view: View3D) => void
   onNote: (text: string) => void
   onSelect: (id: ItemId | null) => void
 }) {
@@ -51,7 +55,7 @@ export function useShirt({
     })
   }
   /** Bahan dari daftar harga; tampilan kainnya di 3D mengikuti (ripstop berkotak kecil). */
-  const setFabric = (id: string) => change((v) => (v.setKain?.(shirtLook(id)), true), { also: (prev) => ({ shirt: { ...(prev.shirt ?? model!.shirt!), bahan: id } }) })
+  const setFabric = (id: string) => change((v) => (v.setKain?.(shirtLook(model!, id)), true), { also: (prev) => ({ shirt: { ...(prev.shirt ?? model!.shirt!), bahan: id } }) })
   const setCollar = (id: string) => {
     if (shirt?.kerah === id) return
     onFace('front')
@@ -76,8 +80,18 @@ export function useShirt({
     else change(run, { note })
   }
 
+  // ---------- Ujung bawah & belahan samping (kemeja) ----------
+  const setHem = (p: Partial<Pick<ShirtHem, 'bentuk' | 'tambahCm' | 'belahanCm'>>, live = false) => {
+    const run = (v: Viewer3D) => (v.setUjungBawah?.(p), true)
+    const note = ({ pocketsMoved, fitted }: Outcome) => lines(pocketsMoved && 'Saku yang terlalu dekat ujung bawahnya dinaikkan.', fitted && FITTED)
+    if (live) slide(run, { note })
+    else change(run, { note })
+    // Belahannya baru dipasang: kemejanya diputar ke samping supaya terlihat
+    if (!live && p.belahanCm && !shirt?.ujung?.belahanCm) onCloseUp('left', 'belahan')
+  }
+
   // ---------- Bis kain ----------
-  const setClothBis = (p: Partial<ClothBis>, live = false) => {
+  const setClothBis = (p: Partial<Omit<ClothBis, 'sambungan'>> & { sambungan?: Partial<NonNullable<ClothBis['sambungan']>> }, live = false) => {
     const run = (v: Viewer3D) => (v.setBis?.(p), true)
     const also = (prev: Design) => ({ layers: p.widthCm ? prev.layers.map((l) => (isPiece(l, true) ? { ...l, stackCm: p.widthCm! } : l)) : prev.layers })
     const note = ({ pocketsMoved }: Outcome) => (pocketsMoved ? 'Saku punggung digeser karena celah ventilasinya memberi tempat bis.' : '')
@@ -103,6 +117,6 @@ export function useShirt({
     onSelect(null)
   }
 
-  return { shirt, ready, loading, commit, setSleeve, setFabric, setCollar, setCollarHeight, setEpaulettes, setVent, setBackFlap, setClothBis, settle, drag, remove }
+  return { shirt, ready, loading, commit, setSleeve, setFabric, setCollar, setCollarHeight, setEpaulettes, setVent, setBackFlap, setHem, setClothBis, settle, drag, remove }
 }
 export type ShirtActions = ReturnType<typeof useShirt>
