@@ -1,6 +1,7 @@
 import { lazy, Suspense, useEffect, useState } from 'react'
 import { AppProvider, useApp } from '@/app/store'
 import { useRoute } from '@/app/router'
+import { useSelfUpdate } from '@/app/selfUpdate'
 import { Shell } from '@/app/Shell'
 import { RackPage } from '@/features/rack/RackPage'
 import { SizeGuide } from '@/features/size-guide/SizeGuide'
@@ -14,6 +15,7 @@ function Pages() {
   const route = useRoute()
   const { product, lastProductId } = useApp()
   const [sizeGuide, setSizeGuide] = useState(false)
+  useSelfUpdate(route.name)
 
   // Halaman mana pun bisa membuka panduan ukuran lewat event ini
   useEffect(() => {

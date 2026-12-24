@@ -17,7 +17,8 @@ self.addEventListener('activate', (event) => {
 
 self.addEventListener('fetch', (event) => {
   const req = event.request
-  if (req.method !== 'GET') return
+  // 'no-store' = pemeriksaan versi baru (src/app/selfUpdate.ts): jangan menimpa salinan offline dengan halaman yang berkasnya belum diunduh
+  if (req.method !== 'GET' || req.cache === 'no-store') return
   const url = new URL(req.url)
   if (url.origin !== self.location.origin || url.pathname.includes('/api/')) return
   event.respondWith(

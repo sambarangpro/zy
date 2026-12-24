@@ -4,7 +4,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import type { MockupTemplate } from '@/types'
 import { getMockupList, syncMockupsWithDisk } from '@/services/mockupStorage'
-import { CLOUD_LATE_EVENT, loadCloud } from '@/lib/cloud'
+import { allFinished, CLOUD_LATE_EVENT, loadCloud } from '@/lib/cloud'
 import { syncThemeFromCloud } from '@/lib/theme'
 import { buildCatalog, defaultColors, withBuiltinMockups, type Product } from '@/lib/catalog'
 import { upgradeDesign, type Design } from '@/lib/design'
@@ -48,6 +48,8 @@ interface AppState {
   product: (id?: string) => Product | undefined
   design: (product: Product) => Design
   saveDesign: (design: Design) => void
+  /** Tuntaskan semua penyimpanan yang tertunda (perangkat & database). true = desain & isian pesanan aman bila halaman dimuat ulang. */
+  settle: () => Promise<boolean>
   lastProductId?: string
   setLastProductId: (id: string) => void
   order: OrderDraft
@@ -126,11 +128,20 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const saveTimer = useRef<number | undefined>(undefined)
   const designsRef = useRef(designs)
   designsRef.current = designs
-  const saveDesign = useCallback((design: Design) => {
-    setDesigns((prev) => ({ ...prev, [design.productId]: design }))
+  const written = useRef<Promise<boolean>>(Promise.resolve(true))
+  const writeDesigns = useCallback(() => {
     window.clearTimeout(saveTimer.current)
-    saveTimer.current = window.setTimeout(() => kvSet(DESIGNS_KEY, designsRef.current), 500)
+    saveTimer.current = undefined
+    written.current = kvSet(DESIGNS_KEY, designsRef.current)
   }, [])
+  const saveDesign = useCallback(
+    (design: Design) => {
+      setDesigns((prev) => ({ ...prev, [design.productId]: design }))
+      window.clearTimeout(saveTimer.current)
+      saveTimer.current = window.setTimeout(writeDesigns, 500)
+    },
+    [writeDesigns],
+  )
 
   const catalog = useMemo(() => buildCatalog(mockups), [mockups])
   const product = useCallback((id?: string) => catalog.find((p) => p.id === id), [catalog])
@@ -149,13 +160,20 @@ export function AppProvider({ children }: { children: ReactNode }) {
     local.set('zy_last_product', id)
   }, [])
 
+  const orderWritten = useRef(true)
   const setOrder = useCallback((update: (prev: OrderDraft) => OrderDraft) => {
     setOrderState((prev) => {
       const next = update(prev)
-      local.set('zy_order_draft', next)
+      orderWritten.current = local.set('zy_order_draft', next)
       return next
     })
   }, [])
+
+  const settle = useCallback(async () => {
+    if (saveTimer.current !== undefined) writeDesigns()
+    await allFinished()
+    return (await written.current) && orderWritten.current
+  }, [writeDesigns])
 
   const setAdmin = useCallback((on: boolean) => {
     setAdminState(on)
@@ -171,6 +189,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     product,
     design,
     saveDesign,
+    settle,
     lastProductId,
     setLastProductId,
     order,

@@ -32,16 +32,20 @@ export async function kvGet<T>(key: string): Promise<T | undefined> {
   })
 }
 
-export async function kvSet<T>(key: string, value: T): Promise<void> {
+/** true = tertulis di perangkat; false = hanya ada selama tab terbuka (mode privat, penyimpanan penuh). */
+export async function kvSet<T>(key: string, value: T): Promise<boolean> {
   memory.set(key, value)
-  const d = await db()
-  if (!d) return
-  await new Promise<void>((resolve) => {
-    const tx = d.transaction(STORE, 'readwrite')
+  try {
+    const tx = (await db())?.transaction(STORE, 'readwrite')
+    if (!tx) return false
     tx.objectStore(STORE).put(value, key)
-    tx.oncomplete = () => resolve()
-    tx.onerror = () => resolve()
-  })
+    return await new Promise((resolve) => {
+      tx.oncomplete = () => resolve(true)
+      tx.onerror = tx.onabort = () => resolve(false)
+    })
+  } catch {
+    return false // sambungan ke penyimpanan terputus
+  }
 }
 
 /** localStorage aman (tidak melempar error bila penuh / diblokir). */
@@ -54,11 +58,13 @@ export const local = {
       return fallback
     }
   },
-  set(key: string, value: unknown) {
+  /** false = tidak tersimpan (penuh / diblokir). */
+  set(key: string, value: unknown): boolean {
     try {
       localStorage.setItem(key, JSON.stringify(value))
+      return true
     } catch {
-      /* penuh — abaikan */
+      return false
     }
   },
 }

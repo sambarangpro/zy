@@ -1,6 +1,6 @@
 import type { MockupTemplate } from '../types'
 import { PRINT_ZONES } from '../data/garments'
-import { announceCloudSave, isCloudAdmin, readCloud, saveCloud } from '@/lib/cloud'
+import { announceCloudSave, isCloudAdmin, mustFinish, readCloud, saveCloud } from '@/lib/cloud'
 
 const STORAGE_KEY = 'zy_custom_mockup_templates'
 const ACTIVE_MOCKUP_KEY = 'zy_active_mockup_id'
@@ -93,7 +93,7 @@ export let unsyncedMockupIds: string[] = []
 /** Admin: kirim seluruh katalog di perangkat ini ke database (mis. perubahan lama yang tertinggal). */
 export async function pushMockupsToCloud(): Promise<void> {
   const list = memoryMockupCache.length > 0 ? memoryMockupCache : getMockupList()
-  await saveCloud('mockups', list)
+  await mustFinish(saveCloud('mockups', list))
   unsyncedMockupIds = []
   catalogSource = 'cloud'
 }
@@ -298,7 +298,7 @@ export function saveMockup(mockup: MockupTemplate): MockupTemplate[] {
   }
 
   // 5. Persist directly to hard drive file mockups-db.json
-  saveToDiskAsync(updated)
+  void mustFinish(saveToDiskAsync(updated))
 
   return updated
 }
@@ -328,7 +328,7 @@ export function deleteMockup(id: string): MockupTemplate[] {
   }
 
   // Update hard drive file mockups-db.json
-  saveToDiskAsync(updated)
+  void mustFinish(saveToDiskAsync(updated))
 
   return updated
 }
@@ -390,7 +390,7 @@ export async function importMockupDatabase(file: File): Promise<MockupTemplate[]
 
         const merged = Array.from(map.values())
         localStorage.setItem(STORAGE_KEY, JSON.stringify(merged))
-        saveToDiskAsync(merged)
+        void mustFinish(saveToDiskAsync(merged))
 
         if (merged.length > 0 && !getActiveMockupId()) {
           setActiveMockupId(merged[0].id)

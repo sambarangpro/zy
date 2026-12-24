@@ -110,7 +110,7 @@ export function PortfolioDesign({ item, busy, onBusy, onChange }: { item: Portfo
             <LoaderCircle className="size-3.5 animate-spin" /> Menyiapkan gambar 3D…
           </>
         ) : failed ? (
-          'Gambar 3D gagal dibuat. Pilih desainnya sekali lagi.'
+          'Gambar 3D gagal dibuat. Pilih desainnya sekali lagi. Bila tetap gagal, simpan dulu pesanan ini, lalu muat ulang halaman.'
         ) : null}
       </p>
     </div>

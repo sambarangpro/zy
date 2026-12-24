@@ -173,6 +173,15 @@ async function ensureNotStale(key: CloudKey) {
 
 // ---------- Login admin ----------
 
+let working: Promise<void> = Promise.resolve()
+/** Pekerjaan yang tidak boleh terputus karena halaman dimuat ulang (selfUpdate.ts), dari saat ditekan sampai selesai. */
+export function mustFinish<T>(job: Promise<T>): Promise<T> {
+  working = Promise.allSettled([working, job]).then(() => {})
+  return job
+}
+/** Selesai setelah semua pekerjaan itu selesai, berhasil atau gagal. */
+export const allFinished = () => working
+
 let client: Promise<SupabaseClient> | null = null
 
 /** Pustaka Supabase hanya dimuat saat dibutuhkan (Admin), pengunjung biasa tidak mengunduhnya. */
@@ -195,9 +204,8 @@ export async function adminSignIn(email: string, password: string): Promise<stri
   return null
 }
 
-export async function adminSignOut() {
-  const sb = await cloudClient()
-  await sb.auth.signOut()
+export function adminSignOut() {
+  return mustFinish(cloudClient().then((sb) => sb.auth.signOut()))
 }
 
 /** Sedang masuk sebagai admin ZY? (sesi tersimpan di perangkat ini + terdaftar di tabel admins) */

@@ -8,7 +8,7 @@
 // dikirim ke database setelah masuk admin, atau dibuang.
 // ==========================================================
 import type { PortfolioItem } from '@/types'
-import { cloudValue, isCloudAdmin, saveCloud } from '@/lib/cloud'
+import { cloudValue, isCloudAdmin, mustFinish, saveCloud } from '@/lib/cloud'
 
 const DB = 'zy_portfolio'
 const STORE = 'kv'
@@ -66,7 +66,9 @@ export async function loadPortfolio(): Promise<{ items: PortfolioItem[]; draft: 
  * Simpan. 'file' = tertulis ke file situs (pratinjau komputer pemilik; tinggal commit & push),
  * 'device' = hanya draf di perangkat ini.
  */
-export async function savePortfolio(items: PortfolioItem[]): Promise<{ where: 'cloud' | 'file' | 'device'; items: PortfolioItem[] }> {
+export const savePortfolio = (items: PortfolioItem[]) => mustFinish(writePortfolio(items))
+
+async function writePortfolio(items: PortfolioItem[]): Promise<{ where: 'cloud' | 'file' | 'device'; items: PortfolioItem[] }> {
   // Admin yang sudah masuk: langsung ke database, semua perangkat ikut berubah
   if (await isCloudAdmin()) {
     const stored = await saveCloud('portfolio', items)

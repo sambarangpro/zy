@@ -3,7 +3,7 @@
 // (lib/cloud.ts), jadi berlaku untuk semua pengunjung. Cadangannya src/config/site.json (ikut terbit).
 // ==========================================================
 import published from '@/config/site.json'
-import { cloudValue, isCloudAdmin, loadCloud, saveCloud } from '@/lib/cloud'
+import { cloudValue, isCloudAdmin, loadCloud, mustFinish, saveCloud } from '@/lib/cloud'
 
 type SiteSettings = { theme?: unknown; volume?: unknown }
 
@@ -20,7 +20,7 @@ let queue: Promise<unknown> = Promise.resolve()
 export function saveSite(patch: SiteSettings): Promise<SiteSaved> {
   const job = queue.then(() => writeSite(patch))
   queue = job
-  return job
+  return mustFinish(job)
 }
 
 /** Setelan lain diambil segar dari database, supaya tidak tertimpa nilai lama. Tidak pernah melempar galat. */
