@@ -111,7 +111,7 @@ export function PortfolioAdmin() {
             <h2 className="text-sm font-semibold">Portofolio</h2>
           </div>
           <p className="mt-1 max-w-xl text-xs text-muted-foreground">
-            Dokumentasi pesanan yang sudah jadi. Tiap pesanan: 1–{MAX_PHOTOS} foto (foto pertama jadi sampul), catatan singkat, dan desain 3D-nya bila ada. Tampil di halaman Portofolio dengan urutan seperti di sini.
+            Dokumentasi pesanan yang sudah jadi. Tiap pesanan: 1–{MAX_PHOTOS} foto (foto pertama jadi sampul), catatan singkat, dan desain 3D-nya bila ada. Tampil di halaman Portofolio dengan urutan seperti di sini. Fotonya juga masuk ke tombol "Lihat katalog" di etalase sesuai jenis produknya.
           </p>
         </div>
         <Button size="sm" onClick={() => setEditing(blank())} disabled={!items || !!busy}>

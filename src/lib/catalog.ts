@@ -5,7 +5,7 @@
 // Model 3D (kaos) juga tampil di Dasbor Admin sebagai mockup bawaan: nama, harga,
 // diskon, dan harga titik cetaknya diambil dari rekaman admin bila sudah disimpan.
 // ==========================================================
-import type { BisPrices, CatalogPhoto, ColorPrices, GarmentType, MockupTemplate, PocketPrices, PrintZone, ShirtPrices, VestPrices, ViewSide } from '@/types'
+import type { BisPrices, CatalogPhoto, ColorPrices, GarmentType, MockupTemplate, PocketPrices, PortfolioItem, PrintZone, ShirtPrices, VestPrices, ViewSide } from '@/types'
 import type { Design, Finish } from '@/lib/design'
 import type { GarmentKind } from '@/features/garment-art/art-data'
 import { FABRICS, PRINT_ZONES } from '@/data/garments'
@@ -387,6 +387,21 @@ export function productIdOf(m: MockupTemplate): string {
 function catalogPhotosOf(m?: MockupTemplate): CatalogPhoto[] | undefined {
   const list = m?.catalogPhotos?.filter((p) => p.src).map((p) => ({ ...p, src: assetUrl(p.src)! }))
   return list?.length ? list : undefined
+}
+
+/**
+ * Foto katalog tiap produk untuk tombol "Lihat katalog": foto yang diunggah di kartu modelnya, lalu foto pesanan
+ * asli di Portofolio. Pesanan masuk ke semua produk berjenis sama; bila punya desain 3D, hanya ke model desain itu.
+ */
+export function catalogPhotosByProduct(catalog: Product[], orders: PortfolioItem[]): Map<string, CatalogPhoto[]> {
+  const out = new Map(catalog.map((p) => [p.id, [...(p.catalogPhotos ?? [])]]))
+  for (const order of orders) {
+    const photos = (order.photos ?? []).map((src) => ({ src: assetUrl(src)!, caption: order.title }))
+    const model = order.design && out.get(order.design.productId)
+    if (model) model.push(...photos)
+    else for (const p of catalog) if (p.category === order.category) out.get(p.id)!.push(...photos)
+  }
+  return out
 }
 
 function categoryOf(m: MockupTemplate): GarmentType {

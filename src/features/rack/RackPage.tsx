@@ -9,12 +9,13 @@ import { navigate } from '@/app/router'
 import { Button } from '@/components/ui/button'
 import { ZyLogo } from '@/components/brand/ZyLogo'
 import { waLink } from '@/app/Shell'
-import type { Product } from '@/lib/catalog'
+import { catalogPhotosByProduct, type Product } from '@/lib/catalog'
 import { rupiah } from '@/lib/format'
 import { loadImage } from '@/lib/assets'
 import { fitPhotoSet } from './fitPhotos'
 import { armRackSound, playRail, setRackSound, useRackSound, useRackVolume } from './rackSound'
 import { garmentSvg, svgDataUrl } from '@/features/garment-art/art-svg'
+import { usePortfolio } from '@/features/portfolio/usePortfolio'
 import { CatalogViewer } from './CatalogViewer'
 
 const LABELS = { front: 'Depan', back: 'Belakang', close: 'Tutup', show: 'Tampilkan' }
@@ -73,17 +74,21 @@ export function RackPage() {
   }, [catalog, ready, colorKey])
 
   const byId = useMemo(() => new Map(catalog.map((p) => [p.id, p])), [catalog])
+  const orders = usePortfolio()
+  const photos = useMemo(() => catalogPhotosByProduct(catalog, orders ?? []), [catalog, orders])
   const [catalogOf, setCatalogOf] = useState<Product | null>(null)
 
-  /** Tombol "Lihat katalog" (di bawah rak & di pop-up), bila produk itu punya foto model & varian. */
-  const catalogButton = (p: Product | undefined) =>
-    p?.catalogPhotos?.length ? (
+  /** Tombol "Lihat katalog" (di bawah rak & di pop-up), bila produk itu punya foto katalog atau foto pesanan. */
+  const catalogButton = (p: Product | undefined) => {
+    const count = p && photos.get(p.id)?.length
+    return count ? (
       <Button size="lg" variant="outline" onClick={() => setCatalogOf(p)}>
         <Images /> <span className="sm:hidden">Katalog</span>
         <span className="hidden sm:inline">Lihat katalog</span>
-        <span className="text-xs text-muted-foreground tabular-nums">{p.catalogPhotos.length}</span>
+        <span className="text-xs text-muted-foreground tabular-nums">{count}</span>
       </Button>
     ) : null
+  }
 
   const open = (item: RailGarment) => {
     setLastProductId(item.id)
@@ -162,7 +167,7 @@ export function RackPage() {
           {logo}
         </div>
       )}
-      {catalogOf?.catalogPhotos && <CatalogViewer name={catalogOf.name} photos={catalogOf.catalogPhotos} onClose={() => setCatalogOf(null)} />}
+      {catalogOf && <CatalogViewer name={catalogOf.name} photos={photos.get(catalogOf.id) ?? []} onClose={() => setCatalogOf(null)} />}
     </div>
   )
 }

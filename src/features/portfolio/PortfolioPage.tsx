@@ -6,12 +6,11 @@ import { waLink } from '@/app/Shell'
 import { Button, Chip, Eyebrow } from '@/components/ui/button'
 import { Dialog } from '@/components/ui/dialog'
 import { assetUrl } from '@/lib/assets'
-import { loadPortfolio } from '@/services/portfolioStorage'
-import { CLOUD_LATE_EVENT } from '@/lib/cloud'
 import { CATEGORY_LABEL, defaultColors, productFor, productLabel, type Product } from '@/lib/catalog'
 import type { Design } from '@/lib/design'
 import { designProduct, reusable, sameDesign } from '@/lib/portfolioDesign'
 import { renderToCanvas } from '@/features/studio/render'
+import { usePortfolio } from './usePortfolio'
 import type { GarmentType, PortfolioItem } from '@/types'
 
 /**
@@ -140,18 +139,7 @@ function DesignPreview({ item, product, onUse }: { item: PortfolioItem; product:
 
 export function PortfolioPage() {
   const { catalog, design, designsReady, saveDesign, setLastProductId } = useApp()
-  // Pesanan asli dari Dasbor Admin (file terbit; di perangkat pemilik: drafnya bila ada)
-  const [all, setAll] = useState<PortfolioItem[] | null>(null)
-  useEffect(() => {
-    let alive = true
-    const load = () => void loadPortfolio().then((r) => alive && setAll(r.items))
-    load()
-    window.addEventListener(CLOUD_LATE_EVENT, load)
-    return () => {
-      alive = false
-      window.removeEventListener(CLOUD_LATE_EVENT, load)
-    }
-  }, [])
+  const all = usePortfolio()
   const list = useMemo(() => all ?? [], [all])
   const cats = useMemo(() => [...new Set(list.map((p) => p.category as GarmentType))], [list])
   const [filter, setFilter] = useState<GarmentType | 'semua'>('semua')
