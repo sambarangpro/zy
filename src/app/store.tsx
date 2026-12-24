@@ -7,10 +7,9 @@ import { getMockupList, syncMockupsWithDisk } from '@/services/mockupStorage'
 import { CLOUD_LATE_EVENT, loadCloud } from '@/lib/cloud'
 import { syncThemeFromCloud } from '@/lib/theme'
 import { buildCatalog, defaultColors, withBuiltinMockups, type Product } from '@/lib/catalog'
-import type { Design } from '@/lib/design'
+import { upgradeDesign, type Design } from '@/lib/design'
 import type { Size } from '@/lib/pricing'
 import { kvGet, kvSet, local } from '@/lib/kv'
-import { withKnownFonts } from '@/lib/design'
 
 export interface NameRow {
   id: string
@@ -39,7 +38,10 @@ export const EMPTY_ORDER: OrderDraft = {
 }
 
 interface AppState {
+  /** Katalog (database) dan desain di perangkat sudah terbaca. */
   ready: boolean
+  /** Desain di perangkat sudah terbaca; tidak menunggu database. */
+  designsReady: boolean
   mockups: MockupTemplate[]
   setMockups: (list: MockupTemplate[]) => void
   catalog: Product[]
@@ -58,40 +60,41 @@ const Ctx = createContext<AppState | null>(null)
 
 const DESIGNS_KEY = 'designs_v2'
 
-/** Raglan sempat tayang dengan lengan navy bawaan; desain yang masih memakai warna bawaan lama itu ikut warna bawaan baru. */
-function oldRaglanDefaults(d: Design): Design {
-  const c = d.colors
-  if (d.productId !== 'kaos-raglan' || c.sleeves !== '#1f2a44' || (c.trim && c.trim !== '#ffffff')) return d
-  const { sleeves: _s, trim: _t, ...rest } = c
-  return { ...d, colors: rest }
-}
-
-/** Jas sebelum saku bisa dipilih: satu warna "tutup kantong" untuk semua kain saku → warna Saku ikut warna itu. */
-function oldPocketColor(d: Design): Design {
-  const c = d.colors
-  return d.productId === 'almamater' && c.flap && !c.pocket ? { ...d, colors: { ...c, pocket: c.flap } } : d
-}
-
 export function AppProvider({ children }: { children: ReactNode }) {
   const [stored, setMockups] = useState<MockupTemplate[]>(() => getMockupList())
   // Mockup 3D bawaan selalu ikut (agar kaos 3D bisa diatur dari Dasbor Admin)
   const mockups = useMemo(() => withBuiltinMockups(stored), [stored])
   const [designs, setDesigns] = useState<Record<string, Design>>({})
-  const [ready, setReady] = useState(false)
+  const [synced, setSynced] = useState(false)
+  const [designsReady, setDesignsReady] = useState(false)
+  const ready = synced && designsReady
   const [lastProductId, setLastProductIdState] = useState<string | undefined>(() => local.get('zy_last_product', undefined))
   const [order, setOrderState] = useState<OrderDraft>(() => ({ ...EMPTY_ORDER, ...local.get<Partial<OrderDraft>>('zy_order_draft', {}) }))
   const [admin, setAdminState] = useState(() => local.get('zy_admin_mode', false))
 
   useEffect(() => {
     let alive = true
-    Promise.all([syncMockupsWithDisk().catch(() => []), kvGet<Record<string, Design>>(DESIGNS_KEY)]).then(([synced, saved]) => {
-      if (!alive) return
-      if (synced.length) setMockups(synced)
-      if (saved) setDesigns(Object.fromEntries(Object.entries(saved).map(([id, d]) => [id, withKnownFonts(oldPocketColor(oldRaglanDefaults(d)))])))
-      setReady(true)
-    })
+    // Dibaca terpisah: Studio harus dibuka dengan desain tersimpan walau database lambat menjawab
+    void kvGet<Record<string, Design>>(DESIGNS_KEY)
+      .then((saved) => {
+        if (!alive || !saved) return
+        const mine = Object.fromEntries(Object.entries(saved).map(([id, d]) => [id, upgradeDesign(d)]))
+        setDesigns((now) => ({ ...mine, ...now }))
+      })
+      .catch(() => {})
+      .then(() => alive && setDesignsReady(true))
+    // Penyimpanan perangkat yang macet tidak boleh menahan Studio
+    const giveUp = window.setTimeout(() => setDesignsReady(true), 5000)
+    void syncMockupsWithDisk()
+      .catch(() => [])
+      .then((list) => {
+        if (!alive) return
+        if (list.length) setMockups(list)
+        setSynced(true)
+      })
     return () => {
       alive = false
+      window.clearTimeout(giveUp)
     }
   }, [])
 
@@ -161,6 +164,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
   const value: AppState = {
     ready,
+    designsReady,
     mockups,
     setMockups,
     catalog,

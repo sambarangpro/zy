@@ -112,7 +112,7 @@ function readCopy(): CloudValues | null {
 }
 
 /** Teks pembanding isi: database mengurutkan ulang nama kolom, jadi urutannya diabaikan. */
-const fingerprint = (v: unknown) =>
+export const fingerprint = (v: unknown) =>
   JSON.stringify(v, (_, x: unknown) =>
     x && typeof x === 'object' && !Array.isArray(x) ? Object.fromEntries(Object.entries(x).sort(([a], [b]) => (a < b ? -1 : 1))) : x,
   )

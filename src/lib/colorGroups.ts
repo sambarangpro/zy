@@ -3,7 +3,7 @@
 import { FABRIC_COLOR_DATABASE } from '@/data/fabricColors'
 import type { Product } from '@/lib/catalog'
 import type { Design } from '@/lib/design'
-import { activeSeams, slotColors } from '@/lib/model3d'
+import { activeSeams, NON_FABRIC_SLOTS, slotColors } from '@/lib/model3d'
 import { pocketFabricColors } from '@/lib/pockets'
 
 /** Katalog warna kain (tanpa warna kembar). */
@@ -44,6 +44,10 @@ export function colorGroups(product: Product, design: Pick<Design, 'colors' | 's
   }
   return groups
 }
+
+/** Warna kainnya saja: kancing, ritsleting, dan furing tidak dihitung. */
+export const fabricGroups = (product: Product, design: Parameters<typeof colorGroups>[1]) =>
+  colorGroups({ ...product, colorSlots: product.colorSlots.filter((s) => !NON_FABRIC_SLOTS.includes(s.key)) }, design)
 
 /** "Orange ZY / Safety Lapangan · kode 701 · #FF5E00". */
 export const colorName = (g: Pick<ColorGroup, 'hex' | 'name' | 'code'>) =>

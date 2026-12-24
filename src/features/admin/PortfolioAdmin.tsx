@@ -12,6 +12,7 @@ import { cn } from '@/lib/utils'
 import { compressPhoto } from '@/lib/photo'
 import { discardPortfolioDraft, loadPortfolio, savePortfolio } from '@/services/portfolioStorage'
 import { CLOUD_LATE_EVENT } from '@/lib/cloud'
+import { PortfolioDesign } from './PortfolioDesign'
 
 const MAX_PHOTOS = 6
 const field = 'w-full rounded-xl border border-border bg-card px-3 py-2 text-sm outline-none transition-colors focus:border-foreground/40'
@@ -110,7 +111,7 @@ export function PortfolioAdmin() {
             <h2 className="text-sm font-semibold">Portofolio</h2>
           </div>
           <p className="mt-1 max-w-xl text-xs text-muted-foreground">
-            Dokumentasi pesanan yang sudah jadi. Tiap pesanan: 1–{MAX_PHOTOS} foto (foto pertama jadi sampul) dan catatan singkat. Tampil di halaman Portofolio dengan urutan seperti di sini.
+            Dokumentasi pesanan yang sudah jadi. Tiap pesanan: 1–{MAX_PHOTOS} foto (foto pertama jadi sampul), catatan singkat, dan desain 3D-nya bila ada. Tampil di halaman Portofolio dengan urutan seperti di sini.
           </p>
         </div>
         <Button size="sm" onClick={() => setEditing(blank())} disabled={!items || !!busy}>
@@ -148,7 +149,7 @@ export function PortfolioAdmin() {
               <span className="min-w-0 flex-1">
                 <span className="block truncate text-sm font-medium">{p.title || 'Tanpa judul'}</span>
                 <span className="block truncate text-xs text-muted-foreground">
-                  {[p.client || 'Klien tidak disebut', CATEGORY_LABEL[p.category as GarmentType] ?? p.category, p.quantity ? `${p.quantity} pcs` : '', `${p.photos?.length ?? 0} foto`]
+                  {[p.client || 'Klien tidak disebut', CATEGORY_LABEL[p.category as GarmentType] ?? p.category, p.quantity ? `${p.quantity} pcs` : '', `${p.photos?.length ?? 0} foto`, p.design ? 'desain 3D' : '']
                     .filter(Boolean)
                     .join(' · ')}
                 </span>
@@ -195,6 +196,8 @@ function IconBtn({ label, onClick, disabled, children }: { label: string; onClic
 function ItemForm({ item, busy, onCancel, onSave }: { item: PortfolioItem; busy: string | null; onCancel: () => void; onSave: (item: PortfolioItem) => void }) {
   const [v, setV] = useState<PortfolioItem>(item)
   const [loading, setLoading] = useState(false)
+  /** Gambar desain 3D sedang dibuat. */
+  const [drawing, setDrawing] = useState(false)
   const input = useRef<HTMLInputElement>(null)
   const photos = v.photos ?? []
   const set = (p: Partial<PortfolioItem>) => setV((x) => ({ ...x, ...p }))
@@ -294,6 +297,8 @@ function ItemForm({ item, busy, onCancel, onSave }: { item: PortfolioItem; busy:
             </div>
           </div>
 
+          <PortfolioDesign item={v} busy={drawing} onBusy={setDrawing} onChange={set} />
+
           <label className="block">
             <span className="mb-1 block text-xs font-semibold">Judul pesanan *</span>
             <input value={v.title} onChange={(e) => set({ title: e.target.value })} placeholder="Contoh: PDH Dinas Kesehatan Maros" className={field} />
@@ -332,30 +337,35 @@ function ItemForm({ item, busy, onCancel, onSave }: { item: PortfolioItem; busy:
             <span className="mb-1 block text-xs font-semibold">Cerita singkat</span>
             <textarea value={v.description} onChange={(e) => set({ description: e.target.value })} rows={3} placeholder="Satu atau dua kalimat tentang pesanan ini" className={cn(field, 'resize-none leading-relaxed')} />
           </label>
-          <div className="flex flex-wrap items-center gap-3">
-            <span className="text-xs font-semibold">Warna utama</span>
-            {(
-              [
-                ['body', 'Badan'],
-                ['collar', 'Kerah'],
-                ['accent', 'Aksen'],
-              ] as const
-            ).map(([k, label]) => (
-              <label key={k} className="relative inline-flex h-8 cursor-pointer items-center gap-2 rounded-full border border-foreground/15 pr-3 pl-1.5 text-xs">
-                <span className="size-5 rounded-full border border-foreground/15" style={{ background: v.colors[k] }} />
-                {label}
-                <input type="color" value={v.colors[k] ?? '#ffffff'} onChange={(e) => set({ colors: { ...v.colors, [k]: e.target.value } })} className="absolute inset-0 cursor-pointer opacity-0" />
-              </label>
-            ))}
-          </div>
-          <p className="text-[0.7rem] leading-relaxed text-muted-foreground">Warna dipakai tombol "Buat yang mirip": Studio dibuka dengan warna pesanan ini.</p>
+          {/* Dengan desain 3D, warnanya diambil dari desain itu */}
+          {!v.design && (
+            <>
+              <div className="flex flex-wrap items-center gap-3">
+                <span className="text-xs font-semibold">Warna utama</span>
+                {(
+                  [
+                    ['body', 'Badan'],
+                    ['collar', 'Kerah'],
+                    ['accent', 'Aksen'],
+                  ] as const
+                ).map(([k, label]) => (
+                  <label key={k} className="relative inline-flex h-8 cursor-pointer items-center gap-2 rounded-full border border-foreground/15 pr-3 pl-1.5 text-xs">
+                    <span className="size-5 rounded-full border border-foreground/15" style={{ background: v.colors[k] }} />
+                    {label}
+                    <input type="color" value={v.colors[k] ?? '#ffffff'} onChange={(e) => set({ colors: { ...v.colors, [k]: e.target.value } })} className="absolute inset-0 cursor-pointer opacity-0" />
+                  </label>
+                ))}
+              </div>
+              <p className="text-[0.7rem] leading-relaxed text-muted-foreground">Warna dipakai tombol "Buat yang mirip": Studio dibuka dengan warna pesanan ini.</p>
+            </>
+          )}
         </div>
 
         <div className="flex justify-end gap-2 border-t border-border px-5 py-3">
           <Button variant="ghost" onClick={onCancel}>
             Batal
           </Button>
-          <Button onClick={submit} disabled={!!busy || loading}>
+          <Button onClick={submit} disabled={!!busy || loading || drawing}>
             {busy ?? 'Simpan'}
           </Button>
         </div>

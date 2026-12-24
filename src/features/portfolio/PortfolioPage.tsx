@@ -4,10 +4,13 @@ import { useApp } from '@/app/store'
 import { navigate } from '@/app/router'
 import { waLink } from '@/app/Shell'
 import { Button, Chip, Eyebrow } from '@/components/ui/button'
+import { Dialog } from '@/components/ui/dialog'
 import { assetUrl } from '@/lib/assets'
 import { loadPortfolio } from '@/services/portfolioStorage'
 import { CLOUD_LATE_EVENT } from '@/lib/cloud'
-import { CATEGORY_LABEL, defaultColors, type Product } from '@/lib/catalog'
+import { CATEGORY_LABEL, defaultColors, productFor, productLabel, type Product } from '@/lib/catalog'
+import type { Design } from '@/lib/design'
+import { designProduct, reusable, sameDesign } from '@/lib/portfolioDesign'
 import { renderToCanvas } from '@/features/studio/render'
 import type { GarmentType, PortfolioItem } from '@/types'
 
@@ -115,8 +118,28 @@ function GarmentPicture({ product, item, tall }: { product: Product | undefined;
   )
 }
 
+const linkClass = 'inline-flex cursor-pointer items-center gap-1 text-sm font-medium underline-offset-4 hover:underline'
+
+/** Desain 3D pesanan ini (depan & belakang) dengan tombol untuk memakainya lagi di Studio. */
+function DesignPreview({ item, product, onUse }: { item: PortfolioItem; product: Product; onUse: () => void }) {
+  const label = productLabel(productFor(product, item.design!))
+  return (
+    <div className="mt-5 rounded-2xl bg-foreground/[0.04] p-4">
+      <div className="flex h-40 items-center justify-center gap-5">
+        {item.designShots?.map((src, i) => (
+          <img key={i} src={assetUrl(src)} alt={`Desain 3D ${label}, tampak ${i ? 'belakang' : 'depan'}`} loading="lazy" className="h-full w-auto max-w-[47%] object-contain" />
+        ))}
+      </div>
+      <p className="mt-3 text-center text-xs text-muted-foreground">{label}</p>
+      <Button className="mt-3 w-full" onClick={onUse}>
+        Gunakan desain ini <ArrowUpRight />
+      </Button>
+    </div>
+  )
+}
+
 export function PortfolioPage() {
-  const { catalog, design, saveDesign, setLastProductId } = useApp()
+  const { catalog, design, designsReady, saveDesign, setLastProductId } = useApp()
   // Pesanan asli dari Dasbor Admin (file terbit; di perangkat pemilik: drafnya bila ada)
   const [all, setAll] = useState<PortfolioItem[] | null>(null)
   useEffect(() => {
@@ -135,21 +158,39 @@ export function PortfolioPage() {
   const items = filter === 'semua' ? list : list.filter((p) => p.category === filter)
   const totalPcs = list.reduce((n, p) => n + (p.quantity || 0), 0)
 
-  /** Buka Studio untuk model sejenis; warna proyek dipakai bila desain model itu masih kosong. */
-  const productFor = (item: PortfolioItem) => catalog.find((p) => p.category === item.category)
+  /** similar = model sejenis di katalog; studio = model desain 3D pesanan ini (bila ada desainnya). */
+  const cards = items.map((item) => ({ item, similar: catalog.find((p) => p.category === item.category), studio: designProduct(catalog, item) }))
 
-  const applyStyle = (item: PortfolioItem) => {
-    const product = productFor(item) ?? catalog[0]
-    if (!product) return
-    const current = design(product)
-    if (current.updatedAt === 0 && current.layers.length === 0) {
-      saveDesign({ ...current, colors: { ...current.colors, ...portfolioColors(product, item) }, updatedAt: Date.now() })
-    }
+  const openStudio = (product: Product) => {
     setLastProductId(product.id)
     navigate({ name: 'studio', productId: product.id })
   }
 
-  if (all === null) return <div className="flex-1" />
+  /** Buka Studio untuk model sejenis; warna proyek dipakai bila desain model itu masih kosong. */
+  const applyStyle = (item: PortfolioItem, product: Product) => {
+    const current = design(product)
+    if (current.updatedAt === 0 && current.layers.length === 0) {
+      saveDesign({ ...current, colors: { ...current.colors, ...portfolioColors(product, item) }, updatedAt: Date.now() })
+    }
+    openStudio(product)
+  }
+
+  /** Desain yang menunggu jawaban: pengunjung sudah punya desain sendiri untuk model yang sama. */
+  const [replacing, setReplacing] = useState<{ item: PortfolioItem; product: Product } | null>(null)
+  const applyDesign = (item: PortfolioItem, product: Product) => {
+    saveDesign(reusable(item.design!))
+    openStudio(product)
+  }
+  const pickDesign = (item: PortfolioItem, product: Product) => {
+    const mine = design(product)
+    // Desain portofolio yang dipasang tadi dan belum diubah bukan buatannya sendiri: langsung diganti
+    const fromHere = (d: Design) => sameDesign(mine, { ...reusable(d), colors: { ...defaultColors(product), ...d.colors } })
+    if (mine.updatedAt === 0 || list.some((p) => p.design?.productId === product.id && fromHere(p.design))) applyDesign(item, product)
+    else setReplacing({ item, product })
+  }
+
+  // Desain pengunjung harus terbaca dulu, supaya tidak tertimpa tanpa ditanya
+  if (all === null || !designsReady) return <div className="flex-1" />
 
   if (!list.length) {
     return (
@@ -205,9 +246,9 @@ export function PortfolioPage() {
       </div>
 
       <div className="mt-10 columns-1 gap-5 sm:columns-2 lg:columns-3">
-        {items.map((item, i) => (
+        {cards.map(({ item, similar, studio }, i) => (
           <article key={item.id} className="group mb-5 break-inside-avoid overflow-hidden rounded-[1.5rem] border border-border bg-card animate-in fade-in slide-in-from-bottom-2 duration-500" style={{ animationDelay: `${i * 60}ms`, animationFillMode: 'both' }}>
-            {item.photos?.length ? <PhotoGallery item={item} tall={i % 3 === 1} /> : <GarmentPicture product={productFor(item)} item={item} tall={i % 3 === 1} />}
+            {item.photos?.length ? <PhotoGallery item={item} tall={i % 3 === 1} /> : <GarmentPicture product={similar} item={item} tall={i % 3 === 1} />}
             <div className="p-5">
               {item.client && <p className="text-[0.68rem] tracking-[0.18em] text-muted-foreground uppercase">{item.client}</p>}
               <h2 className="mt-1.5 font-display text-2xl leading-tight">{item.title}</h2>
@@ -230,7 +271,7 @@ export function PortfolioPage() {
               )}
               <div className="mt-4 flex items-center justify-between">
                 <span className="flex items-center gap-1.5">
-                  {[item.colors.body, item.colors.collar, item.colors.accent].map((c, j) => (
+                  {[...new Set([item.colors.body, item.colors.collar, item.colors.accent])].map((c, j) => (
                     <span key={j} className="size-4 rounded-full border border-foreground/15" style={{ background: c }} />
                   ))}
                   <span className="ml-2 flex text-foreground/70">
@@ -239,14 +280,40 @@ export function PortfolioPage() {
                     ))}
                   </span>
                 </span>
-                <button onClick={() => applyStyle(item)} className="inline-flex cursor-pointer items-center gap-1 text-sm font-medium underline-offset-4 hover:underline">
-                  Buat yang mirip <ArrowUpRight className="size-4" />
-                </button>
+                {!studio &&
+                  (similar && !similar.showcaseOnly ? (
+                    <button onClick={() => applyStyle(item, similar)} className={linkClass}>
+                      Buat yang mirip <ArrowUpRight className="size-4" />
+                    </button>
+                  ) : (
+                    // Modelnya belum bisa didesain di Studio: pesan lewat WhatsApp
+                    <a href={waLink(`Halo ZY Clothes, saya mau pesan yang mirip "${item.title}" di halaman Portofolio.`)} target="_blank" rel="noreferrer" className={linkClass}>
+                      Pesan yang mirip <ArrowUpRight className="size-4" />
+                    </a>
+                  ))}
               </div>
+              {studio && <DesignPreview item={item} product={studio} onUse={() => pickDesign(item, studio)} />}
             </div>
           </article>
         ))}
       </div>
+
+      <Dialog
+        open={!!replacing}
+        onClose={() => setReplacing(null)}
+        title="Ganti desain Anda?"
+        description={`Di Studio sudah ada desain ${replacing?.product.name} buatan Anda. Desain itu akan diganti dengan desain ini.`}
+        className="sm:max-w-md"
+      >
+        <div className="flex flex-col gap-2 p-6 sm:flex-row-reverse">
+          <Button className="sm:flex-1" onClick={() => replacing && applyDesign(replacing.item, replacing.product)}>
+            Ganti desain saya
+          </Button>
+          <Button variant="outline" className="sm:flex-1" onClick={() => setReplacing(null)}>
+            Batal
+          </Button>
+        </div>
+      </Dialog>
     </div>
   )
 }

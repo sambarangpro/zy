@@ -93,14 +93,21 @@ function mockupPersistencePlugin() {
             fs.mkdirSync(dir, { recursive: true })
             const safe = (v: string) => String(v).replace(/[^a-z0-9_-]/gi, '').slice(0, 40) || 'item'
             for (const item of items) {
-              item.photos = (Array.isArray(item.photos) ? item.photos : []).map((src: string, i: number) => {
-                const m = /^data:image\/(webp|jpeg|png);base64,(.+)$/.exec(src)
-                if (!m) return src
-                const ext = m[1] === 'jpeg' ? 'jpg' : m[1]
-                const name = `${safe(item.id)}-${Date.now().toString(36)}-${i}.${ext}`
+              const stamp = Date.now().toString(36)
+              let n = 0
+              // Foto pesanan, gambar desainnya, dan logo di dalam desainnya
+              const stored = (value: any): any => {
+                if (Array.isArray(value)) return value.map(stored)
+                if (value && typeof value === 'object') return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, stored(v)]))
+                const m = typeof value === 'string' && /^data:image\/(webp|jpeg|png);base64,(.+)$/.exec(value)
+                if (!m) return value
+                const name = `${safe(item.id)}-${stamp}-${n++}.${m[1] === 'jpeg' ? 'jpg' : m[1]}`
                 fs.writeFileSync(path.join(dir, name), Buffer.from(m[2], 'base64'))
                 return `/portfolio/${name}`
-              })
+              }
+              item.photos = stored(Array.isArray(item.photos) ? item.photos : [])
+              item.designShots = stored(item.designShots)
+              item.design = stored(item.design)
             }
             fs.writeFileSync(path.resolve(__dirname, 'public', 'portfolio-db.json'), JSON.stringify(items, null, 2) + '\n', 'utf-8')
             res.setHeader('Content-Type', 'application/json')

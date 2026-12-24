@@ -54,7 +54,7 @@ const FLAG_SVG = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(
 )}`
 
 export function StudioPage({ productId }: { productId?: string }) {
-  const { product: find, catalog, design, ready, setLastProductId } = useApp()
+  const { product: find, catalog, design, ready, designsReady, setLastProductId } = useApp()
   // Produk etalase saja belum punya kanvas: buka produk pertama yang bisa didesain
   const found = find(productId)
   const product = found && !found.showcaseOnly ? found : ready ? catalog.find((p) => !p.showcaseOnly) : undefined
@@ -63,7 +63,8 @@ export function StudioPage({ productId }: { productId?: string }) {
     if (product) setLastProductId(product.id)
   }, [product, setLastProductId])
 
-  if (!product) return <div className="grid flex-1 place-items-center text-sm text-muted-foreground">Memuat Studio…</div>
+  // Studio memegang salinan desainnya sendiri, jadi baru dibuka setelah desain tersimpan terbaca
+  if (!product || !designsReady) return <div className="grid flex-1 place-items-center text-sm text-muted-foreground">Memuat Studio…</div>
   return <Studio key={product.id} product={product} initial={design(product)} />
 }
 

@@ -5,8 +5,8 @@ import type { FabricOption, PrintZone } from '@/types'
 import { FABRICS } from '@/data/garments'
 import type { Product } from '@/lib/catalog'
 import type { Design, DesignLayer, DesignReflective, PocketEntry } from '@/lib/design'
-import { colorGroups } from '@/lib/colorGroups'
-import { NON_FABRIC_SLOTS, reflectivePlacements } from '@/lib/model3d'
+import { fabricGroups } from '@/lib/colorGroups'
+import { reflectivePlacements } from '@/lib/model3d'
 import { bisPlaces, hasFlap, pocketsOf } from '@/lib/pockets'
 import { backFlapCount, clothBisPlacements, shirtCollarOf, shirtOf } from '@/lib/shirt'
 import { vestEdges, vestInfo, vestOf } from '@/lib/vest'
@@ -173,8 +173,7 @@ export function colorPriceFor(product: Product, count: number) {
 
 /** Jumlah warna kain desain ini (kancing & furing tidak dihitung) dan tambahan harganya per pcs. */
 export function fabricColors(product: Product, design: Pick<Design, 'colors' | 'seams' | 'pockets' | 'vest' | 'shirt'>) {
-  const fabric = { ...product, colorSlots: product.colorSlots.filter((s) => !NON_FABRIC_SLOTS.includes(s.key)) }
-  const count = colorGroups(fabric, design).length
+  const count = fabricGroups(product, design).length
   return { count, label: count >= 3 ? 'Kain 3 warna atau lebih' : `Kain ${count} warna`, price: colorPriceFor(product, count) }
 }
 

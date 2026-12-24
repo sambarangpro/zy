@@ -341,13 +341,30 @@ export const TEXT_FONTS: { family: string; label: string }[] = [
 ]
 
 /** Desain lama yang memakai font yang sudah tidak tersedia → Montserrat. */
-export function withKnownFonts(design: Design): Design {
+function withKnownFonts(design: Design): Design {
   if (!design.layers.some((l) => l.type === 'text' && !TEXT_FONTS.some((f) => f.family === l.font))) return design
   return {
     ...design,
     layers: design.layers.map((l) => (l.type === 'text' && !TEXT_FONTS.some((f) => f.family === l.font) ? { ...l, font: 'Montserrat' } : l)),
   }
 }
+
+/** Raglan sempat tayang dengan lengan navy bawaan; desain yang masih memakai warna bawaan lama itu ikut warna bawaan baru. */
+function oldRaglanDefaults(d: Design): Design {
+  const c = d.colors
+  if (d.productId !== 'kaos-raglan' || c.sleeves !== '#1f2a44' || (c.trim && c.trim !== '#ffffff')) return d
+  const { sleeves: _s, trim: _t, ...rest } = c
+  return { ...d, colors: rest }
+}
+
+/** Jas sebelum saku bisa dipilih: satu warna "tutup kantong" untuk semua kain saku → warna Saku ikut warna itu. */
+function oldPocketColor(d: Design): Design {
+  const c = d.colors
+  return d.productId === 'almamater' && c.flap && !c.pocket ? { ...d, colors: { ...c, pocket: c.flap } } : d
+}
+
+/** Desain yang disimpan versi situs sebelumnya → bentuk sekarang. */
+export const upgradeDesign = (d: Design): Design => withKnownFonts(oldPocketColor(oldRaglanDefaults(d)))
 
 /** Rasio tinggi/lebar teks, diukur dengan canvas (dipakai untuk kotak seleksi). */
 const measureCanvas = typeof document !== 'undefined' ? document.createElement('canvas').getContext('2d') : null

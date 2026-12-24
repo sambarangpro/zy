@@ -1,4 +1,4 @@
-import type { Finish } from '@/lib/design'
+import type { Design, Finish } from '@/lib/design'
 
 // 4 Sudut Pandang (Depan, Belakang, Kiri, Kanan)
 export type ViewSide = 'front' | 'back' | 'left' | 'right'
@@ -286,6 +286,10 @@ export interface PortfolioItem {
   imageUrl?: string
   /** Foto dokumentasi pesanan (foto pertama = sampul). Path "/portfolio/…" atau data URL (belum terbit). */
   photos?: string[]
+  /** Desain Studio pesanan ini, supaya bisa dipakai lagi oleh pengunjung ("Gunakan desain ini"); kosong = tanpa desain. */
+  design?: Design
+  /** Gambar desain itu tanpa latar: tampak depan, lalu belakang. */
+  designShots?: string[]
   rating?: number
   description: string
   colors: GarmentColorParts
