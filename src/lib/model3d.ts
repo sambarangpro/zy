@@ -43,6 +43,8 @@ export const SLEEVE_IDS: SleeveId[] = ['tanpa_manset', 'gulung', 'pendek', '34',
 export const SLEEVE_LABEL: Record<SleeveId, string> = { tanpa_manset: 'Lengan panjang tanpa manset', gulung: 'Lengan digulung', pendek: 'Lengan pendek', '34': 'Lengan 3/4', panjang: 'Lengan panjang' }
 /** Nama pendek untuk tombol di atas kanvas bila pilihannya lebih dari tiga (kanvas HP sempit). */
 export const SLEEVE_SHORT: Record<SleeveId, string> = { tanpa_manset: 'Tanpa manset', gulung: 'Digulung', pendek: 'Pendek', '34': '3/4', panjang: 'Panjang' }
+/** Informasi yang muncul di kanvas saat pilihan lengannya ditekan. */
+export const SLEEVE_INFO: Partial<Record<SleeveId, string>> = { gulung: 'Mohon agar tidak menggulung lengan baju saat melaksanakan Shalat.' }
 export const isSleeve = (v: unknown): v is SleeveId => SLEEVE_IDS.includes(v as SleeveId)
 /** Sisi garis jahitan mendatar di badan: dada atau punggung. */
 export type SeamSide = 'depan' | 'belakang'

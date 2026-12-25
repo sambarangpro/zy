@@ -1,5 +1,5 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
-import { ArrowLeft, ArrowRight, createLucideIcon, Download, Palette, RectangleHorizontal, Redo2, Scissors, SeparatorHorizontal, Shapes, Shirt, Spline, Undo2, X, Grid2x2Check } from 'lucide-react'
+import { ArrowLeft, ArrowRight, createLucideIcon, Download, Palette, RectangleHorizontal, Redo2, Scissors, SeparatorHorizontal, Shapes, Shirt, Spline, Undo2, X, Grid2x2Check, Info } from 'lucide-react'
 import type { PrintZone, ViewSide } from '@/types'
 import { useApp } from '@/app/store'
 import { navigate } from '@/app/router'
@@ -10,7 +10,7 @@ import { designFabric, fabricColors, fabricsFor, garmentExtras, garmentPrice, la
 import { fromCenter, isArm, mirrored, newPocketKind, pocketGroup, pocketKind, pocketName, pocketPlace, pocketSide, pocketsOf, recolorStrips, slitPocket, wideChoice } from '@/lib/pockets'
 import { readImageFile } from '@/lib/assets'
 import { luminance } from '@/features/garment-art/art-data'
-import { activeSeams, bisOf, drawSideOf, modelVariant, POLA_SIDE, polaAspect, polaWidth, REFLECTIVE_OPTIONS, reflectiveOf, reflectiveStackCm, remapLayers, seamInfo, SEAM_LABEL, SEAM_SIDE_VIEW, SEAM_SIDES, seamPart, SLEEVE_LABEL, SLEEVE_SHORT, sleevesOf, slotColors, YOKE_KEY, type ItemId, type PocketPatch, type SeamSide, type SleeveId, type View3D, type Viewer3D } from '@/lib/model3d'
+import { activeSeams, bisOf, drawSideOf, modelVariant, POLA_SIDE, polaAspect, polaWidth, REFLECTIVE_OPTIONS, reflectiveOf, reflectiveStackCm, remapLayers, seamInfo, SEAM_LABEL, SEAM_SIDE_VIEW, SEAM_SIDES, seamPart, SLEEVE_INFO, SLEEVE_LABEL, SLEEVE_SHORT, sleevesOf, slotColors, YOKE_KEY, type ItemId, type PocketPatch, type SeamSide, type SleeveId, type View3D, type Viewer3D } from '@/lib/model3d'
 import { shirtInfo } from '@/lib/shirt'
 import { tapeName } from '@/lib/vest'
 import { rupiah, uid, clamp } from '@/lib/format'
@@ -432,6 +432,9 @@ function Studio({ product: baseProduct, initial }: { product: Product; initial: 
   const shirt = useShirt({ viewer, model, base: baseProduct.model3d, design: d, history, syncing, onFace: setSide, onCloseUp: (to, closeUp) => setView((v) => ({ side: to, turn: v.turn + 1, closeUp })), onNote: setPocketNote, onSelect: selectPocket })
   /** Pilihan model produk ini: rompi atau PDH (produk lain: menganggur). */
   const options = model?.shirt ? shirt : vest
+  // Informasi pilihan lengan: muncul saat tombolnya ditekan, hilang saat ditutup atau lengannya bukan itu lagi
+  const [pressedSleeve, setPressedSleeve] = useState<SleeveId | null>(null)
+  const sleeveInfo = pressedSleeve && (product.sleeve === pressedSleeve || options.loading) ? SLEEVE_INFO[pressedSleeve] : undefined
   const tape = vest.tape(pocketId)
   /** Potongan warna (PDH & kemeja). */
   const cuts = useCuts({
@@ -945,7 +948,7 @@ function Studio({ product: baseProduct, initial }: { product: Product; initial: 
 
         {/* Pilihan lengan (kaos, PDH, kemeja): satu-satunya pilihan model di kanvas */}
         {sleeves.length > 1 && !cuts.tool && (
-          <div className={cn('pointer-events-none absolute inset-x-0 top-1 z-10 flex justify-center px-3 lg:static lg:pt-2', sheet && 'max-lg:hidden')}>
+          <div className={cn('pointer-events-none absolute inset-x-0 top-1 z-10 flex justify-center px-3 lg:relative lg:top-0 lg:pt-2', sheet && 'max-lg:hidden')}>
             <div role="radiogroup" aria-label="Lengan" className="pointer-events-auto flex rounded-full border border-foreground/10 bg-background/80 p-1 backdrop-blur">
               {sleeves.map((s) => {
                 const extra = baseProduct.sleevePrices?.[s] ?? 0
@@ -958,7 +961,10 @@ function Studio({ product: baseProduct, initial }: { product: Product; initial: 
                     aria-label={SLEEVE_LABEL[s]}
                     title={SLEEVE_LABEL[s]}
                     disabled={!!model?.shirt && !ready}
-                    onClick={() => setSleeve(s)}
+                    onClick={() => {
+                      setPressedSleeve(s)
+                      setSleeve(s)
+                    }}
                     className={cn(
                       'h-7 cursor-pointer rounded-full px-3 text-xs whitespace-nowrap transition-colors disabled:cursor-wait',
                       on ? 'bg-foreground text-background' : 'text-foreground/60 hover:text-foreground',
@@ -970,6 +976,17 @@ function Studio({ product: baseProduct, initial }: { product: Product; initial: 
                 )
               })}
             </div>
+            {sleeveInfo && (
+              <div role="status" className="pointer-events-auto absolute top-full mt-1.5 flex w-max max-w-[calc(100%-1.5rem)] items-start gap-2 rounded-2xl bg-foreground py-2 pr-1.5 pl-3 text-xs leading-relaxed text-background shadow-lg animate-in fade-in slide-in-from-top-2">
+                <Info className="mt-0.5 size-4 shrink-0" />
+                <p>
+                  <span className="font-medium">Informasi:</span> {sleeveInfo}
+                </p>
+                <button aria-label="Tutup informasi" onClick={() => setPressedSleeve(null)} className="-my-1 grid size-7 shrink-0 cursor-pointer place-items-center rounded-full text-background/70 hover:text-background">
+                  <X className="size-3.5" />
+                </button>
+              </div>
+            )}
           </div>
         )}
 
@@ -1017,7 +1034,7 @@ function Studio({ product: baseProduct, initial }: { product: Product; initial: 
               onDropFiles={onUpload}
               draft={history.previewing}
               className="flex-1"
-              hintClassName={cuts.tool ? 'hidden' : sleeves.length > 1 && !sheet ? 'top-11 lg:top-2' : undefined}
+              hintClassName={cuts.tool || sleeveInfo ? 'hidden' : sleeves.length > 1 && !sheet ? 'top-11 lg:top-2' : undefined}
             />
           </Suspense>
         ) : (
