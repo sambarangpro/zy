@@ -1,5 +1,5 @@
 // ==========================================================
-// Pilihan PDH (pdh3d.js 6.5) & kemeja (kemeja3d.js 1.3): kerah, bis kain, dan tampilan kainnya; PDH juga
+// Pilihan PDH (pdh3d.js 6.5) & kemeja (kemeja3d.js 1.3.1): kerah, bis kain, dan tampilan kainnya; PDH juga
 // lidah bahu, ventilasi & lidah punggung, kemeja juga ujung bawah. Daftar pilihan dibaca dari data model
 // (pdh.json, kemeja.json) dan pengaturannya dari desain, jadi halaman pesanan & harga tidak perlu memuat modul 3D.
 // Mengubahnya di penampil ada di features/studio/shirtOps.ts.

@@ -260,7 +260,7 @@ export interface Viewer3D {
   clearDesign?(): void
   /** Hanya model dengan efek teknik: gambar satu lapisan beserta efek sablon/bordirnya. */
   drawLayer?(src: CanvasImageSource, opt: DrawLayerOptions): boolean
-  /** Hanya kemeja (kemeja3d.js 1.3): ujung bawah, dan garis tepi tiap pola menurut ujung bawah itu (cm di atlas; model lain: info.garis_pola). */
+  /** Hanya kemeja (kemeja3d.js 1.3.1): ujung bawah, dan garis tepi tiap pola menurut ujung bawah itu (cm di atlas; model lain: info.garis_pola). */
   setUjungBawah?(opt: Partial<Pick<ShirtHem, 'bentuk' | 'tambahCm' | 'belahanCm'>> | null): unknown
   getUjungBawah?(): ShirtHem
   getGarisPola?(): Record<Pola, [number, number][]>
@@ -579,13 +579,13 @@ export const PDH_LENGAN_PANJANG: Model3DSpec = {
 const KEMEJA_AWAL = kemejaAwal as unknown as { shirt: DesignShirt; pockets: Partial<Record<SleeveId, DesignPockets>> }
 const kemejaSleeve = (raw: { saku: object }) => asInfo({ ...kemejaRaw, ...raw, saku: { ...kemejaRaw.saku, ...raw.saku } })
 
-/** Kemeja kantor (kemeja3d.js 1.3): semua bagian kain mengikuti warna badan sampai diberi warna sendiri. Tanpa gantungan & frame 360. */
+/** Kemeja kantor (kemeja3d.js 1.3.1): semua bagian kain mengikuti warna badan sampai diberi warna sendiri. Tanpa gantungan & frame 360. */
 export const KEMEJA_KANTOR: Model3DSpec = {
   label: 'kemeja',
   title: 'Kemeja 3D',
   viewer: 'kemeja',
   // Folder memakai nomor versi: berkas lama yang tersimpan di browser pengunjung tidak tercampur
-  baseUrl: '/models/kemeja-1.3/',
+  baseUrl: '/models/kemeja-1.3.1/',
   info: asInfo(kemejaRaw),
   variants: { panjang: asInfo(kemejaRaw), tanpa_manset: kemejaSleeve(kemejaTanpaManset), gulung: kemejaSleeve(kemejaGulung), pendek: kemejaSleeve(kemejaPendek) },
   defaultSleeve: 'panjang',

@@ -1,4 +1,4 @@
-// Deklarasi tipe untuk kemeja3d.js 1.3 (penampil Kemeja 3D: lengan, kerah, kain, ujung bawah & belahan samping, saku,
+// Deklarasi tipe untuk kemeja3d.js 1.3.1 (penampil Kemeja 3D: lengan, kerah, kain, ujung bawah & belahan samping, saku,
 // bis kain dua warna, potongan warna; three.js).
 // Modulnya disalin apa adanya dari paket_3d_kemeja; perbaikan dikerjakan di paketnya.
 // Fungsi penampilnya tercatat di Viewer3D (model3d.ts).

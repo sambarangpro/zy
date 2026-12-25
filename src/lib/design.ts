@@ -297,7 +297,7 @@ export interface DesignVest {
 }
 
 // ---------------------------------------------------------------
-// Pilihan PDH (penampil pdh3d.js 6.5) & kemeja (kemeja3d.js 1.3). Bentuk isinya sama dengan getter di penampilnya.
+// Pilihan PDH (penampil pdh3d.js 6.5) & kemeja (kemeja3d.js 1.3.1). Bentuk isinya sama dengan getter di penampilnya.
 // ---------------------------------------------------------------
 /** Lidah kain kecil berkancing di punggung (seragam petugas keamanan). */
 export interface BackFlap {
