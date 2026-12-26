@@ -29,7 +29,7 @@ export interface RailGarment {
   details?: string[];
   /** Per-piece hanger override (e.g. "none" for a photo that already shows its own hanger). */
   hanger?: HangerMaterial;
-  /** Perbesaran dari pengaitnya, untuk baju yang aslinya lebih panjang dari yang lain (mis. setelan); jatuhnya ke bawah. */
+  /** Perbesaran dari pengaitnya, untuk foto yang ukurannya belum sebanding dengan baju lain; jatuhnya ke bawah. */
   scale?: number;
 }
 

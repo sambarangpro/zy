@@ -80,7 +80,7 @@ export interface Product {
   rackFront?: string
   rackSide?: string
   rackBack?: string
-  /** Perbesaran foto gantungan di rak (setelan yang aslinya lebih panjang). */
+  /** Perbesaran foto gantungan di rak. */
   rackScale?: number
   /** Foto katalog model & varian (sudah lewat assetUrl). */
   catalogPhotos?: CatalogPhoto[]
@@ -150,7 +150,7 @@ interface ArtSeed {
   model3d?: Model3DKey
   /** Foto gantungan bawaan: /showrooms/<nama>_front|side|back_hanger.webp (dipakai sampai Admin menyimpan versinya). */
   hanger?: string
-  /** Perbesaran foto gantungan di rak: setelan aslinya lebih panjang dari baju lain, sedangkan semua foto disimpan setinggi sama. */
+  /** Perbesaran foto gantungan di rak, supaya ukurannya sebanding dengan baju lain. */
   rackScale?: number
 }
 
@@ -245,8 +245,8 @@ const ART_SEEDS: ArtSeed[] = [
     trim: '#ffffff',
     model3d: 'jersey',
     hanger: 'jersey',
-    // Bajunya jadi sama besar dengan Kaos, celananya menjuntai di bawah baju lain
-    rackScale: 1.25,
+    // Lengannya melebar, jadi fotonya disimpan sedikit lebih kecil supaya muat; di rak jadi sama besar dengan Kaos
+    rackScale: 1.06,
   },
   {
     id: 'jaket',
