@@ -11,6 +11,7 @@ import {
   EyeOff,
   Flag,
   FlipHorizontal2,
+  Hash,
   Lock,
   LockOpen,
   Trash2,
@@ -26,6 +27,7 @@ import {
   DEFAULT_PATCH,
   FINISHES,
   FINISH_LABEL,
+  isBrand,
   isEmbroidery,
   STITCH_LABEL,
   stitchColorsOf,
@@ -49,6 +51,8 @@ import {
 } from '@/lib/design'
 import { BIS_OPTIONS, bisSleeveMaxCm, DEFAULT_BIS, polaAspect, polaWidth, REFLECTIVE_OPTIONS, type SeamSide } from '@/lib/model3d'
 import { layerPrice, zoneAt } from '@/lib/pricing'
+import { assetUrl } from '@/lib/assets'
+import { BRAND_CM } from '@/lib/jersey'
 import { rupiah } from '@/lib/format'
 import { cn, isTouch } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
@@ -516,7 +520,10 @@ export function AddPanel({
   onName,
   onFlag,
   place,
+  team,
 }: {
+  /** Jersey: tombol nama & nomor pemain, menggantikan Nama dada & Bendera. */
+  team?: { label: string; number: boolean; onClick: () => void }[]
   onUpload: (files: File[]) => void
   onText: () => void
   onName: () => void
@@ -580,8 +587,14 @@ export function AddPanel({
       />
       <div className="mt-3 grid grid-cols-3 gap-2">
         <QuickTile icon={<Type />} label="Teks" onClick={onText} />
-        <QuickTile icon={<UserRound />} label="Nama dada" onClick={onName} />
-        <QuickTile icon={<Flag />} label="Bendera" onClick={onFlag} />
+        {team ? (
+          team.map((t) => <QuickTile key={t.label} icon={t.number ? <Hash /> : <UserRound />} label={t.label} onClick={t.onClick} />)
+        ) : (
+          <>
+            <QuickTile icon={<UserRound />} label="Nama dada" onClick={onName} />
+            <QuickTile icon={<Flag />} label="Bendera" onClick={onFlag} />
+          </>
+        )}
       </div>
       {place && (
         <p className="mt-4 text-xs leading-relaxed text-muted-foreground">
@@ -647,9 +660,9 @@ export function LayersPanel({
                 l.hidden && 'opacity-55',
               )}
             >
-              <span className="grid size-10 shrink-0 place-items-center overflow-hidden rounded-xl bg-foreground/[0.05]">
+              <span className={cn('grid size-10 shrink-0 place-items-center overflow-hidden rounded-xl', isBrand(l) ? 'bg-neutral-500' : 'bg-foreground/[0.05]')}>
                 {l.type === 'image' ? (
-                  <img src={l.src} alt="" className="max-h-8 max-w-8 object-contain" />
+                  <img src={isBrand(l) ? assetUrl(l.src) : l.src} alt="" className="max-h-8 max-w-8 object-contain" />
                 ) : l.type === 'pita' ? (
                   <span className={cn('rounded-[2px] bg-[linear-gradient(135deg,#d9dadc,#9ea1a6)]', l.orient === 'tegak' ? 'h-7 w-2' : 'h-2 w-7')} />
                 ) : (
@@ -664,6 +677,9 @@ export function LayersPanel({
                   {SIDE_LABEL[l.side]} · {l.type === 'pita' ? `${cmLabel(l.lengthCm)} ${l.orient}` : techniqueLabel(l)} · {rupiah(price.price)}
                 </span>
               </span>
+              {isBrand(l) ? (
+                <span className="shrink-0 pr-1.5 text-[0.7rem] text-muted-foreground">Selalu ada</span>
+              ) : (
               <span className="flex shrink-0 items-center" onClick={(e) => e.stopPropagation()}>
                 <IconBtn label={l.hidden ? 'Tampilkan' : 'Sembunyikan'} onClick={() => onPatch(l.id, { hidden: !l.hidden })}>
                   {l.hidden ? <EyeOff /> : <Eye />}
@@ -681,6 +697,7 @@ export function LayersPanel({
                   <Trash2 />
                 </IconBtn>
               </span>
+              )}
             </div>
           )
         })}
@@ -806,12 +823,26 @@ export function LayerProps({
   const [advanced, setAdvanced] = useState(false)
   const steps = !!onFinish
   const price = layerPrice(layer, product)
-  const cmPerUnit = product.model3d ? polaWidth(product.model3d, layer.side) : 0
+  const cmPerUnit = product.model3d ? polaWidth(product.model3d, layer) : 0
+  if (isBrand(layer))
+    return (
+      <div className="space-y-5">
+        <PanelTitle hint="Selalu ada di jersey. Bisa dipindah, diperbesar, dan diganti warnanya.">Logo ZY</PanelTitle>
+        <div className="flex flex-wrap items-center gap-2">
+          <button onClick={() => onPatch({ tint: undefined })} className={chipClass(false)}>
+            Hitam / putih otomatis
+          </button>
+          <ColorPick label="Warna logo" value={layer.tint ?? '#ffffff'} onPreview={(tint) => onPreview({ tint })} onCommit={onCommit} />
+        </div>
+        <Slider label="Lebar" value={Math.round(layer.w * cmPerUnit * 10) / 10} min={BRAND_CM.min} max={BRAND_CM.max} step={0.1} format={cmText} onChange={(v) => onPreview({ w: v / cmPerUnit })} onCommit={onCommit} />
+        <ZoneSelect zones={product.printZones} layer={layer} onPlace={onPlace} />
+      </div>
+    )
   if (layer.type === 'pita' && product.model3d)
     return (
       <PitaProps
         layer={layer}
-        polaCm={{ w: cmPerUnit, h: cmPerUnit * polaAspect(product.model3d, layer.side) }}
+        polaCm={{ w: cmPerUnit, h: cmPerUnit * polaAspect(product.model3d, layer) }}
         price={price}
         onPreview={onPreview}
         onCommit={onCommit}
@@ -867,10 +898,13 @@ export function LayerProps({
         />
       ) : (
         <>
-          <div className="flex rounded-full border border-foreground/12 p-0.5">
-            {tech('sablon')}
-            {tech('bordir')}
-          </div>
+          {/* Jersey: semuanya ikut tercetak bersama kainnya, tidak ada teknik lain */}
+          {!product.model3d?.jersey && (
+            <div className="flex rounded-full border border-foreground/12 p-0.5">
+              {tech('sablon')}
+              {tech('bordir')}
+            </div>
+          )}
 
           {layer.type === 'text' && <TextFields layer={layer} cmPerUnit={cmPerUnit} onPreview={onPreview} onCommit={onCommit} onPatch={onPatch} />}
 
@@ -1287,7 +1321,8 @@ function TextFields({
         </label>
       </div>
       <Slider label="Jarak huruf" value={Math.round(layer.letterSpacing * 100)} min={-5} max={40} onChange={(v) => onPreview({ letterSpacing: v / 100 })} onCommit={onCommit} />
-      <div className="flex items-center justify-between gap-3 rounded-2xl border border-border bg-card px-3 py-2.5">
+      {layer.team && <p className="text-xs leading-relaxed text-muted-foreground">{layer.team.kind === 'nomor' ? 'Ini contoh. Semua nomor di jersey ini ikut berganti; nomor tiap pemain diisi di halaman pesanan.' : 'Ini contoh. Nama tiap pemain diisi di halaman pesanan.'}</p>}
+      <div className={cn('flex items-center justify-between gap-3 rounded-2xl border border-border bg-card px-3 py-2.5', layer.team && 'hidden')}>
         <span className="flex min-w-0 items-center gap-3">
           <span className="grid h-6 w-10 shrink-0 place-items-center rounded-[5px] border-2 border-current text-[0.5rem] font-bold" style={{ color: layer.color === '#ffffff' ? undefined : layer.color }}>
             ABC

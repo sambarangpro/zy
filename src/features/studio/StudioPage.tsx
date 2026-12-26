@@ -1,16 +1,18 @@
-import { lazy, Suspense, useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
-import { ArrowLeft, ArrowRight, createLucideIcon, Download, Palette, RectangleHorizontal, Redo2, Scissors, SeparatorHorizontal, Shapes, Shirt, Spline, Undo2, X, Grid2x2Check, Info } from 'lucide-react'
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { ArrowLeft, ArrowRight, createLucideIcon, Download, Palette, RectangleHorizontal, Redo2, Ruler, Scissors, SeparatorHorizontal, Shapes, Shirt, Spline, Undo2, X, Grid2x2Check, Info, Image as ImageIcon } from 'lucide-react'
 import type { PrintZone, ViewSide } from '@/types'
 import { useApp } from '@/app/store'
 import { navigate } from '@/app/router'
 import { Button } from '@/components/ui/button'
 import { CATEGORY_LABEL, productFor, SIDE_LABEL, type Product } from '@/lib/catalog'
-import { finishFamily, isEmbroidery, isPiece, isPita, layerAspect, techniqueLabel, type Design, type DesignBis, type DesignLayer, type DesignReflective, type DesignSeam, type ReflectiveLayer, type Finish, type ImageLayer, type ImageBlend, type TextLayer } from '@/lib/design'
+import { finishFamily, isBrand, isEmbroidery, isPiece, isPita, layerAspect, teamWidthCm, techniqueLabel, type Design, type DesignBis, type DesignLayer, type DesignReflective, type DesignSeam, type ReflectiveLayer, type Finish, type ImageLayer, type ImageBlend, type TextLayer } from '@/lib/design'
 import { designFabric, fabricColors, fabricsFor, garmentExtras, garmentPrice, layerPrice, pocketCostPerPcs, printCostPerPcs, trimCostPerPcs, zoneAt } from '@/lib/pricing'
 import { fromCenter, isArm, mirrored, newPocketKind, pocketGroup, pocketKind, pocketName, pocketPlace, pocketSide, pocketsOf, recolorStrips, slitPocket, wideChoice } from '@/lib/pockets'
 import { readImageFile } from '@/lib/assets'
 import { luminance } from '@/features/garment-art/art-data'
-import { activeSeams, bisOf, drawSideOf, modelVariant, POLA_SIDE, polaAspect, polaWidth, REFLECTIVE_OPTIONS, reflectiveOf, reflectiveStackCm, remapLayers, seamInfo, SEAM_LABEL, SEAM_SIDE_VIEW, SEAM_SIDES, seamPart, SLEEVE_INFO, SLEEVE_LABEL, SLEEVE_SHORT, sleevesOf, slotColors, YOKE_KEY, type ItemId, type PocketPatch, type SeamSide, type SleeveId, type View3D, type Viewer3D } from '@/lib/model3d'
+import { activeSeams, bisOf, drawSideOf, jerseyNeck, modelVariant, POLA_SIDE, polaAspect, polaWidth, REFLECTIVE_OPTIONS, reflectiveOf, reflectiveStackCm, remapLayers, seamInfo, SEAM_LABEL, SEAM_SIDE_VIEW, SEAM_SIDES, seamPart, SLEEVE_INFO, SLEEVE_LABEL, SLEEVE_SHORT, sleevesOf, slotColors, YOKE_KEY, type ItemId, type PocketPatch, type SeamSide, type SleeveId, type View3D, type Viewer3D } from '@/lib/model3d'
+import { fitFields, fitWarning } from '@/lib/fit'
+import { brandLast, inkOn, jerseyOf, patchLayer, shownLayers, TEAM, teamY, type TeamSpot } from '@/lib/jersey'
 import { shirtInfo } from '@/lib/shirt'
 import { tapeName } from '@/lib/vest'
 import { rupiah, uid, clamp } from '@/lib/format'
@@ -19,6 +21,9 @@ import { useHistory } from './useHistory'
 import { Stage } from './Stage'
 import { AddPanel, BisPanel, ColorPanel, LayerProps, LayersPanel, SeamPanel, type SeamControl } from './panels'
 import { CutBar, CutPanel } from './CutPanel'
+import { FitPanel } from './FitPanel'
+import { JerseyPanel, MotifPanel } from './JerseyPanel'
+import { useJersey } from './useJersey'
 import { useCuts } from './useCuts'
 import { PitaPanel } from './PitaPanel'
 import { PocketPanel, type PocketSideChoice } from './PocketPanel'
@@ -34,8 +39,8 @@ import { LightControl, useLight } from './LightControl'
 // Kanvas 3D (three.js) hanya dimuat untuk produk yang punya model 3D.
 const Stage3D = lazy(() => import('./Stage3D').then((m) => ({ default: m.Stage3D })))
 
-/** Menu per topik: Model & Pita pada PDH dan rompi, Garis pada rompi, Potong pada PDH & kemeja, Bis kain pada kemeja, Saku pada semuanya & jas, Bis pada jas. */
-type Tool = 'model' | 'warna' | 'garis' | 'potong' | 'pita' | 'saku' | 'bis' | 'desain'
+/** Menu per topik: Motif pada jersey, Model & Pita pada PDH dan rompi, Garis pada rompi, Potong pada PDH & kemeja, Bis kain pada kemeja, Saku pada semuanya & jas, Bis pada jas. */
+type Tool = 'model' | 'warna' | 'motif' | 'garis' | 'potong' | 'pita' | 'saku' | 'bis' | 'desain' | 'ukuran'
 
 const PocketIcon = createLucideIcon('saku', [
   ['path', { d: 'M5 4h14v11l-7 5-7-5z', key: 'badan' }],
@@ -45,19 +50,23 @@ const PocketIcon = createLucideIcon('saku', [
 const ALL_TOOLS: { key: Tool; label: string; icon: typeof Palette }[] = [
   { key: 'model', label: 'Model', icon: Shirt },
   { key: 'warna', label: 'Warna', icon: Palette },
+  { key: 'motif', label: 'Motif', icon: ImageIcon },
   { key: 'garis', label: 'Garis', icon: SeparatorHorizontal },
   { key: 'potong', label: 'Potong', icon: Scissors },
   { key: 'pita', label: 'Pita', icon: RectangleHorizontal },
   { key: 'saku', label: 'Saku', icon: PocketIcon },
   { key: 'bis', label: 'Bis', icon: Spline },
   { key: 'desain', label: 'Desain', icon: Shapes },
+  { key: 'ukuran', label: 'Ukuran', icon: Ruler },
 ]
 
 const FLAG_SVG = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(
   '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 200" width="300" height="200"><rect width="300" height="100" fill="#d4111e"/><rect y="100" width="300" height="100" fill="#ffffff"/><rect x="2" y="2" width="296" height="196" fill="none" stroke="#bdbdbd" stroke-width="4"/></svg>',
 )}`
 
-export function StudioPage({ productId }: { productId?: string }) {
+const loadFont = (font: string, weight = 400) => document.fonts.load(`${weight} 100px "${font}"`).catch(() => null)
+
+export function StudioPage({ productId, person }: { productId?: string; person?: string }) {
   const { product: find, catalog, design, ready, designsReady, setLastProductId } = useApp()
   // Produk etalase saja belum punya kanvas: buka produk pertama yang bisa didesain
   const found = find(productId)
@@ -69,11 +78,11 @@ export function StudioPage({ productId }: { productId?: string }) {
 
   // Studio memegang salinan desainnya sendiri, jadi baru dibuka setelah desain tersimpan terbaca
   if (!product || !designsReady) return <div className="grid flex-1 place-items-center text-sm text-muted-foreground">Memuat Studio…</div>
-  return <Studio key={product.id} product={product} initial={design(product)} />
+  return <Studio key={product.id} product={product} initial={design(product)} startPerson={product.model3d && !product.model3d.jersey ? person : undefined} />
 }
 
-function Studio({ product: baseProduct, initial }: { product: Product; initial: Design }) {
-  const { saveDesign } = useApp()
+function Studio({ product: baseProduct, initial, startPerson }: { product: Product; initial: Design; startPerson?: string }) {
+  const { saveDesign, order, setOrder } = useApp()
   const history = useHistory<Design>(initial)
   const d = history.present
   // Kaos & PDH: model, titik cetak & harga mengikuti lengan yang dipilih di kanvas; jas, rompi & PDH: titik cetak mengikuti sakunya
@@ -84,10 +93,19 @@ function Studio({ product: baseProduct, initial }: { product: Product; initial: 
   /** Hadapkan bajunya ke satu sisi. `again` (tombol sisi): diputar lagi walau sisinya sama, sebab bajunya bisa sudah diputar tangan. */
   const setSide = useCallback((to: ViewSide, again = false) => setView((v) => (v.side === to && !v.closeUp && !again ? v : { side: to, turn: v.turn + 1 })), [])
   const [selectedId, setSelectedId] = useState<string | null>(null)
-  const [tool, setTool] = useState<Tool>('desain')
+  const [tool, setTool] = useState<Tool>(startPerson ? 'ukuran' : 'desain')
   // Menu Garis → Warna: bagian di atas garis langsung terpilih
   const [colorPick, setColorPick] = useState<string | undefined>()
-  const [sheet, setSheet] = useState<Tool | 'ubah' | null>(null) // lembar bawah (HP)
+  const [sheet, setSheet] = useState<Tool | 'ubah' | null>(startPerson ? 'ukuran' : null) // lembar bawah (HP)
+  // Menu Ukuran: orang di daftar nama pesanan; bajunya dibentuk mengikuti orang ini hanya selama menunya terbuka
+  const people = order.names
+  const [personId, setPersonId] = useState(startPerson)
+  const person = people.find((r) => r.id === personId) ?? people[0]
+  const addPerson = () => {
+    const id = uid('nm')
+    setOrder((o) => ({ ...o, useNames: true, names: [...o.names, { id, name: '', size: 'Custom', note: '' }] }))
+    setPersonId(id)
+  }
   const [showZones, setShowZones] = useState(false)
   const [busy, setBusy] = useState<string | null>(null)
   // PDH 3D (model dengan efek teknik): teknik gambar berikutnya = yang terakhir dipilih; letak gambar baru
@@ -105,12 +123,14 @@ function Studio({ product: baseProduct, initial }: { product: Product; initial: 
     saveDesign({ ...d, updatedAt: Date.now() })
   }, [d, saveDesign])
 
-  const selected = d.layers.find((l) => l.id === selectedId) ?? null
+  /** Lapisan yang ikut dibuat; jersey: tanpa yang ada di baju / celana yang tidak dipesan. */
+  const layers = useMemo(() => shownLayers(product.model3d, d), [product.model3d, d])
+  const selected = layers.find((l) => l.id === selectedId) ?? null
   /** Sisi tempat gambar baru dipasang: rompi tidak punya kain samping, jadi dari tampak kiri/kanan masuk ke depan. */
   const drawSide = drawSideOf(product.model3d, side)
   const sideZones = product.printZones.filter((z) => z.side === drawSide)
   /** Rasio tinggi/lebar bidang gambar satu sisi (pola 3D, ilustrasi, atau foto). */
-  const boxAspect = (s: ViewSide) => (product.model3d ? polaAspect(product.model3d, s) : product.source.type === 'art' ? 310 / 200 : 1.34)
+  const boxAspect = (at: PrintZone) => (product.model3d ? polaAspect(product.model3d, at) : product.source.type === 'art' ? 310 / 200 : 1.34)
 
   // ---------- Operasi lapisan ----------
   const setLayers = useCallback(
@@ -122,17 +142,23 @@ function Studio({ product: baseProduct, initial }: { product: Product; initial: 
     [history],
   )
   const patch = useCallback(
-    (id: string, p: Partial<DesignLayer>, live = false) => setLayers((ls) => ls.map((l) => (l.id === id ? ({ ...l, ...p } as DesignLayer) : l)), live),
-    [setLayers],
+    (id: string, p: Partial<DesignLayer>, live = false) => {
+      const run = () => setLayers((ls) => patchLayer(baseProduct.model3d, ls, id, p), live)
+      // Nama & nomor pemain diukur dengan hurufnya, jadi huruf barunya dimuat dulu
+      const { font, weight } = p as Partial<TextLayer>
+      if ((font || weight) && baseProduct.model3d?.jersey) void loadFont(font ?? (history.present.layers.find((l) => l.id === id) as TextLayer).font, weight).then(run)
+      else run()
+    },
+    [setLayers, history, baseProduct.model3d],
   )
 
-  const defaultTechnique = ['kaos', 'hoodie'].includes(product.category) ? 'sablon' : 'bordir'
+  const defaultTechnique = product.model3d?.jersey ? 'printing' : ['kaos', 'hoodie'].includes(product.category) ? 'sablon' : 'bordir'
   const bodyColor = d.colors.body ?? d.colors.base ?? '#ffffff'
   const contrast = luminance(bodyColor) > 0.45 ? '#0a0a0c' : '#ffffff'
 
   /** Lebar terbesar (0–1) agar logo muat di kotak titik cetak. */
   const fitInZone = (zone: PrintZone, aspect: number, maxW = 1) =>
-    clamp(Math.min(maxW, (zone.width / 100) * 0.92, ((zone.height / 100) * boxAspect(zone.side) * 0.92) / aspect), 0.03, 1)
+    clamp(Math.min(maxW, (zone.width / 100) * 0.92, ((zone.height / 100) * boxAspect(zone) * 0.92) / aspect), 0.03, 1)
   /** Titik cetak yang dipilih di "Letak" (PDH), atau titik bawaan yang cocok di sisi ini. */
   const chosenZone = effects ? product.printZones.find((z) => z.id === placeAt) : undefined
   const findZone = (re: RegExp) => chosenZone ?? sideZones.find((z) => re.test(z.name))
@@ -154,7 +180,7 @@ function Studio({ product: baseProduct, initial }: { product: Product; initial: 
       if (layer.type === 'image' && isEmbroidery(layer.finish)) layer = { ...layer, stitchColors: await analyzeFor(layer) }
       if (layer.side !== side) setSide(layer.side)
     }
-    setLayers((ls) => [...ls, layer])
+    setLayers((ls) => brandLast([...ls, layer]))
     setSelectedId(layer.id)
     setSheet(null)
   }
@@ -175,11 +201,13 @@ function Studio({ product: baseProduct, initial }: { product: Product; initial: 
     patch(l.id, { finish: f, technique: finishFamily(f), stitchColors: colors })
   }
 
+  /** Celana jersey saja: tiap kaki celana punya pola sendiri di sisi depan & belakang. */
+  const shortsOnly = jerseyOf(product.model3d, d.jersey)?.tampil === 'celana'
   const baseLayer = (name: string): Omit<DesignLayer, 'type'> & { name: string } => ({
     id: uid('ly'),
-    side: drawSide,
+    ...(shortsOnly ? { side: side === 'back' ? 'back' : 'front', pola: `celana_${side === 'back' ? 'belakang' : 'depan'}_${side === 'left' ? 'kiri' : 'kanan'}` } : { side: drawSide }),
     x: 0.5,
-    y: 0.32,
+    y: shortsOnly ? 0.55 : 0.32,
     w: 0.22,
     rotation: 0,
     flipX: false,
@@ -200,7 +228,7 @@ function Studio({ product: baseProduct, initial }: { product: Product; initial: 
           type: 'image',
           src: img.src,
           aspect,
-          ...(zone && i === 0 ? { x: zone.x / 100, y: zone.y / 100, w: fitInZone(zone, aspect, 0.3), rotation: zone.rotationZ ?? 0 } : { y: 0.32 + i * 0.04 }),
+          ...(zone && i === 0 ? { side: zone.side, pola: zone.pola, x: zone.x / 100, y: zone.y / 100, w: fitInZone(zone, aspect, 0.3), rotation: zone.rotationZ ?? 0 } : { y: (shortsOnly ? 0.55 : 0.32) + i * 0.04 }),
         }
         await addLayer(layer)
       }
@@ -224,7 +252,7 @@ function Studio({ product: baseProduct, initial }: { product: Product; initial: 
     // Baju berkancing / beritsleting di depan: bukan di tengah dada, tetapi di titik cetak pertama yang masih kosong
     const opening = side === 'front' && product.model3d?.slots.some((s) => s.key === 'buttons' || s.key === 'zipper')
     const zone = chosenZone ?? (opening ? sideZones.find((z) => !d.layers.some((l) => l.side === side && zoneAt(l, sideZones)?.id === z.id)) : undefined)
-    const t = textLayer('TEKS ANDA', { w: 0.34, y: 0.3 })
+    const t = textLayer('TEKS ANDA', { w: 0.34, ...(!shortsOnly && { y: 0.3 }) })
     addLayer(zone ? { ...t, x: zone.x / 100, y: zone.y / 100, w: fitInZone(zone, layerAspect(t), 0.34), rotation: zone.rotationZ ?? 0 } : t)
   }
   const onName = () => {
@@ -248,6 +276,29 @@ function Studio({ product: baseProduct, initial }: { product: Product; initial: 
       y: zone ? zone.y / 100 : 0.24,
       rotation: zone?.rotationZ ?? 0,
     })
+  }
+
+  /** Jersey: nama / nomor pemain di tempatnya; yang sudah terpasang langsung dipilih. */
+  const onTeam = async (spot: TeamSpot) => {
+    const base = product.model3d
+    const j = jerseyOf(base, d.jersey)
+    const { zone: id, name, team } = TEAM[spot]
+    const zone = product.printZones.find((z) => z.id === id)
+    const placed = layers.find((l) => l.type === 'text' && l.team && l.name === name)
+    if (placed) {
+      selectLayer(placed)
+      return setSheet(null)
+    }
+    if (!base || !j || !zone) return
+    // Pemain memakai satu huruf & nomor yang sama di seluruh jerseynya
+    const twin = d.layers.find((l): l is TextLayer => l.type === 'text' && !!l.team)
+    const number = d.layers.find((l): l is TextLayer => l.type === 'text' && l.team?.kind === 'nomor')
+    const { font, weight } = twin ?? { font: 'Anton', weight: 400 }
+    await loadFont(font, weight)
+    const at = { side: zone.side, pola: zone.pola }
+    const l = textLayer(team.kind === 'nomor' ? (number?.text ?? '10') : 'NAMA PEMAIN', { ...at, name, font, weight, team, letterSpacing: 0.02, color: inkOn(base, d, at), x: zone.x / 100, y: teamY(base, j, zone) })
+    if (zone.side !== side) setSide(zone.side)
+    void addLayer({ ...l, w: teamWidthCm(l) / polaWidth(base, l) })
   }
 
   /** PDH: potongan pita reflektif atau bis kain di sisi yang tampil (mendatar; 12 cm di lengan, 15 cm di badan). */
@@ -285,20 +336,24 @@ function Studio({ product: baseProduct, initial }: { product: Product; initial: 
     // Titik di atas saku bisa sedikit miring: logo yang masih lurus terhadap titik lamanya ikut lurus di titik baru
     const tilt = zoneAt(selected, product.printZones)?.rotationZ ?? 0
     const rotation = Math.abs(selected.rotation - tilt) <= 1 ? (zone.rotationZ ?? 0) : selected.rotation
-    patch(selected.id, { side: zone.side, x: zone.x / 100, y: zone.y / 100, w: fitInZone(zone, layerAspect(selected), selected.w), rotation })
+    // Lebar sekarang dalam satuan pola tujuan (pola celana & lengan lebih sempit dari badan)
+    const width = product.model3d ? (selected.w * polaWidth(product.model3d, selected)) / polaWidth(product.model3d, zone) : selected.w
+    patch(selected.id, { side: zone.side, pola: zone.pola, x: zone.x / 100, y: zone.y / 100, w: fitInZone(zone, layerAspect(selected), width), rotation })
   }
 
   const remove = useCallback((id: string) => {
+    // Logo ZY di jersey tidak bisa dihapus
+    if (history.present.layers.some((l) => l.id === id && isBrand(l))) return
     setLayers((ls) => ls.filter((l) => l.id !== id))
     setSelectedId((s) => (s === id ? null : s))
-  }, [setLayers])
+  }, [setLayers, history])
 
   const duplicate = useCallback(
     (id: string) => {
       const src = d.layers.find((l) => l.id === id)
-      if (!src) return
+      if (!src || isBrand(src)) return
       const copy = { ...src, id: uid('ly'), x: Math.min(1, src.x + 0.04), y: Math.min(1, src.y + 0.04) }
-      setLayers((ls) => [...ls, copy])
+      setLayers((ls) => brandLast([...ls, copy]))
       setSelectedId(copy.id)
     },
     [d.layers, setLayers],
@@ -311,7 +366,7 @@ function Studio({ product: baseProduct, initial }: { product: Product; initial: 
       if (i < 0 || j < 0 || j >= ls.length) return ls
       const next = [...ls]
       ;[next[i], next[j]] = [next[j]!, next[i]!]
-      return next
+      return brandLast(next)
     })
 
   /** Campuran latar gambar (multiply = putih hilang, screen = hitam hilang); gambar asli tetap utuh. */
@@ -378,7 +433,11 @@ function Studio({ product: baseProduct, initial }: { product: Product; initial: 
   const shownColors = { ...(model ? slotColors(model, d) : d.colors), ...yokeColors }
   const followers = product.colorSlots.filter((s) => s.follow)
   const topPart = model?.vest && activeSeams(model, d).find((g) => d.colors[YOKE_KEY[g.side]])
-  const followSource = { body: 'badan', top: topPart ? `${topPart.label.toLowerCase()} atas` : 'badan', hood: 'kupluk', sleeves: 'lengan', epaulette: d.shirt?.lidahBahu === false ? 'badan' : 'lidah bahu' }
+  const neckFrom = model?.jersey && jerseyNeck(model, d.jersey).kedua?.bawaan
+  const followSource = {
+    shorts: 'celana kanan',
+    neck: neckFrom === 'Depan' ? 'badan' : neckFrom === 'Kerah' ? 'kerah' : 'bawaan kerahnya',
+    body: 'badan', top: topPart ? `${topPart.label.toLowerCase()} atas` : 'badan', hood: 'kupluk', sleeves: 'lengan', epaulette: d.shirt?.lidahBahu === false ? 'badan' : 'lidah bahu' }
 
   // ---------- Pita reflektif (PDH) & pratinjau cahaya malam ----------
   const reflective = model?.reflective ? reflectiveOf(d.reflective) : undefined
@@ -430,6 +489,7 @@ function Studio({ product: baseProduct, initial }: { product: Product; initial: 
   }
   const vest = useVest({ viewer, model, design: d, history, syncing, onFace: setSide, onNote: setPocketNote, onSelect: selectPocket })
   const shirt = useShirt({ viewer, model, base: baseProduct.model3d, design: d, history, syncing, onFace: setSide, onCloseUp: (to, closeUp) => setView((v) => ({ side: to, turn: v.turn + 1, closeUp })), onNote: setPocketNote, onSelect: selectPocket })
+  const jersey = useJersey({ viewer, base: baseProduct.model3d, design: d, history, zones: baseProduct.printZones, onFace: setSide })
   /** Pilihan model produk ini: rompi atau PDH (produk lain: menganggur). */
   const options = model?.shirt ? shirt : vest
   // Informasi pilihan lengan: muncul saat tombolnya ditekan, hilang saat ditutup atau lengannya bukan itu lagi
@@ -452,6 +512,8 @@ function Studio({ product: baseProduct, initial }: { product: Product; initial: 
       setSheet(null)
     },
   })
+  /** Menu Ukuran terbuka: baju mengikuti ukuran orang yang dipilih, lengkap dengan garis ukurnya. */
+  const measuring = !cuts.tool && (sheet === 'ukuran' || tool === 'ukuran')
   /** Baju 3D siap diubah (rompi & PDH: tidak sedang memuat kerah, kupluk, atau lengan). */
   const ready = model?.vest || model?.shirt ? options.ready : !!viewer
 
@@ -649,7 +711,7 @@ function Studio({ product: baseProduct, initial }: { product: Product; initial: 
   const garment = garmentPrice(product, designFabric(product, d)) + trimCostPerPcs(product, d)
   const fabric = fabricColors(product, d)
   const extras = garmentExtras(product, d)
-  const print = printCostPerPcs(d.layers, product)
+  const print = printCostPerPcs(layers, product)
   const perPcs = garment + print
 
   const exportPng = async () => {
@@ -701,6 +763,7 @@ function Studio({ product: baseProduct, initial }: { product: Product; initial: 
       case 'model':
         if (model && shirt.shirt)
           return <ShirtPanel model={model} shirt={shirt.shirt} actions={shirt} fabrics={fabricsFor(product)} fabricId={shirt.shirt.bahan} prices={product.shirtPrices ?? {}} note={pocketNote} />
+        if (model && jersey.jersey) return <JerseyPanel model={model} jersey={jersey.jersey} actions={jersey} prices={product.jerseyPrices ?? {}} />
         return model && vest.vest ? <VestPanel model={model} vest={vest.vest} actions={vest} prices={product.vestPrices ?? {}} note={pocketNote} /> : null
       case 'warna':
         return (
@@ -721,6 +784,8 @@ function Studio({ product: baseProduct, initial }: { product: Product; initial: 
             }}
           />
         )
+      case 'motif':
+        return model && jersey.jersey ? <MotifPanel jersey={jersey.jersey} actions={jersey} prices={product.jerseyPrices ?? {}} /> : null
       case 'garis':
         return seamPanel()
       case 'potong':
@@ -817,10 +882,11 @@ function Studio({ product: baseProduct, initial }: { product: Product; initial: 
               onName={onName}
               onFlag={onFlag}
               place={effects ? { zones: product.printZones, value: chosenZone ? placeAt : '', onChange: setPlaceAt } : undefined}
+              team={jersey.jersey && (Object.keys(TEAM) as TeamSpot[]).filter((s) => product.printZones.some((z) => z.id === TEAM[s].zone)).map((s) => ({ label: TEAM[s].label, number: TEAM[s].team.kind === 'nomor', onClick: () => void onTeam(s) }))}
             />
-            {d.layers.some((l) => !isPita(l)) && (
+            {layers.some((l) => !isPita(l)) && (
               <LayersPanel
-                layers={d.layers.filter((l) => !isPita(l))}
+                layers={layers.filter((l) => !isPita(l))}
                 selectedId={selectedId}
                 product={product}
                 onSelect={(l) => {
@@ -835,6 +901,19 @@ function Studio({ product: baseProduct, initial }: { product: Product; initial: 
             )}
           </div>
         )
+      case 'ukuran':
+        return model ? (
+          <FitPanel
+            people={people}
+            person={person}
+            onSelect={setPersonId}
+            onAdd={addPerson}
+            onRemove={(id) => setOrder((o) => ({ ...o, names: o.names.filter((r) => r.id !== id) }))}
+            onChange={(id, p) => setOrder((o) => ({ ...o, useNames: true, names: o.names.map((r) => (r.id === id ? { ...r, ...p } : r)) }))}
+            fields={fitFields(model, d.shirt)}
+            warning={fitWarning(model, person?.fit, d.shirt)}
+          />
+        ) : null
       case 'ubah':
         return selected ? (
           <LayerProps
@@ -855,14 +934,16 @@ function Studio({ product: baseProduct, initial }: { product: Product; initial: 
 
   const taped = !!reflective || !!vest.vest
   const has: Record<Tool, boolean> = {
-    model: !!vest.vest || !!shirt.shirt,
+    model: !!vest.vest || !!shirt.shirt || !!jersey.jersey,
     warna: true,
+    motif: !!jersey.jersey,
     garis: seams.length > 0 && !model?.cuts, // PDH & kemeja: garis jahitannya ada di menu Potong
     potong: !!model?.cuts,
     pita: taped || !!shirt.shirt,
     saku: !!pockets,
     bis: !!bis,
     desain: true,
+    ukuran: !!model && !model.jersey, // jersey dipesan per ukuran
   }
   const TOOLS = ALL_TOOLS.filter((t) => has[t.key]).map((t) => (t.key === 'pita' && !taped ? { ...t, label: 'Bis', icon: Spline } : t))
 
@@ -872,7 +953,7 @@ function Studio({ product: baseProduct, initial }: { product: Product; initial: 
     setColorPick(undefined)
     setPocketNote('')
   }
-  const layerCount = (s: ViewSide) => d.layers.filter((l) => l.side === s).length
+  const layerCount = (s: ViewSide) => layers.filter((l) => l.side === s).length
 
   return (
     <div className="flex h-dvh min-h-[480px] flex-col overflow-hidden md:h-[calc(100dvh-4rem)] md:min-h-[520px] lg:flex-row">
@@ -947,7 +1028,7 @@ function Studio({ product: baseProduct, initial }: { product: Product; initial: 
         )}
 
         {/* Pilihan lengan (kaos, PDH, kemeja): satu-satunya pilihan model di kanvas */}
-        {sleeves.length > 1 && !cuts.tool && (
+        {sleeves.length > 1 && !cuts.tool && product.sleeve && !jersey.jersey?.pola && (
           <div className={cn('pointer-events-none absolute inset-x-0 top-1 z-10 flex justify-center px-3 lg:relative lg:top-0 lg:pt-2', sheet && 'max-lg:hidden')}>
             <div role="radiogroup" aria-label="Lengan" className="pointer-events-auto flex rounded-full border border-foreground/10 bg-background/80 p-1 backdrop-blur">
               {sleeves.map((s) => {
@@ -1015,6 +1096,14 @@ function Studio({ product: baseProduct, initial }: { product: Product; initial: 
               vest={d.vest}
               shirt={d.shirt}
               cuts={d.cuts}
+              jersey={d.jersey}
+              onJerseyFailed={(shown) => {
+                history.amend((prev) => ({ ...prev, sleeve: shown.sleeve, layers: remapLayers(modelVariant(baseProduct.model3d!, prev.sleeve), modelVariant(baseProduct.model3d!, shown.sleeve), prev.layers), jersey: { ...jerseyOf(baseProduct.model3d, prev.jersey)!, ...shown.jersey } }))
+                setBusy('Pilihan itu belum bisa dimuat. Periksa internetnya, lalu coba lagi.')
+                window.setTimeout(() => setBusy(null), 5000)
+              }}
+              fit={measuring ? person?.fit : undefined}
+              fitLinesOn={measuring}
               onCuts={(from, now) => history.amend((prev) => (prev.cuts === from ? { ...prev, cuts: now } : prev))}
               loading={options.loading}
               onSyncing={setSyncing}
@@ -1022,7 +1111,7 @@ function Studio({ product: baseProduct, initial }: { product: Product; initial: 
               onViewer={setViewer}
               night={night}
               light={light}
-              layers={d.layers}
+              layers={layers}
               selectedId={selectedId}
               onSelect={(id) => {
                 setSelectedId(id)
@@ -1034,7 +1123,7 @@ function Studio({ product: baseProduct, initial }: { product: Product; initial: 
               onDropFiles={onUpload}
               draft={history.previewing}
               className="flex-1"
-              hintClassName={cuts.tool || sleeveInfo ? 'hidden' : sleeves.length > 1 && !sheet ? 'top-11 lg:top-2' : undefined}
+              hintClassName={cuts.tool || sleeveInfo || measuring ? 'hidden' : sleeves.length > 1 && !sheet ? 'top-11 lg:top-2' : undefined}
             />
           </Suspense>
         ) : (
@@ -1111,13 +1200,13 @@ function Studio({ product: baseProduct, initial }: { product: Product; initial: 
               <p className="font-display text-2xl leading-tight">Ketuk logo atau teks</p>
               <p className="mt-2 text-sm text-muted-foreground">
                 {product.model3d
-                  ? `untuk mengubah ukuran, teknik (sablon/bordir), dan putarannya. Seret logo di ${product.model3d.label} untuk memindahkannya; seret kain untuk memutar ${product.model3d.label}, gulir untuk memperbesar.`
+                  ? `untuk mengubah ukuran${product.model3d.jersey ? '' : ', teknik (sablon/bordir),'} dan putarannya. Seret logo di ${product.model3d.label} untuk memindahkannya; seret kain untuk memutar ${product.model3d.label}, gulir untuk memperbesar.`
                   : 'untuk mengubah ukuran, teknik (sablon/bordir), dan posisinya. Seret pojok untuk memperbesar, tombol bulat untuk memutar.'}
               </p>
             </div>
           )}
         </div>
-        <PriceSummary product={product} layers={d.layers} garment={garment} extras={extras} perPcs={perPcs} onOrder={goOrder} onExport={exportPng} />
+        <PriceSummary product={product} layers={layers} garment={garment} extras={extras} perPcs={perPcs} onOrder={goOrder} onExport={exportPng} />
       </aside>
 
       {/* ===== Bawah (HP & tablet) ===== */}
@@ -1126,14 +1215,16 @@ function Studio({ product: baseProduct, initial }: { product: Product; initial: 
           <div className="flex items-center gap-2 border-b border-border px-3 py-1.5">
             <span className="min-w-0 flex-1 truncate text-sm">
               {selected.type === 'text' ? selected.text.split('\n')[0] : selected.name}
-              <span className="ml-2 text-xs text-muted-foreground">{rupiah(layerPrice(selected, product).price)}</span>
+              <span className="ml-2 text-xs text-muted-foreground">{isBrand(selected) ? 'Selalu ada' : rupiah(layerPrice(selected, product).price)}</span>
             </span>
             <Button variant={sheet === 'ubah' ? 'primary' : 'outline'} size="sm" onClick={() => setSheet(sheet === 'ubah' ? null : 'ubah')}>
               Ubah
             </Button>
-            <Button variant="ghost" size="icon-sm" aria-label="Hapus" onClick={() => remove(selected.id)}>
-              <X />
-            </Button>
+            {!isBrand(selected) && (
+              <Button variant="ghost" size="icon-sm" aria-label="Hapus" onClick={() => remove(selected.id)}>
+                <X />
+              </Button>
+            )}
           </div>
         )}
         {picked && (
@@ -1160,7 +1251,7 @@ function Studio({ product: baseProduct, initial }: { product: Product; initial: 
                 setSheet(sheet === t.key ? null : t.key)
               }}
               aria-pressed={sheet === t.key}
-              className={cn('flex cursor-pointer flex-col items-center gap-1 py-2.5 text-[0.7rem] transition-colors', sheet === t.key ? 'text-foreground' : 'text-foreground/50')}
+              className={cn('flex min-w-0 cursor-pointer flex-col items-center gap-1 py-2.5 transition-colors', TOOLS.length > 6 ? 'text-[0.62rem] tracking-tight' : 'text-[0.7rem]', sheet === t.key ? 'text-foreground' : 'text-foreground/50')}
             >
               <t.icon className="size-5" strokeWidth={sheet === t.key ? 2 : 1.5} />
               {t.label}
@@ -1182,7 +1273,7 @@ function Studio({ product: baseProduct, initial }: { product: Product; initial: 
 }
 
 function PriceSummary({ product, layers, garment, extras, perPcs, onOrder, onExport }: { product: Product; layers: DesignLayer[]; garment: number; extras: { label: string; price: number }[]; perPcs: number; onOrder: () => void; onExport: () => void }) {
-  const visible = layers.filter((l) => !l.hidden)
+  const visible = layers.filter((l) => !l.hidden && !isBrand(l))
   return (
     <div className="border-t border-border bg-card/60 p-4 xl:p-5">
       <p className="text-[0.68rem] font-medium tracking-[0.18em] text-muted-foreground uppercase">Rincian per pcs</p>

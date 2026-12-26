@@ -3,7 +3,9 @@
 // ==========================================================
 import type { ViewSide } from '@/types'
 
-export type Technique = 'sablon' | 'bordir'
+/** 'printing' = ikut tercetak bersama kainnya (jersey). */
+export type Technique = 'sablon' | 'bordir' | 'printing'
+export const TECHNIQUE_LABEL: Record<Technique, string> = { sablon: 'Sablon', bordir: 'Bordir', printing: 'Printing' }
 
 // ---------------------------------------------------------------
 // Teknik rinci (model 3D yang mendukung efek, yaitu PDH 3D). Kuncinya sama dengan
@@ -51,6 +53,8 @@ export const finishFamily = (f: Finish): Technique => (isEmbroidery(f) ? 'bordir
 interface LayerBase {
   id: string
   side: ViewSide
+  /** Jersey: pola kaki celana tempat lapisan ini (sisi depan & belakang punya lebih dari satu pola); kosong = pola sisinya. */
+  pola?: string
   /** Titik tengah, 0–1 relatif terhadap bidang gambar. */
   x: number
   y: number
@@ -85,6 +89,12 @@ export interface ImageLayer extends LayerBase {
   blend?: ImageBlend
   /** Rasio tinggi/lebar gambar asli. */
   aspect: number
+  /** Logo ZY di jersey: bebas dipindah, diperbesar & diwarnai, tetapi selalu ada. */
+  brand?: boolean
+  /** Logo ZY: tempat pilihannya, selama bagian itu (baju / celana) tidak dibuat; dikembalikan begitu bagiannya dibuat lagi. */
+  home?: Pick<LayerBase, 'side' | 'pola' | 'x' | 'y' | 'w'>
+  /** Seluruh gambarnya diberi warna ini (logo satu warna). */
+  tint?: string
 }
 
 export interface TextLayer extends LayerBase {
@@ -101,6 +111,8 @@ export interface TextLayer extends LayerBase {
   boxPadY?: number
   /** Kelengkungan sudut kotak: 0 = siku, 1 = ujung bulat penuh; kosong = TEXT_BOX.radius. */
   boxRound?: number
+  /** Jersey: nama / nomor pemain. Tinggi huruf besarnya tetap (cm) selama lebarnya tidak melebihi `maxCm`; semua nomor di satu jersey selalu sama. */
+  team?: { kind: 'nama' | 'nomor'; capCm: number; maxCm: number }
 }
 
 /** Kotak luar teks, dalam satuan ukuran huruf (1 = tinggi huruf 100 px → 100). */
@@ -124,6 +136,8 @@ export interface ReflectiveLayer extends LayerBase {
 export type DesignLayer = ImageLayer | TextLayer | ReflectiveLayer
 /** Potongan pita reflektif atau bis kain (bukan logo / teks). */
 export const isPita = (l: DesignLayer): l is ReflectiveLayer => l.type === 'pita'
+/** Logo ZY yang selalu ada di jersey. */
+export const isBrand = (l: DesignLayer): l is ImageLayer & { brand: true } => l.type === 'image' && !!l.brand
 /** Hanya potongan pita reflektif, atau (cloth) hanya potongan bis kain. */
 export const isPiece = (l: DesignLayer, cloth = false): l is ReflectiveLayer => l.type === 'pita' && !!l.cloth === cloth
 
@@ -394,6 +408,51 @@ export interface DesignCuts {
   }
 }
 
+// ---------------------------------------------------------------
+// Pilihan jersey bola / futsal (penampil jersey3d.js 1.2). Panjang lengannya di Design.sleeve.
+// ---------------------------------------------------------------
+export type JerseyShow = 'setelan' | 'baju' | 'celana'
+export type JerseyCut = 'biasa' | 'raglan'
+export type JerseyCuff = 'biasa' | 'rib' | 'karet'
+/** Bagian yang bisa diberi motif sendiri. */
+export type JerseyPart = 'depan' | 'belakang' | 'lengan' | 'celana_kanan' | 'celana_kiri' | 'kerah'
+/** Gambar motif satu bagian. `scale` 1 = pas menutup bagiannya, di bawah 1 = diulang; geserannya dalam cm. */
+export interface JerseyMotif {
+  src: string
+  name: string
+  /** Warna rata-ratanya: menentukan logo ZY, nama & nomor baru di atasnya hitam atau putih. */
+  tone?: string
+  scale: number
+  x: number
+  y: number
+}
+/** Satu berkas desain yang disusun menurut pola cutting toko; `src` = berkas aslinya (data URL) untuk produksi. */
+export interface JerseyPattern {
+  name: string
+  src: string
+  /** Yang terbaca dari berkasnya: potongan baju, warna kerah & bagian keduanya. */
+  cut: JerseyCut
+  collar: string | null
+  collar2: string | null
+  /** Warna rata-rata tiap bagian baju di berkas itu (kunci = slot warna). */
+  tones?: Record<string, string>
+  /** Warna sebelum berkasnya dipasang, dikembalikan saat dilepas. */
+  colors: Record<string, string>
+}
+export interface DesignJersey {
+  tampil: JerseyShow
+  /** Baju dimasukkan ke celana (hanya satu setel). */
+  masuk: boolean
+  kerah: string
+  /** Hoodie: tudungnya dipakai atau di pundak (produknya sama), dan talinya. */
+  tudung: 'dipakai' | 'pundak'
+  tali: boolean
+  potongan: JerseyCut
+  ujung: JerseyCuff
+  motif?: Partial<Record<JerseyPart, JerseyMotif>>
+  pola?: JerseyPattern
+}
+
 export interface Design {
   productId: string
   colors: Record<string, string>
@@ -414,6 +473,8 @@ export interface Design {
   shirt?: DesignShirt
   /** Potongan warna badan & lengan; kosong = tanpa. */
   cuts?: DesignCuts
+  /** Hanya jersey: satu setel / baju / celana, kerah, potongan, motif, …; kosong = bawaan. */
+  jersey?: DesignJersey
   updatedAt: number
 }
 
@@ -485,6 +546,13 @@ export function textBoxScale(layer: TextMeasure) {
   return (m.tw + 2 * m.padX) / m.tw
 }
 
+/** Lebar nama / nomor pemain (cm) supaya huruf besarnya setinggi `capCm`; yang terlalu panjang mengecil sampai muat di `maxCm`. */
+export function teamWidthCm(layer: TextLayer, team = layer.team!) {
+  const width = textWidth100(layer) // lebih dulu: font penggarisnya ikut dipasang di sini
+  const cap = measureCanvas?.measureText('H0').actualBoundingBoxAscent || 78
+  return Math.min(team.maxCm, (width / cap) * team.capCm)
+}
+
 export function layerAspect(layer: DesignLayer) {
   if (layer.type === 'pita') return layer.stackCm / Math.max(layer.lengthCm, 0.1)
   return layer.type === 'image' ? layer.aspect : textAspect(layer)
@@ -493,7 +561,7 @@ export function layerAspect(layer: DesignLayer) {
 /** Nama teknik satu lapisan (rinci bila ada). */
 export function techniqueLabel(layer: DesignLayer) {
   if (layer.type === 'pita') return layer.cloth ? 'Bis kain' : 'Pita reflektif'
-  return layer.finish ? FINISH_LABEL[layer.finish] : layer.technique === 'bordir' ? 'Bordir' : 'Sablon'
+  return layer.finish ? FINISH_LABEL[layer.finish] : TECHNIQUE_LABEL[layer.technique]
 }
 
 /** Warna bordir yang dipakai: teks selalu satu warna = warna teksnya. */

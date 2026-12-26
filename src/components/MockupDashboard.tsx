@@ -357,7 +357,7 @@ interface MockupDashboardProps {
   onClearInitialEditTarget?: () => void
 }
 
-const CATEGORY_OPTIONS = ['Kemeja PDH/PDL', 'Kemeja Formal', 'Kaos / T-Shirt', 'Polo Shirt', 'Jaket / Hoodie', 'Rompi K3', 'Jas / Blazer']
+const CATEGORY_OPTIONS = ['Kemeja PDH/PDL', 'Kemeja Formal', 'Kaos / T-Shirt', 'Polo Shirt', 'Jaket / Hoodie', 'Rompi K3', 'Jas / Blazer', 'Jersey']
 
 export const MockupDashboard: React.FC<MockupDashboardProps> = ({
   mockups,
@@ -5121,6 +5121,8 @@ export const MockupDashboard: React.FC<MockupDashboardProps> = ({
                       <p className="text-xs font-semibold text-black pt-1">
                         {showcase && !item.basePrice ? (
                           'Harga lewat konsultasi'
+                        ) : item.model3d === 'jersey' && !item.basePrice ? (
+                          'Belum tampil untuk pembeli: isi harga dasar'
                         ) : (
                           <>
                             {formatRupiah(item.basePrice)}{' '}

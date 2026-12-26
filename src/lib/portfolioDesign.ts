@@ -7,11 +7,16 @@ import { assetUrl } from '@/lib/assets'
 import { productFor, type Product } from '@/lib/catalog'
 import { fingerprint } from '@/lib/cloud'
 import { fabricGroups } from '@/lib/colorGroups'
-import { isPita, upgradeDesign, type Design } from '@/lib/design'
+import { isBrand, isPita, upgradeDesign, type Design, type DesignLayer } from '@/lib/design'
 
-/** Ada logo atau tulisan? Pita dan bis kain bukan milik klien, itu bagian dari model bajunya. */
-export const hasMarks = (d: Design) => d.layers.some((l) => !isPita(l))
-export const withoutMarks = (d: Design): Design => ({ ...d, layers: d.layers.filter(isPita) })
+/** Pita, bis kain, dan logo ZY bukan milik klien, itu bagian dari model bajunya. */
+const ours = (l: DesignLayer) => isPita(l) || isBrand(l)
+/** Ada logo atau tulisan klien? Berkas pola jersey juga: isinya bisa memuat logo mereka. */
+export const hasMarks = (d: Design) => !!d.jersey?.pola || d.layers.some((l) => !ours(l))
+export function withoutMarks(d: Design): Design {
+  const pola = d.jersey?.pola
+  return { ...d, layers: d.layers.filter(ours), ...(pola && { colors: pola.colors, jersey: { ...d.jersey!, pola: undefined } }) }
+}
 
 /** Produk Studio untuk desain di pesanan ini; undefined = tanpa desain, atau modelnya sudah tidak ada di Studio. */
 export function designProduct(catalog: Product[], item: PortfolioItem): Product | undefined {

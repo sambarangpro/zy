@@ -19,8 +19,9 @@ export function chartFor(category?: GarmentType): ChartKey {
 }
 
 export function SizeGuide({ open, onClose, category }: { open: boolean; onClose: () => void; category?: GarmentType }) {
-  const [tab, setTab] = useState<ChartKey>(() => chartFor(category))
-  const rows = SIZE_CHART[tab] as { size: string; chest: number; length: number; sleeve?: number; shoulder?: number }[]
+  // Jersey belum punya tabel ukuran sendiri: tabel produk lain hanya tampil bila dipilih
+  const [tab, setTab] = useState<ChartKey | null>(() => (category === 'jersey' ? null : chartFor(category)))
+  const rows = (tab ? SIZE_CHART[tab] : []) as { size: string; chest: number; length: number; sleeve?: number; shoulder?: number }[]
   const hasSleeve = rows.some((r) => r.sleeve)
   const hasShoulder = rows.some((r) => r.shoulder)
   return (
@@ -33,7 +34,8 @@ export function SizeGuide({ open, onClose, category }: { open: boolean; onClose:
             </Chip>
           ))}
         </div>
-        <div className="overflow-hidden rounded-2xl border border-border bg-card">
+        {!tab && <p className="rounded-2xl border border-border bg-card px-4 py-3 text-sm">Tabel ukuran jersey belum tersedia di sini. Tanyakan ukurannya lewat WhatsApp sebelum memesan.</p>}
+        <div className={tab ? 'overflow-hidden rounded-2xl border border-border bg-card' : 'hidden'}>
           <table className="w-full text-sm tabular-nums">
             <thead className="bg-foreground/[0.03] text-left text-xs text-muted-foreground">
               <tr>

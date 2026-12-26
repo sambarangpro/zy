@@ -1,11 +1,13 @@
 import { useMemo, useState } from 'react'
 import { ArrowLeft, ClipboardList, FileText, Minus, Plus, Send, Trash2, Users, Ruler } from 'lucide-react'
-import { useApp, type NameRow, type OrderDraft } from '@/app/store'
+import { isOrdered, personName, useApp, type NameRow, type OrderDraft } from '@/app/store'
 import { navigate } from '@/app/router'
 import { waLink } from '@/app/Shell'
 import { Button, Chip, Eyebrow } from '@/components/ui/button'
 import { CATEGORY_LABEL, productFor, productLabel, SIDE_LABEL, type Product } from '@/lib/catalog'
 import { finishNotes, techniqueLabel, type Design } from '@/lib/design'
+import { fitRows } from '@/lib/fit'
+import { jerseyFiles, shownLayers } from '@/lib/jersey'
 import { activeSeams, pitaText, reflectiveText } from '@/lib/model3d'
 import { bisText, pocketTexts } from '@/lib/pockets'
 import { modelTexts, shirtOf } from '@/lib/shirt'
@@ -16,7 +18,7 @@ import { rupiah, uid } from '@/lib/format'
 import { cn } from '@/lib/utils'
 import { SHOP } from '@/config/shop'
 import { exportDesignSheet } from '@/features/studio/exportSheet'
-import { useDesignPreviews } from './useDesignPreviews'
+import { useDesignPreviews, useFitPhotos } from './useDesignPreviews'
 import { PrintSheet } from './PrintSheet'
 import { QuoteTable } from './QuoteTable'
 
@@ -24,14 +26,16 @@ import { QuoteTable } from './QuoteTable'
 export function sizesOf(order: OrderDraft): Partial<Record<Size, number>> {
   if (!order.useNames) return order.sizes
   const out: Partial<Record<Size, number>> = {}
-  for (const row of order.names) if (row.name.trim()) out[row.size] = (out[row.size] ?? 0) + 1
+  for (const row of order.names) if (isOrdered(row)) out[row.size] = (out[row.size] ?? 0) + 1
   return out
 }
 
 export function OrderPage() {
   const { product: find, lastProductId, design: designOf, saveDesign, order, setOrder } = useApp()
   const base = find(lastProductId)
-  const design = base ? designOf(base) : undefined
+  const saved = base ? designOf(base) : undefined
+  // Jersey: gambar di baju / celana yang tidak dipesan tidak ikut dihitung
+  const design = saved && { ...saved, layers: shownLayers(base!.model3d, saved) }
   // Kaos & PDH: harga, titik cetak & pratinjau mengikuti lengan yang dipilih di Studio
   const product = base && design ? productFor(base, design) : undefined
 
@@ -56,6 +60,7 @@ function OrderForm({ product, design, onDesign, order, setOrder }: { product: Pr
   const vest = vestOf(product.model3d, design.vest)
   const shirt = shirtOf(product.model3d, design.shirt)
   const choices = modelTexts(product.model3d, design)
+  const files = jerseyFiles(product.model3d, design)
   const seams = activeSeams(product.model3d, design).filter((g) => g.text)
   const wanted = designFabric(product, design) ?? order.fabricId
   const fabricId = fabrics.some((f) => f.id === wanted) ? wanted! : fabrics[0]!.id
@@ -65,6 +70,9 @@ function OrderForm({ product, design, onDesign, order, setOrder }: { product: Pr
   const previews = useDesignPreviews(product, design)
   const [print, setPrint] = useState<'spk' | 'invoice' | null>(null)
   const [sending, setSending] = useState(false)
+  // Pesanan penjahit: orang yang diukur, masing-masing dengan gambar bajunya
+  const measured = order.useNames ? order.names.map((r, i) => ({ id: r.id, name: personName(r, i), note: r.note, rows: fitRows(product.model3d, r.fit, design.shirt) })).filter((r) => r.rows.length) : []
+  const photos = useFitPhotos(product, design, order.useNames ? order.names : [])
   const cheapest = Math.min(...fabrics.map((f) => f.basePrice))
   const update = (p: Partial<OrderDraft>) => setOrder((o) => ({ ...o, ...p }))
   const pickFabric = (id: string) => {
@@ -219,7 +227,34 @@ function OrderForm({ product, design, onDesign, order, setOrder }: { product: Pr
             }
           >
             {order.useNames ? (
-              <NamesTable rows={order.names} onChange={(names) => update({ names })} />
+              <>
+                <NamesTable jersey={product.category === 'jersey'} rows={order.names} onChange={(names) => update({ names })} />
+                {measured.length > 0 && (
+                  <div className="mt-5">
+                    <p className="mb-3 text-sm font-medium">Ukuran per orang (baju jadi)</p>
+                    <ul className="grid grid-cols-2 gap-3 md:grid-cols-3">
+                      {measured.map((r) => (
+                        <li key={r.id} className="flex flex-col rounded-2xl border border-border bg-card p-3">
+                          <div className="grid aspect-[6/5] place-items-center">
+                            {photos[r.id] ? (
+                              <img src={photos[r.id]!} alt={`Baju ${r.name} dengan garis ukur`} className="max-h-full max-w-full object-contain" />
+                            ) : photos[r.id] === undefined ? (
+                              <div className="size-full animate-pulse rounded-xl bg-foreground/5" />
+                            ) : (
+                              <span className="text-xs text-muted-foreground">Gambar gagal dibuat</span>
+                            )}
+                          </div>
+                          <p className="mt-2 truncate text-sm font-medium">{r.name}</p>
+                          <p className="mt-0.5 mb-2 text-xs leading-relaxed text-muted-foreground">{fitText(r.rows)}</p>
+                          <Button variant="outline" size="sm" className="mt-auto" onClick={() => navigate({ name: 'studio', productId: product.id, person: r.id })}>
+                            Ubah ukuran
+                          </Button>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
+              </>
             ) : (
               <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
                 {SIZES.map((s) => (
@@ -264,12 +299,12 @@ function OrderForm({ product, design, onDesign, order, setOrder }: { product: Pr
         <aside className="min-w-0 lg:sticky lg:top-20">
           <div className="paper p-6">
             <Eyebrow>Ringkasan biaya</Eyebrow>
-            <QuoteTable q={q} fabricName={fabric.name} />
+            <QuoteTable q={q} fabricName={fabric.name} printLabel={product.category === 'jersey' ? 'Nama, nomor & logo' : undefined} />
             <Button size="lg" className="mt-5 w-full" disabled={!canSend || sending} onClick={send}>
               <Send /> {sending ? 'Menyiapkan…' : 'Kirim pesanan via WhatsApp'}
             </Button>
             {!canSend && <p className="mt-2 text-center text-xs text-muted-foreground">Isi jumlah, nama, dan nomor WhatsApp dulu.</p>}
-            {canSend && <p className="mt-2 text-center text-xs text-muted-foreground">Gambar desain ikut terunduh — lampirkan di chat.</p>}
+            {canSend && <p className="mt-2 text-center text-xs text-muted-foreground">Gambar desain ikut terunduh — lampirkan di chat{files.length > 0 && ', bersama berkas motif aslinya'}.</p>}
             <div className="mt-4 grid grid-cols-2 gap-2 border-t border-border pt-4">
               <Button variant="outline" size="sm" disabled={q.qty === 0} onClick={() => setPrint('spk')}>
                 <ClipboardList /> SPK produksi
@@ -306,6 +341,8 @@ function OrderForm({ product, design, onDesign, order, setOrder }: { product: Pr
           q={q}
           fabricName={fabric.name}
           previews={previews}
+          measured={measured}
+          photos={photos}
         />
       )}
     </div>
@@ -359,7 +396,8 @@ function Stepper({ label, note, value, onChange }: { label: string; note?: strin
   )
 }
 
-function NamesTable({ rows, onChange }: { rows: NameRow[]; onChange: (rows: NameRow[]) => void }) {
+/** Daftar nama. Jersey: kolom catatannya dipakai untuk nomor punggung, jadi selalu tampil. */
+function NamesTable({ rows, onChange, jersey }: { rows: NameRow[]; onChange: (rows: NameRow[]) => void; jersey: boolean }) {
   const [paste, setPaste] = useState('')
   const add = () => onChange([...rows, { id: uid('nm'), name: '', size: 'L', note: '' }])
   const set = (id: string, p: Partial<NameRow>) => onChange(rows.map((r) => (r.id === id ? { ...r, ...p } : r)))
@@ -372,19 +410,19 @@ function NamesTable({ rows, onChange }: { rows: NameRow[]; onChange: (rows: Name
         const size = (SIZES.find((s) => s.toLowerCase() === (c[1] ?? '').toLowerCase()) ?? 'L') as Size
         return { id: uid('nm'), name: c[0]!, size, note: c[2] ?? '' }
       })
-    onChange([...rows.filter((r) => r.name.trim()), ...parsed])
+    onChange([...rows.filter(isOrdered), ...parsed])
     setPaste('')
   }
   return (
     <div>
       <div className="overflow-hidden rounded-2xl border border-border">
-        <table className="w-full text-sm">
+        <table className={cn('w-full text-sm', jersey && 'table-fixed')}>
           <thead className="bg-foreground/[0.03] text-left text-xs text-muted-foreground">
             <tr>
               <th className="w-8 px-3 py-2.5 font-medium">#</th>
-              <th className="px-3 py-2.5 font-medium">Nama (untuk bordir)</th>
-              <th className="w-24 px-3 py-2.5 font-medium">Ukuran</th>
-              <th className="hidden px-3 py-2.5 font-medium sm:table-cell">Catatan</th>
+              <th className="px-3 py-2.5 font-medium">{jersey ? 'Nama pemain' : 'Nama (untuk bordir)'}</th>
+              <th className={cn('px-3 py-2.5 font-medium', jersey ? 'w-20 sm:w-24' : 'w-24')}>Ukuran</th>
+              <th className={cn('px-3 py-2.5 font-medium', jersey ? 'w-16 max-sm:px-1.5 sm:w-40' : 'hidden sm:table-cell')}>{jersey ? 'Nomor' : 'Catatan'}</th>
               <th className="w-10" />
             </tr>
           </thead>
@@ -393,20 +431,20 @@ function NamesTable({ rows, onChange }: { rows: NameRow[]; onChange: (rows: Name
               <tr key={r.id} className="border-t border-border">
                 <td className="px-3 text-xs text-muted-foreground tabular-nums">{i + 1}</td>
                 <td className="px-1.5">
-                  <input value={r.name} onChange={(e) => set(r.id, { name: e.target.value })} placeholder="Nama" className="h-10 w-full bg-transparent px-1.5 outline-none" />
+                  <input value={r.name} onChange={(e) => set(r.id, { name: e.target.value })} placeholder={r.fit ? personName(r, i) : 'Nama'} className="h-10 w-full bg-transparent px-1.5 outline-none" />
                 </td>
                 <td className="px-1.5">
-                  <select value={r.size} onChange={(e) => set(r.id, { size: e.target.value as Size })} className="h-10 w-full cursor-pointer bg-transparent px-1 outline-none">
+                  <select value={r.size} disabled={!!r.fit} title={r.fit ? 'Sudah diukur sendiri di menu Ukuran' : undefined} onChange={(e) => set(r.id, { size: e.target.value as Size })} className="h-10 w-full cursor-pointer bg-transparent px-1 outline-none">
                     {SIZES.map((s) => (
                       <option key={s}>{s}</option>
                     ))}
                   </select>
                 </td>
-                <td className="hidden px-1.5 sm:table-cell">
+                <td className={cn('px-1.5', !jersey && 'hidden sm:table-cell')}>
                   <input value={r.note} onChange={(e) => set(r.id, { note: e.target.value })} placeholder="—" className="h-10 w-full bg-transparent px-1.5 outline-none" />
                 </td>
                 <td className="pr-2">
-                  <button aria-label="Hapus baris" onClick={() => onChange(rows.filter((x) => x.id !== r.id))} className="grid size-8 cursor-pointer place-items-center rounded-full text-foreground/40 hover:bg-foreground/5 hover:text-foreground">
+                  <button aria-label="Hapus baris" onClick={() => (!r.fit || confirm(`Hapus ${personName(r, i)} beserta ukurannya?`)) && onChange(rows.filter((x) => x.id !== r.id))} className="grid size-8 cursor-pointer place-items-center rounded-full text-foreground/40 hover:bg-foreground/5 hover:text-foreground">
                     <Trash2 className="size-3.5" />
                   </button>
                 </td>
@@ -420,8 +458,8 @@ function NamesTable({ rows, onChange }: { rows: NameRow[]; onChange: (rows: Name
       </div>
       <details className="mt-3 rounded-2xl border border-dashed border-border px-4 py-3">
         <summary className="cursor-pointer text-sm text-muted-foreground">Tempel daftar dari Excel / WhatsApp</summary>
-        <p className="mt-2 text-xs text-muted-foreground">Satu orang per baris: Nama, Ukuran, Catatan (dipisah koma atau tab).</p>
-        <textarea value={paste} onChange={(e) => setPaste(e.target.value)} rows={4} placeholder={'Budi Santoso, L\nSiti Aminah, M, lengan pendek'} className="mt-2 w-full resize-none rounded-xl border border-border bg-card px-3 py-2 text-sm outline-none" />
+        <p className="mt-2 text-xs text-muted-foreground">Satu orang per baris: Nama, Ukuran, {jersey ? 'Nomor' : 'Catatan'} (dipisah koma atau tab).</p>
+        <textarea value={paste} onChange={(e) => setPaste(e.target.value)} rows={4} placeholder={jersey ? 'Budi, L, 10\nAndi, M, 7' : 'Budi Santoso, L\nSiti Aminah, M, lengan pendek'} className="mt-2 w-full resize-none rounded-xl border border-border bg-card px-3 py-2 text-sm outline-none" />
         <Button size="sm" variant="outline" disabled={!paste.trim()} onClick={importPaste}>
           Masukkan ke daftar
         </Button>
@@ -429,6 +467,9 @@ function NamesTable({ rows, onChange }: { rows: NameRow[]; onChange: (rows: Name
     </div>
   )
 }
+
+/** Ukuran satu orang dalam satu baris: Dada 95 · Perut 100 · … */
+const fitText = (rows: ReturnType<typeof fitRows>) => rows.map((r) => `${r.short} ${r.value.toLocaleString('id-ID')}`).join(' · ')
 
 function buildMessage({ product, design, order, sizes, q, fabricName, number }: { product: Product; design: Design; order: OrderDraft; sizes: Partial<Record<Size, number>>; q: Quote; fabricName: string; number: string }) {
   const lines: string[] = []
@@ -463,10 +504,18 @@ function buildMessage({ product, design, order, sizes, q, fabricName, number }: 
   lines.push('')
   lines.push('*Ukuran:*')
   lines.push(SIZES.filter((s) => sizes[s]).map((s) => `${s}: ${sizes[s]}`).join(' · ') || '-')
-  if (order.useNames && order.names.some((n) => n.name.trim())) {
+  if (order.useNames && order.names.some(isOrdered)) {
     lines.push('')
-    lines.push('*Daftar nama:*')
-    order.names.filter((n) => n.name.trim()).forEach((n, i) => lines.push(`${i + 1}. ${n.name} (${n.size})${n.note ? ` — ${n.note}` : ''}`))
+    const own = order.names.some((n) => fitRows(product.model3d, n.fit, design.shirt).length)
+    lines.push(own ? '*Daftar nama & ukuran baju jadi (cm):*' : '*Daftar nama:*')
+    order.names
+      .map((n, i) => ({ ...n, name: personName(n, i), ordered: isOrdered(n) }))
+      .filter((n) => n.ordered)
+      .forEach((n, i) => {
+        lines.push(`${i + 1}. ${n.name} (${n.size})${n.note ? ` — ${product.category === 'jersey' ? 'No. ' : ''}${n.note}` : ''}`)
+        const rows = fitRows(product.model3d, n.fit, design.shirt)
+        if (rows.length) lines.push(`   ${fitText(rows)}`)
+      })
   }
   lines.push('')
   lines.push(`Jumlah: ${q.qty} pcs`)
@@ -479,6 +528,7 @@ function buildMessage({ product, design, order, sizes, q, fabricName, number }: 
   if (order.targetDate) lines.push(`Target selesai: ${new Date(order.targetDate).toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' })}`)
   if (order.notes) lines.push(`Catatan: ${order.notes}`)
   lines.push('')
-  lines.push('(Gambar desain saya lampirkan.)')
+  const files = jerseyFiles(product.model3d, design)
+  lines.push(files.length ? `(Gambar desain dan berkas aslinya saya lampirkan: ${files.join(', ')}.)` : '(Gambar desain saya lampirkan.)')
   return lines.join('\n')
 }

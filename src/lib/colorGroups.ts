@@ -24,7 +24,7 @@ export interface ColorGroup {
 }
 
 /** Semua bagian berwarna (termasuk bagian di atas garis jahitan yang aktif), dikelompokkan per warna. */
-export function colorGroups(product: Product, design: Pick<Design, 'colors' | 'seams' | 'pockets' | 'vest' | 'shirt' | 'cuts'>): ColorGroup[] {
+export function colorGroups(product: Product, design: Pick<Design, 'colors' | 'seams' | 'pockets' | 'vest' | 'shirt' | 'cuts' | 'jersey'>): ColorGroup[] {
   // Bagian tanpa warna sendiri mengikuti bagian lain (badan, lengan, lidah bahu, …)
   const followed = product.model3d && slotColors(product.model3d, design)
   const parts: { label: string; hex: string }[] = product.colorSlots.map((s) => ({ label: s.label, hex: design.colors[s.key] ?? (s.follow ? followed?.[s.key] : undefined) ?? s.default }))

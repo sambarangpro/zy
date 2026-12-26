@@ -1,0 +1,413 @@
+{
+ "nama": "Jersey bola / futsal: baju + celana pendek",
+ "versi": "1.2",
+ "atlas": {
+  "sisi_cm": 168.0
+ },
+ "model": {
+  "glb": "jersey_draco.glb",
+  "glb_draco": "jersey_draco.glb"
+ },
+ "tekstur": {},
+ "kerah": [
+  {
+   "id": "o",
+   "nama": "Kerah O",
+   "cetak_cm": [
+    60.37,
+    2.0
+   ]
+  },
+  {
+   "id": "v",
+   "nama": "Kerah V",
+   "cetak_cm": [
+    64.8,
+    2.0
+   ]
+  },
+  {
+   "id": "o2",
+   "nama": "O-neck 2 warna",
+   "kedua": {
+    "nama": "Kerah depan",
+    "bawaan": "#ffffff"
+   },
+   "cetak_cm": [
+    63.0,
+    2.0
+   ]
+  },
+  {
+   "id": "vtumpuk",
+   "nama": "V-neck tumpuk",
+   "kedua": {
+    "nama": "Lis dalam kerah",
+    "bawaan": "Depan"
+   },
+   "cetak_cm": [
+    63.8,
+    2.0
+   ]
+  },
+  {
+   "id": "vdobel",
+   "nama": "Double V-neck",
+   "kedua": {
+    "nama": "Ujung V",
+    "bawaan": "#ffffff"
+   },
+   "cetak_cm": [
+    64.4,
+    2.0
+   ]
+  },
+  {
+   "id": "vcut",
+   "nama": "V-neck cut",
+   "cetak_cm": [
+    63.8,
+    2.0
+   ]
+  },
+  {
+   "id": "wangki",
+   "nama": "V-neck wangki",
+   "kedua": {
+    "nama": "Pita V",
+    "bawaan": "#ffffff"
+   },
+   "cetak_cm": [
+    46.6,
+    10.0
+   ]
+  },
+  {
+   "id": "sisip",
+   "nama": "Wangki insert cut",
+   "kedua": {
+    "nama": "Pita V",
+    "bawaan": "#ffffff"
+   },
+   "cetak_cm": [
+    46.6,
+    10.0
+   ]
+  },
+  {
+   "id": "wangkizip",
+   "nama": "Wangki zipper",
+   "kedua": {
+    "nama": "Resleting",
+    "bawaan": "Kerah"
+   },
+   "cetak_cm": [
+    55.8,
+    10.4
+   ]
+  },
+  {
+   "id": "kemeja",
+   "nama": "Kemeja 2 kancing",
+   "kedua": {
+    "nama": "Kancing",
+    "bawaan": "#ffffff"
+   },
+   "cetak_cm": [
+    55.8,
+    10.1
+   ]
+  },
+  {
+   "id": "changi",
+   "nama": "Chang-i zipper",
+   "kedua": {
+    "nama": "Resleting",
+    "bawaan": "Kerah"
+   },
+   "cetak_cm": [
+    53.2,
+    3.6
+   ]
+  },
+  {
+   "id": "hoodie",
+   "nama": "Hoodie",
+   "utama": "Dalam tudung",
+   "kedua": {
+    "nama": "Tudung luar",
+    "bawaan": "Depan"
+   },
+   "tali": true,
+   "cetak_cm": [
+    31.2,
+    40.4
+   ]
+  },
+  {
+   "id": "hoodie_pundak",
+   "nama": "Hoodie, tudung di pundak",
+   "utama": "Dalam tudung",
+   "kedua": {
+    "nama": "Tudung luar",
+    "bawaan": "Depan"
+   },
+   "tali": true,
+   "posisi_dari": "hoodie",
+   "cetak_cm": [
+    31.2,
+    40.4
+   ]
+  }
+ ],
+ "potongan": [
+  {
+   "id": "biasa",
+   "nama": "Lengan biasa"
+  },
+  {
+   "id": "raglan",
+   "nama": "Raglan"
+  }
+ ],
+ "ujung_lengan": [
+  {
+   "id": "biasa",
+   "nama": "Biasa"
+  },
+  {
+   "id": "rib",
+   "nama": "Rib"
+  },
+  {
+   "id": "karet",
+   "nama": "Karet"
+  }
+ ],
+ "tampil": [
+  {
+   "id": "setelan",
+   "nama": "Satu setel"
+  },
+  {
+   "id": "baju",
+   "nama": "Baju saja"
+  },
+  {
+   "id": "celana",
+   "nama": "Celana saja"
+  }
+ ],
+ "pola": {
+  "depan": {
+   "rect_cm": [
+    1.2,
+    1.2,
+    58.33,
+    76.92
+   ],
+   "nama": "Depan",
+   "garis_tengah_x_cm": 30.36,
+   "titik_leher_cm": [
+    30.36,
+    1.2
+   ]
+  },
+  "belakang": {
+   "rect_cm": [
+    60.73,
+    1.2,
+    57.29,
+    77.11
+   ],
+   "nama": "Belakang",
+   "garis_tengah_x_cm": 89.37,
+   "titik_leher_cm": [
+    89.37,
+    1.2
+   ]
+  },
+  "lengan_kanan": {
+   "rect_cm": [
+    1.2,
+    79.51,
+    40.83,
+    60.92
+   ],
+   "nama": "Lengan kanan",
+   "garis_tengah_x_cm": 21.61,
+   "titik_bahu_cm": [
+    21.61,
+    79.51
+   ]
+  },
+  "lengan_kiri": {
+   "rect_cm": [
+    43.23,
+    79.51,
+    40.83,
+    60.92
+   ],
+   "nama": "Lengan kiri",
+   "garis_tengah_x_cm": 63.64,
+   "titik_bahu_cm": [
+    63.64,
+    79.51
+   ]
+  },
+  "celana_depan_kanan": {
+   "rect_cm": [
+    85.25,
+    79.51,
+    37.37,
+    52.4
+   ],
+   "nama": "Celana depan kanan",
+   "putar_deg": 6.22
+  },
+  "celana_depan_kiri": {
+   "rect_cm": [
+    126.76,
+    110.75,
+    37.37,
+    52.4
+   ],
+   "nama": "Celana depan kiri",
+   "putar_deg": -6.23
+  },
+  "celana_belakang_kanan": {
+   "rect_cm": [
+    126.76,
+    1.2,
+    40.04,
+    53.57
+   ],
+   "nama": "Celana belakang kanan",
+   "putar_deg": -8.02
+  },
+  "celana_belakang_kiri": {
+   "rect_cm": [
+    126.76,
+    55.97,
+    40.04,
+    53.57
+   ],
+   "nama": "Celana belakang kiri",
+   "putar_deg": 8.02
+  }
+ },
+ "pola_lengan_pendek": {
+  "lengan_kanan": {
+   "rect_cm": [
+    1.2,
+    79.51,
+    40.83,
+    25.77
+   ],
+   "nama": "Lengan kanan",
+   "garis_tengah_x_cm": 21.61,
+   "titik_bahu_cm": [
+    21.61,
+    79.51
+   ]
+  },
+  "lengan_kiri": {
+   "rect_cm": [
+    43.23,
+    79.51,
+    40.82,
+    25.77
+   ],
+   "nama": "Lengan kiri",
+   "garis_tengah_x_cm": 63.64,
+   "titik_bahu_cm": [
+    63.64,
+    79.51
+   ]
+  }
+ },
+ "area_cetak": [
+  {
+   "id": "dada_kiri",
+   "nama": "Logo dada kiri",
+   "pola": "depan",
+   "x_cm": 36.86,
+   "y_cm": 20.2,
+   "w_cm": 9,
+   "h_cm": 9
+  },
+  {
+   "id": "dada_kanan",
+   "nama": "Logo dada kanan",
+   "pola": "depan",
+   "x_cm": 14.86,
+   "y_cm": 20.2,
+   "w_cm": 9,
+   "h_cm": 9
+  },
+  {
+   "id": "nomor_dada",
+   "nama": "Nomor dada",
+   "pola": "depan",
+   "x_cm": 22.36,
+   "y_cm": 31.2,
+   "w_cm": 16,
+   "h_cm": 12
+  },
+  {
+   "id": "sponsor_dada",
+   "nama": "Sponsor dada",
+   "pola": "depan",
+   "x_cm": 15.36,
+   "y_cm": 44.2,
+   "w_cm": 30,
+   "h_cm": 12
+  },
+  {
+   "id": "nama_punggung",
+   "nama": "Nama punggung",
+   "pola": "belakang",
+   "x_cm": 72.37,
+   "y_cm": 12.2,
+   "w_cm": 34,
+   "h_cm": 8
+  },
+  {
+   "id": "nomor_punggung",
+   "nama": "Nomor punggung",
+   "pola": "belakang",
+   "x_cm": 73.37,
+   "y_cm": 22.2,
+   "w_cm": 32,
+   "h_cm": 28
+  },
+  {
+   "id": "nomor_celana_kanan",
+   "nama": "Nomor / logo celana kanan",
+   "pola": "celana_depan_kanan",
+   "x_cm": 96.69,
+   "y_cm": 111.6,
+   "w_cm": 12,
+   "h_cm": 12,
+   "putar_deg": 6.22
+  },
+  {
+   "id": "nomor_celana_kiri",
+   "nama": "Nomor / logo celana kiri",
+   "pola": "celana_depan_kiri",
+   "x_cm": 140.69,
+   "y_cm": 142.83,
+   "w_cm": 12,
+   "h_cm": 12,
+   "putar_deg": -6.23
+  }
+ ],
+ "logo_zy": {
+  "gambar": "tekstur/logo_zy.png",
+  "pola": "depan",
+  "lebar_cm": 4.6,
+  "tinggi_cm": 5.36,
+  "x_cm": 19.36,
+  "y_cm": 23.7
+ }
+}

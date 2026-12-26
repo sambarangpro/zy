@@ -4,10 +4,11 @@
 import type { FabricOption, PrintZone } from '@/types'
 import { FABRICS } from '@/data/garments'
 import type { Product } from '@/lib/catalog'
-import type { Design, DesignLayer, DesignReflective, PocketEntry } from '@/lib/design'
+import { isBrand, type Design, type DesignLayer, type DesignReflective, type PocketEntry, type TextLayer } from '@/lib/design'
 import { fabricGroups } from '@/lib/colorGroups'
 import { cutsOf, visibleCuts } from '@/lib/cuts'
-import { cm, reflectivePlacements } from '@/lib/model3d'
+import { jerseyOf, TEAM, usedMotifs } from '@/lib/jersey'
+import { cm, jerseyNeck, reflectivePlacements } from '@/lib/model3d'
 import { bisPlaces, hasFlap, pocketsOf, usedExtraColors } from '@/lib/pockets'
 import { backFlapCount, clothBisPlacements, shirtCollarOf, shirtInfo, shirtOf } from '@/lib/shirt'
 import { vestEdges, vestInfo, vestOf } from '@/lib/vest'
@@ -48,6 +49,8 @@ export function fabricsFor(product: Product): FabricOption[] {
       description: k.keterangan,
       basePrice: product.basePrice + (own.prices?.[k.id] ?? 0),
     }))
+  // Jersey: toko belum menentukan daftar kainnya
+  if (product.model3d?.jersey) return [{ id: 'jersey', name: 'Bahan jersey', category: 'jersey', description: 'Jenis kainnya dipastikan bersama admin lewat WhatsApp.', basePrice: product.basePrice }]
   const list = FABRICS.filter((f) => f.category === product.category)
   return list.length ? list : FABRICS.filter((f) => f.category === 'kemeja')
 }
@@ -71,11 +74,16 @@ export function garmentPrice(product: Product, fabricId?: string) {
 }
 
 /** Titik cetak tempat logo berada (yang paling kecil bila bertumpuk, mis. dada di dalam area A3). */
-export function zoneAt(layer: Pick<DesignLayer, 'side' | 'x' | 'y'>, zones: PrintZone[]) {
+export function zoneAt(layer: Pick<DesignLayer, 'side' | 'pola' | 'x' | 'y'> & Partial<Pick<TextLayer, 'name' | 'team'>>, zones: PrintZone[]) {
+  // Nama & nomor pemain tetap titiknya sendiri walau digeser di bagian yang sama (di bawah tudung, nama turun ke area nomor)
+  const own = layer.team && Object.values(TEAM).find((t) => t.name === layer.name)?.zone
+  const mine = own && zones.find((z) => z.id === own && z.side === layer.side && z.pola === layer.pola)
+  if (mine) return mine
   return zones
     .filter(
       (z) =>
         z.side === layer.side &&
+        z.pola === layer.pola &&
         Math.abs(layer.x * 100 - z.x) <= z.width / 2 &&
         Math.abs(layer.y * 100 - z.y) <= z.height / 2,
     )
@@ -102,6 +110,8 @@ export function layerPrice(layer: DesignLayer, product: Product): LayerPrice {
 /** Harga menurut letak & ukuran saja (tanpa tambahan teknik). */
 function placementPrice(layer: DesignLayer, product: Product): LayerPrice {
   const zone = zoneAt(layer, product.printZones)
+  // Jersey: gambarnya ikut tercetak bersama kainnya, jadi hanya harga titik dari Admin yang dihitung; logo ZY selalu ada
+  if (product.model3d?.jersey) return { price: isBrand(layer) ? 0 : (zone?.price ?? 0), label: zone?.name ?? (layer.pola ? 'Celana' : 'Letak bebas') }
   // Lebar disetarakan ke sisi depan (lengan model 3D lebih sempit, jadi 0,2 di lengan ≠ 0,2 di dada).
   const w = layer.w * (product.sideScale?.[layer.side] ?? 1)
   const tier = SIZE_TIERS.find((t) => w <= t.maxW)!
@@ -187,6 +197,21 @@ export function cutCosts(product: Product, design: Pick<Design, 'cuts'>): LayerP
   ]
 }
 
+/** Pilihan jersey yang menambah harga per pcs (baju saja / celana saja sudah masuk harga dasarnya); hanya yang dipakai. */
+export function jerseyCosts(product: Product, design: Pick<Design, 'jersey'>): LayerPrice[] {
+  const model = product.model3d
+  const j = jerseyOf(model, design.jersey)
+  if (!model || !j) return []
+  const p = product.jerseyPrices ?? {}
+  const shirt = j.tampil !== 'celana'
+  return [
+    { label: `Kerah ${jerseyNeck(model, j).nama}`, price: shirt ? (p.collars?.[j.kerah] ?? 0) : 0 },
+    { label: 'Potongan raglan', price: shirt && j.potongan === 'raglan' ? (p.raglan ?? 0) : 0 },
+    { label: `Ujung lengan ${j.ujung}`, price: shirt ? (p.cuffs?.[j.ujung] ?? 0) : 0 },
+    { label: 'Cetak motif', price: (shirt && j.pola) || usedMotifs(j).length ? (p.print ?? 0) : 0 },
+  ]
+}
+
 /** Tambahan harga menurut jumlah warna kain (3 warna tidak pernah lebih murah dari 2 warna). */
 export function colorPriceFor(product: Product, count: number) {
   const { two = 0, more = 0 } = product.colorPrices ?? {}
@@ -194,16 +219,16 @@ export function colorPriceFor(product: Product, count: number) {
 }
 
 /** Jumlah warna kain desain ini (kancing & furing tidak dihitung) dan tambahan harganya per pcs. */
-export function fabricColors(product: Product, design: Pick<Design, 'colors' | 'seams' | 'pockets' | 'vest' | 'shirt' | 'cuts'>) {
+export function fabricColors(product: Product, design: Pick<Design, 'colors' | 'seams' | 'pockets' | 'vest' | 'shirt' | 'cuts' | 'jersey'>) {
   const count = fabricGroups(product, design).length
   return { count, label: count >= 3 ? 'Kain 3 warna atau lebih' : `Kain ${count} warna`, price: colorPriceFor(product, count) }
 }
 
 /** Bagian desain yang memengaruhi harga baju (di luar sablon/bordir). */
-export type GarmentDesign = Pick<Design, 'colors' | 'seams' | 'reflective' | 'bis' | 'pockets' | 'vest' | 'shirt' | 'cuts'>
+export type GarmentDesign = Pick<Design, 'colors' | 'seams' | 'reflective' | 'bis' | 'pockets' | 'vest' | 'shirt' | 'cuts' | 'jersey'>
 
-/** Pilihan model yang menambah harga (rompi / PDH / kemeja) dan potongan warnanya. */
-const modelCosts = (product: Product, design: GarmentDesign) => [...vestCosts(product, design), ...shirtCosts(product, design), ...cutCosts(product, design)]
+/** Pilihan model yang menambah harga (rompi / PDH / kemeja / jersey) dan potongan warnanya. */
+const modelCosts = (product: Product, design: GarmentDesign) => [...vestCosts(product, design), ...shirtCosts(product, design), ...cutCosts(product, design), ...jerseyCosts(product, design)]
 
 /** Tambahan pada baju (warna kain, pita reflektif melingkar, saku, bis, pilihan model, potongan warna), masuk harga baju per pcs. */
 export function trimCostPerPcs(product: Product, design: GarmentDesign) {

@@ -1,5 +1,5 @@
 // ==========================================================
-// Mockup 3D (kaos O-neck, kaos raglan, PDH, kemeja, jas almamater, rompi): peta sisi Studio → pola di
+// Mockup 3D (kaos O-neck, kaos raglan, PDH, kemeja, jas almamater, rompi, jersey): peta sisi Studio → pola di
 // atlas desain, titik cetak, garis jahitan badan, pilihan lengan, dan ukuran lapisan dalam cm.
 // Penggambarannya ada di features/studio/render3d.ts.
 //
@@ -11,7 +11,7 @@
 // modelVariant(model, lengan) memberi spesifikasi dengan info lengan itu.
 // ==========================================================
 import type { PrintZone, ViewSide } from '@/types'
-import { isPiece, layerAspect, type BackFlap, type ClothBis, type CutLine, type Design, type DesignBis, type DesignCuts, type DesignLayer, type DesignPockets, type DesignReflective, type DesignShirt, type DesignVest, type HoodState, type Join, type JoinEnd, type VestTape, type PocketArea, type PocketJoin, type PocketColorKey, type PocketEntry, type SavedBis, type ReflectiveLayer, type ReflectiveOrient, type Finish, type PatchStyle, type ReflectiveEdgePosition, type ReflectivePlacement, type ShirtHem, type StitchColor, type ThreadSize } from '@/lib/design'
+import { isPiece, layerAspect, type BackFlap, type ClothBis, type CutLine, type Design, type DesignBis, type DesignCuts, type DesignLayer, type DesignJersey, type DesignPockets, type DesignReflective, type DesignShirt, type DesignVest, type HoodState, type JerseyCuff, type JerseyCut, type JerseyPart, type JerseyShow, type Join, type JoinEnd, type VestTape, type PocketArea, type PocketJoin, type PocketColorKey, type PocketEntry, type SavedBis, type ReflectiveLayer, type ReflectiveOrient, type Finish, type PatchStyle, type ReflectiveEdgePosition, type ReflectivePlacement, type ShirtHem, type StitchColor, type ThreadSize } from '@/lib/design'
 import kaosPendek from '@/data/kaos/kaos_oneck.json'
 import kaos34 from '@/data/kaos/kaos_oneck_34.json'
 import kaosPanjang from '@/data/kaos/kaos_oneck_lp.json'
@@ -31,6 +31,7 @@ import almaRaw from '@/data/alma.json'
 import almaPockets from '@/data/alma_saku_awal.json'
 import rompiRaw from '@/data/rompi.json'
 import rompiAwal from '@/data/rompi_awal.json'
+import jerseyRaw from '@/data/jersey.json'
 
 /** Nama pola di atlas (depan, belakang, lengan_kiri, lengan_kanan, kerah, manset_kiri, …). */
 export type Pola = string
@@ -86,6 +87,8 @@ export interface Model3DInfo {
       garis_tengah_x_cm?: number
       titik_leher_cm?: [number, number]
       titik_bahu_cm?: [number, number]
+      /** Jersey: pola kaki celana letaknya miring; gambar di atasnya diputar sekian derajat supaya tegak saat dipakai. */
+      putar_deg?: number
       /** Pola gabungan (depan jas = depan kanan + depan kiri): pola asli di dalamnya, untuk batas potong. */
       bagian?: Pola[]
     }
@@ -199,8 +202,9 @@ export interface Viewer3D {
   designCanvas: HTMLCanvasElement
   designCtx: CanvasRenderingContext2D
   /** Kemeja: ikut berubah saat lengan atau ujung bawahnya diganti. */
-  maskImage: HTMLImageElement | HTMLCanvasElement
-  setPartColor(part: string, hex: string): void
+  /** Jersey: null sampai gambarnya selesai dimuat (tidak dipakai di sana). */
+  maskImage: HTMLImageElement | HTMLCanvasElement | null
+  setPartColor(part: string, hex: string | null): void
   updateDesign(): void
   /** `badan`: menembus saku ke kain badan di bawahnya (model dengan pilihan saku). */
   pick(clientX: number, clientY: number, opt?: { badan?: boolean }): PickHit3D | null
@@ -291,6 +295,22 @@ export interface Viewer3D {
   /** Kaos (7+), PDH & kemeja: lengan aktif & penggantinya (info, masker, ukuran kanvas ikut berganti). */
   getSleeve?(): SleeveId
   setSleeve?(id: SleeveId): Promise<unknown>
+  /** Hanya jersey (jersey3d.js 1.2). Kerah, potongan & ujung lengan memuat berkas; permintaan yang lebih baru membatalkan yang lama. */
+  getNeck?(): string
+  setNeck?(id: string): Promise<unknown>
+  getCut?(): JerseyCut
+  setCut?(id: JerseyCut): Promise<unknown>
+  getCuff?(): JerseyCuff
+  setCuff?(id: JerseyCuff): Promise<unknown>
+  getShow?(): JerseyShow
+  setShow?(id: JerseyShow, ms?: number): void
+  setTuck?(on: boolean): void
+  setDrawstring?(on: boolean): void
+  /** Motif penuh satu bagian; `skala` 1 = pas menutup, x & y = geseran (cm). */
+  drawMotif?(bagian: JerseyPart, gambar: CanvasImageSource, opt?: { skala?: number; x?: number; y?: number }): boolean
+  /** Baca satu berkas yang disusun menurut pola cutting toko; melempar pesan yang bisa ditampilkan ke pembeli. */
+  readPattern?(file: File): Promise<PatternRead>
+  drawPattern?(p: PatternRead): boolean
   /** Kaos 9.0 / PDH 5.4: pilihan yang punya model gantung tampil di gantungan kayu ZY CLOTHES. */
   isHanging?(): boolean
   /** Seret di kanvas saat tergantung: 'putar' di kait atau 'geser' di rel. */
@@ -299,6 +319,17 @@ export interface Viewer3D {
 }
 
 export type SwingMode = 'putar' | 'geser'
+
+/** Hasil readPattern() jersey, langsung dipakai drawPattern(). */
+export interface PatternRead {
+  potongan: JerseyCut
+  jenisKerah: string
+  kerah: string | null
+  kerah2: string | null
+  /** Seluruh bagian baju di letak bidang desainnya, selebar `w` cm. */
+  canvas: HTMLCanvasElement
+  w: number
+}
 
 /** Perubahan ventilasi punggung rompi & PDH (setVentilasi). */
 export type VentPatch = { jenis?: DesignVest['ventilasi']['jenis']; warna?: string; utuh?: { y: number }; lurus?: { y: number }; lancip?: { y: number }; tegak?: Partial<DesignVest['ventilasi']['tegak']> }
@@ -340,9 +371,9 @@ export interface Model3DSlot {
   /**
    * Selama belum diberi warna sendiri, bagian ini mengikuti warna badan ('body'), kain badan paling atas
    * ('top' = di atas garis jahitan bila ada, selain itu badan), kupluk ('hood'), lengan ('sleeves'),
-   * atau lidah bahu ('epaulette'; tanpa lidah bahu = badan).
+   * lidah bahu ('epaulette'; tanpa lidah bahu = badan), atau (jersey) celana ('shorts') & bawaan kerahnya ('neck').
    */
-  follow?: 'body' | 'top' | 'hood' | 'sleeves' | 'epaulette'
+  follow?: 'body' | 'top' | 'hood' | 'sleeves' | 'epaulette' | 'shorts' | 'neck'
 }
 
 export interface Model3DSpec {
@@ -351,7 +382,7 @@ export interface Model3DSpec {
   /** Judul pendek ("Kaos 3D"). */
   title: string
   /** Modul penampil yang dipakai. */
-  viewer: 'kaos' | 'pdh' | 'kemeja' | 'alma' | 'rompi'
+  viewer: 'kaos' | 'pdh' | 'kemeja' | 'alma' | 'rompi' | 'jersey'
   /** Folder aset model di public/ (diawali "/", disesuaikan dengan BASE_URL saat dimuat). */
   baseUrl: string
   info: Model3DInfo
@@ -381,6 +412,8 @@ export interface Model3DSpec {
   vest?: DesignVest
   /** PDH & kemeja: kerah, bis kain, dan pilihan khususnya masing-masing (yang tidak ada di sini tidak ditampilkan); ini susunan awalnya. */
   shirt?: DesignShirt
+  /** Jersey: satu setel / baju / celana, kerah, potongan, motif, …; ini susunan awalnya. Semua gambarnya ikut tercetak (printing). */
+  jersey?: DesignJersey
   /** Kaos: model yang dibuka penampil ('kaos' = O-neck, 'raglan'). */
   kaosModel?: 'kaos' | 'raglan'
   /** Info tiap pilihan lengan (`info` = lengan bawaan). Kosong = tanpa pilihan lengan. */
@@ -400,22 +433,45 @@ export const POLA_SIDE: Partial<Record<Pola, ViewSide>> = {
   // Jas: depan terbelah dua pola, keduanya tampil sebagai satu sisi depan
   depan_kanan: 'front',
   depan_kiri: 'front',
+  // Jersey: tiap kaki celana satu pola depan & satu pola belakang
+  celana_depan_kanan: 'front',
+  celana_depan_kiri: 'front',
+  celana_belakang_kanan: 'back',
+  celana_belakang_kiri: 'back',
+}
+
+/** Tempat sebuah lapisan / titik cetak: sisinya, dan (jersey) pola kaki celananya. */
+export interface Place {
+  side: ViewSide
+  pola?: Pola
+}
+/** Pola kaki celana jersey: pola sendiri di sisi yang sama dengan badannya. */
+export const isShorts = (pola?: Pola) => !!pola?.startsWith('celana_')
+/** Tempat di pola hasil sentuh; undefined = pola yang tidak bisa diberi gambar (kerah, karet, …). */
+export const placeOf = (pola: Pola): Place | undefined => {
+  const side = POLA_SIDE[pola]
+  return side && { side, pola: isShorts(pola) ? pola : undefined }
 }
 
 /** Pola sisi Studio untuk pola hasil sentuh (depan_kiri jas → depan). */
 export const sidePolaOf = (pola: Pola): Pola | undefined => {
   const side = POLA_SIDE[pola]
-  return side && SIDE_POLA[side]
+  return isShorts(pola) ? pola : side && SIDE_POLA[side]
 }
 
-/** Pola sisi ini; rompi tidak punya pola samping, jadi tampak kiri & kanan memakai pola depan. */
-export const polaFor = (model: Model3DSpec, side: ViewSide): Pola => (model.info.pola[SIDE_POLA[side]] ? SIDE_POLA[side] : 'depan')
+/** Pola sisi atau tempat ini; rompi tidak punya pola samping, jadi tampak kiri & kanan memakai pola depan. */
+export const polaFor = (model: Model3DSpec, at: ViewSide | Place): Pola => {
+  const { side, pola }: Place = typeof at === 'string' ? { side: at } : at
+  return pola && model.info.pola[pola] ? pola : model.info.pola[SIDE_POLA[side]] ? SIDE_POLA[side] : 'depan'
+}
+/** Putaran polanya di atlas (derajat): ditambahkan ke putaran gambar di atasnya. */
+export const polaTurn = (model: Model3DSpec, at: Place) => model.info.pola[polaFor(model, at)]?.putar_deg ?? 0
 /** Sisi tempat gambar dipasang saat `side` sedang tampil (sisi tanpa pola → depan). */
 export const drawSideOf = (model: Model3DSpec | undefined, side: ViewSide): ViewSide => (!model || model.info.pola[SIDE_POLA[side]] ? side : 'front')
 
 /** Pola asli untuk batas potong satu lapisan: pola gabungan → bagian yang memuat titik tengahnya. */
-export function clipPola(model: Model3DSpec, side: ViewSide, xCm: number): Pola {
-  const pola = polaFor(model, side)
+export function clipPola(model: Model3DSpec, at: Place, xCm: number): Pola {
+  const pola = polaFor(model, at)
   const parts = model.info.pola[pola]?.bagian
   if (!parts?.length) return pola
   let best = parts[0]!
@@ -437,17 +493,19 @@ export function zones3d(model: Model3DSpec): PrintZone[] {
     const meta = model.zoneMeta[a.id]
     const side = POLA_SIDE[a.pola]
     if (!meta || !side) continue
-    const [rx, ry, rw, rh] = info.pola[SIDE_POLA[side]].rect_cm
+    const pola = isShorts(a.pola) ? a.pola : undefined
+    const [rx, ry, rw, rh] = info.pola[pola ?? SIDE_POLA[side]].rect_cm
     zones.push({
       id: `z3_${a.id}`,
       name: meta.name,
       side,
+      ...(pola && { pola }),
       price: meta.price,
       x: ((a.x_cm + a.w_cm / 2 - rx) / rw) * 100,
       y: ((a.y_cm + a.h_cm / 2 - ry) / rh) * 100,
       width: (a.w_cm / rw) * 100,
       height: (a.h_cm / rh) * 100,
-      maxSizeCm: /\(([^)]+)\)/.exec(a.nama)?.[1],
+      maxSizeCm: /\(([^)]+)\)/.exec(a.nama)?.[1] ?? (model.jersey && `${a.w_cm}×${a.h_cm} cm`),
       enableAutoClipping: true,
     })
   }
@@ -744,6 +802,62 @@ export const ROMPI: Model3DSpec = {
   },
 }
 
+/** Lengan pendek hanya memakai bagian atas pola lengannya. */
+const JERSEY_INFO = asInfo(jerseyRaw)
+const JERSEY_PENDEK = asInfo({ ...jerseyRaw, pola: { ...jerseyRaw.pola, ...jerseyRaw.pola_lengan_pendek } })
+
+/** Jersey bola / futsal (jersey3d.js 1.2): baju & celana pendek. Harga, kain & tabel ukurannya belum ditentukan toko. */
+export const JERSEY: Model3DSpec = {
+  label: 'jersey',
+  title: 'Jersey 3D',
+  viewer: 'jersey',
+  // Folder memakai nomor versi: berkas lama yang tersimpan di browser pengunjung tidak tercampur
+  baseUrl: '/models/jersey-1.2/',
+  info: JERSEY_PENDEK,
+  variants: { pendek: JERSEY_PENDEK, panjang: JERSEY_INFO },
+  defaultSleeve: 'pendek',
+  slots: [
+    { key: 'body', label: 'Badan depan', default: '#ffffff', fabric: true },
+    { key: 'back', label: 'Badan belakang', default: '#ffffff', fabric: true, follow: 'body' },
+    { key: 'sleeves', label: 'Lengan kanan', default: '#ffffff', fabric: true, follow: 'body' },
+    { key: 'sleeveLeft', label: 'Lengan kiri', default: '#ffffff', fabric: true, follow: 'sleeves' },
+    { key: 'cuffs', label: 'Rib lengan', default: '#ffffff', fabric: true, follow: 'sleeves' },
+    { key: 'collar', label: 'Kerah', default: '#ffffff', fabric: true, follow: 'body' },
+    { key: 'collar2', label: 'Bagian kedua kerah', default: '#ffffff', fabric: true, follow: 'neck' },
+    { key: 'hoodCord', label: 'Tali tudung', default: '#ffffff', fabric: false },
+    { key: 'shorts', label: 'Celana kanan', default: '#ffffff', fabric: true },
+    { key: 'shortsLeft', label: 'Celana kiri', default: '#ffffff', fabric: true, follow: 'shorts' },
+    { key: 'waist', label: 'Karet pinggang', default: '#ffffff', fabric: true, follow: 'shorts' },
+    { key: 'shortsCord', label: 'Tali celana', default: '#ffffff', fabric: false },
+  ],
+  parts: {
+    body: ['Depan'],
+    back: ['Belakang'],
+    sleeves: ['LenganKanan'],
+    sleeveLeft: ['LenganKiri'],
+    cuffs: ['Manset'],
+    collar: ['Kerah'],
+    collar2: ['Kerah2'],
+    hoodCord: ['TaliTudung'],
+    shorts: ['CelanaKanan'],
+    shortsLeft: ['CelanaKiri'],
+    waist: ['Karet'],
+    shortsCord: ['Tali'],
+  },
+  effects: false,
+  jersey: { tampil: 'setelan', masuk: false, kerah: 'o', tudung: 'dipakai', tali: true, potongan: 'biasa', ujung: 'biasa' },
+  zoneMeta: {
+    dada_kiri: { name: 'Dada Kiri', price: 0 },
+    dada_kanan: { name: 'Dada Kanan', price: 0 },
+    nomor_dada: { name: 'Nomor Dada', price: 0 },
+    sponsor_dada: { name: 'Sponsor Dada', price: 0 },
+    nama_punggung: { name: 'Nama Punggung', price: 0 },
+    nomor_punggung: { name: 'Nomor Punggung', price: 0 },
+    nomor_celana_kanan: { name: 'Nomor Celana Kanan', price: 0 },
+    nomor_celana_kiri: { name: 'Nomor Celana Kiri', price: 0 },
+  },
+}
+
 /** Semua model 3D yang tersedia; kuncinya disimpan di MockupTemplate.model3d. */
 export const MODELS_3D = {
   'kaos-oneck': KAOS_ONECK,
@@ -752,6 +866,7 @@ export const MODELS_3D = {
   'kemeja-kantor': KEMEJA_KANTOR,
   'jas-almamater': JAS_ALMAMATER,
   rompi: ROMPI,
+  jersey: JERSEY,
 } as const
 export type Model3DKey = keyof typeof MODELS_3D
 
@@ -793,10 +908,11 @@ function anchor(p: Model3DInfo['pola'][string]): [number, number] {
 export function remapLayers<T extends DesignLayer>(from: Model3DSpec, to: Model3DSpec, layers: T[]): T[] {
   if (from.info === to.info) return layers
   return layers.map((l) => {
-    const pola = SIDE_POLA[l.side]
+    const pola = l.pola ?? SIDE_POLA[l.side]
     const a = from.info.pola[pola]
     const b = to.info.pola[pola]
-    if (!a || !b) return l
+    // Pola yang tidak berubah (badan jersey): letaknya persis sama
+    if (!a || !b || a === b) return l
     const [ax, ay, aw, ah] = a.rect_cm
     const [bx, by, bw, bh] = b.rect_cm
     const [a0, a1] = anchor(a)
@@ -815,7 +931,7 @@ export function remapLayers<T extends DesignLayer>(from: Model3DSpec, to: Model3
 }
 
 /** Bagian berwarna yang bukan kain baju (tidak dihitung sebagai warna kain tambahan). */
-export const NON_FABRIC_SLOTS = ['buttons', 'snaps', 'zipper', 'lining']
+export const NON_FABRIC_SLOTS = ['buttons', 'snaps', 'zipper', 'lining', 'hoodCord', 'shortsCord']
 
 /**
  * Titik yang letaknya diatur di satu lengan (z.sleeve), dipakai di lengan `to`: jarak dari titik leher / bahu
@@ -823,8 +939,8 @@ export const NON_FABRIC_SLOTS = ['buttons', 'snaps', 'zipper', 'lining']
  */
 export function zoneOnSleeve(z: PrintZone, to: Model3DSpec): PrintZone | null {
   const from = modelVariant(to, z.sleeve)
-  const a = from.info.pola[SIDE_POLA[z.side]]
-  const b = to.info.pola[SIDE_POLA[z.side]]
+  const a = from.info.pola[z.pola ?? SIDE_POLA[z.side]]
+  const b = to.info.pola[z.pola ?? SIDE_POLA[z.side]]
   if (!z.sleeve || from.info === to.info || !a || !b) return z
   const [ax, ay, aw, ah] = a.rect_cm
   const [bx, by, bw, bh] = b.rect_cm
@@ -899,8 +1015,26 @@ export function activeSeams(model: Model3DSpec | undefined, design: Pick<Design,
 /** Warna awal model dengan warna dasar dari Dasbor Admin: semua kainnya berwarna itu (sama dengan yang dilihat pelanggan). */
 export const baseColors = (model: Model3DSpec, base: string): Record<string, string> => Object.fromEntries(model.slots.filter((s) => !s.follow).map((s) => [s.key, s.fabric ? base : s.default]))
 
+/** Kerah jersey yang dipakai; `kedua` = nama & warna bawaan bagian keduanya ('Kerah' / 'Depan' = ikut warna bagian itu). */
+export interface JerseyNeck {
+  id: string
+  nama: string
+  utama?: string
+  kedua?: { nama: string; bawaan: string }
+  /** Hoodie: bertali. */
+  tali?: boolean
+  /** Hanya posisi lain dari kerah ini (tudung di pundak), bukan kerah tersendiri. */
+  posisi_dari?: string
+  /** Bidang cetaknya bila dibentangkan (cm). */
+  cetak_cm: [number, number]
+}
+export const jerseyNeck = (model: Model3DSpec, j: DesignJersey = model.jersey!) => {
+  const list = model.info.kerah as JerseyNeck[]
+  return list.find((k) => k.id === j.kerah) ?? list[0]!
+}
+
 /** Warna tiap bagian desain ini: warna sendiri, selain itu bawaannya atau warna bagian yang diikutinya (yang diikuti selalu lebih dulu di `slots`). */
-export function slotColors(model: Model3DSpec, design: Pick<Design, 'seams' | 'colors' | 'shirt'>): Record<string, string> {
+export function slotColors(model: Model3DSpec, design: Pick<Design, 'seams' | 'colors' | 'shirt' | 'jersey'>): Record<string, string> {
   const out = { ...design.colors }
   const body = out.body ?? out.base ?? '#ffffff'
   const top = activeSeams(model, design).map((g) => design.colors[YOKE_KEY[g.side]]).find(Boolean) ?? body
@@ -910,20 +1044,28 @@ export function slotColors(model: Model3DSpec, design: Pick<Design, 'seams' | 'c
     hood: () => out.hood ?? top,
     sleeves: () => out.sleeves ?? body,
     epaulette: () => (design.shirt?.lidahBahu === false ? body : (out.epaulette ?? body)),
+    shorts: () => out.shorts ?? '#ffffff',
+    // Bagian kedua kerah jersey: bawaan kerahnya; pada berkas pola, warna yang terbaca di berkasnya
+    neck: () => {
+      const from = jerseyNeck(model, design.jersey).kedua?.bawaan
+      const p = design.jersey?.pola
+      if (from === 'Depan') return p?.collar ?? body
+      return from === 'Kerah' ? (out.collar ?? body) : (p?.collar2 ?? from ?? '#ffffff')
+    },
   }
   for (const s of model.slots) out[s.key] ||= s.follow ? source[s.follow]() : s.default
   return out
 }
 
 /** Rasio tinggi/lebar kotak pola satu sisi (pengganti rasio foto). */
-export function polaAspect(model: Model3DSpec, side: ViewSide) {
-  const [, , w, h] = model.info.pola[polaFor(model, side)].rect_cm
+export function polaAspect(model: Model3DSpec, at: ViewSide | Place) {
+  const [, , w, h] = model.info.pola[polaFor(model, at)].rect_cm
   return h / w
 }
 
 /** Titik tengah & ukuran lapisan dalam cm di atlas. */
 export function layerCm(model: Model3DSpec, layer: DesignLayer) {
-  const [rx, ry, rw, rh] = model.info.pola[polaFor(model, layer.side)].rect_cm
+  const [rx, ry, rw, rh] = model.info.pola[polaFor(model, layer)].rect_cm
   // Pita: panjang asli dalam cm (boleh lebih panjang dari polanya), tinggi = lebar tumpukan pita
   if (layer.type === 'pita') return { cx: rx + layer.x * rw, cy: ry + layer.y * rh, w: layer.lengthCm, h: layer.stackCm }
   const w = layer.w * rw
@@ -931,8 +1073,8 @@ export function layerCm(model: Model3DSpec, layer: DesignLayer) {
 }
 
 /** Titik cm di atlas → x, y (0–1) pada kotak pola sisi tersebut. */
-export function cmToLayer(model: Model3DSpec, side: ViewSide, xCm: number, yCm: number) {
-  const [rx, ry, rw, rh] = model.info.pola[polaFor(model, side)].rect_cm
+export function cmToLayer(model: Model3DSpec, at: ViewSide | Place, xCm: number, yCm: number) {
+  const [rx, ry, rw, rh] = model.info.pola[polaFor(model, at)].rect_cm
   return { x: (xCm - rx) / rw, y: (yCm - ry) / rh }
 }
 
@@ -940,9 +1082,9 @@ export function cmToLayer(model: Model3DSpec, side: ViewSide, xCm: number, yCm: 
 export function layerAtCm(model: Model3DSpec, layers: DesignLayer[], pola: Pola, xCm: number, yCm: number, padCm = 0.6) {
   for (let i = layers.length - 1; i >= 0; i--) {
     const l = layers[i]!
-    if (l.hidden || polaFor(model, l.side) !== pola) continue
+    if (l.hidden || polaFor(model, l) !== pola) continue
     const b = layerCm(model, l)
-    const a = (-l.rotation * Math.PI) / 180
+    const a = (-(l.rotation + polaTurn(model, l)) * Math.PI) / 180
     const dx = xCm - b.cx
     const dy = yCm - b.cy
     const lx = dx * Math.cos(a) - dy * Math.sin(a)
@@ -954,8 +1096,8 @@ export function layerAtCm(model: Model3DSpec, layers: DesignLayer[], pola: Pola,
 }
 
 /** Lebar kotak pola satu sisi (cm) — 1,0 pada lapisan = selebar ini. */
-export function polaWidth(model: Model3DSpec, side: ViewSide) {
-  return model.info.pola[polaFor(model, side)].rect_cm[2]
+export function polaWidth(model: Model3DSpec, at: ViewSide | Place) {
+  return model.info.pola[polaFor(model, at)].rect_cm[2]
 }
 
 /** Skala lebar tiap sisi terhadap depan, agar tarif ukuran logo dihitung dari ukuran fisiknya. */

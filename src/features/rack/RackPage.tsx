@@ -64,7 +64,8 @@ export function RackPage() {
   useEffect(() => {
     if (!ready) return
     let alive = true
-    Promise.all(catalog.map((p) => toRailItem(p, design(p).colors))).then((list) => {
+    // Harga belum diisi: tidak digantung di rak, juga saat Admin sedang masuk
+    Promise.all(catalog.filter((p) => !p.unpriced).map((p) => toRailItem(p, design(p).colors))).then((list) => {
       if (alive) setItems(list.filter((i): i is RailGarment => i !== null))
     })
     return () => {
@@ -166,7 +167,7 @@ export function RackPage() {
                   <ArrowRight className="transition-transform duration-300 group-hover:translate-x-1" />
                 </Button>
                 {moreButtons(p)}
-                {p && <span className="self-center text-xs text-muted-foreground">mulai {rupiah(p.basePrice)} / pcs</span>}
+                {p && p.basePrice > 0 && <span className="self-center text-xs text-muted-foreground">mulai {rupiah(p.basePrice)} / pcs</span>}
               </>
             )
           }}

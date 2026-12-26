@@ -3,7 +3,7 @@ import type { Design, Finish } from '@/lib/design'
 // 4 Sudut Pandang (Depan, Belakang, Kiri, Kanan)
 export type ViewSide = 'front' | 'back' | 'left' | 'right'
 
-export type GarmentType = 'pdh' | 'kaos' | 'rompi' | 'kemeja' | 'polo' | 'jaket' | 'hoodie' | 'jas'
+export type GarmentType = 'pdh' | 'kaos' | 'rompi' | 'kemeja' | 'polo' | 'jaket' | 'hoodie' | 'jas' | 'jersey'
 
 export interface GarmentColorParts {
   body: string
@@ -98,6 +98,8 @@ export interface PrintZone {
   custom?: boolean
   /** Model 3D: titik buatan Admin (tidak ada di modelnya), jadi bisa dihapus. */
   added?: boolean
+  /** Jersey: pola kaki celana tempat titik ini berada (sisi depan & belakang punya lebih dari satu pola); kosong = pola sisinya. */
+  pola?: string
   /** Model 3D: lengan yang dipratinjau saat letaknya diatur; di lengan lain jaraknya dalam cm tetap sama. */
   sleeve?: string
 }
@@ -184,6 +186,20 @@ export interface CutPrices {
   piping?: number
 }
 
+/** Jersey: harga pilihannya per pcs, diisi di Dasbor Admin; harga dasarnya = satu setel. */
+export interface JerseyPrices {
+  /** Harga baju saja & celana saja (bukan tambahan); kosong = sama dengan satu setel. */
+  shirt?: number
+  shorts?: number
+  /** Tambahan menurut kerahnya (info.kerah[].id). */
+  collars?: Partial<Record<string, number>>
+  raglan?: number
+  /** Tambahan menurut ujung lengannya ('rib' | 'karet'). */
+  cuffs?: Partial<Record<string, number>>
+  /** Bergambar motif, atau dicetak dari satu berkas pola cutting. */
+  print?: number
+}
+
 /** Ukuran satu foto sisi pada model badan (semua dalam pecahan 0–1). */
 export interface RigView {
   /** Garis tengah badan (pecahan lebar foto). */
@@ -260,6 +276,8 @@ export interface MockupTemplate {
   shirtPrices?: ShirtPrices
   /** Model dengan potongan warna: harga per potongan kain berwarna & bis di garisnya. */
   cutPrices?: CutPrices
+  /** Jersey: harga baju saja, celana saja & tambahan tiap pilihannya. */
+  jerseyPrices?: JerseyPrices
   /** Model 3D: tambahan harga kain lebih dari satu warna per pcs. Kosong = Rp 0. */
   colorPrices?: ColorPrices
   /** Katalog model & varian (pop-up rak → "Lihat katalog"). Path "/catalog/…" atau data URL (belum terbit). */

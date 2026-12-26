@@ -1,5 +1,5 @@
 // ==========================================================
-// Mesin gambar 3D: lapisan desain → kanvas atlas model (kaos / PDH / kemeja / jas / rompi), dan tangkapan
+// Mesin gambar 3D: lapisan desain → kanvas atlas model (kaos / PDH / kemeja / jas / rompi / jersey), dan tangkapan
 // layar tiap sisi (unduhan & pratinjau pesanan) lewat penampil tersembunyi.
 // Dipakai Stage3D (layar), exportSheet, dan Dasbor Admin, jadi hasilnya sama.
 // ==========================================================
@@ -7,9 +7,14 @@ import type { PrintZone, ViewSide } from '@/types'
 import type { Product } from '@/lib/catalog'
 import { layerAspect, stitchColorsOf, type Design, type DesignLayer, type DesignVest, type ImageBlend, type StitchColor, type TextLayer } from '@/lib/design'
 import { assetUrl } from '@/lib/assets'
-import { bisOf, clipPola, layerCm, polaFor, seamInfo, SEAM_SIDES, SIDE_VIEW, slotColors, YOKE_KEY, type Model3DSpec, type SleeveId, type View3D, type Viewer3D } from '@/lib/model3d'
+import { fitOf } from '@/lib/fit'
+import { shownLayers } from '@/lib/jersey'
+import { bisOf, clipPola, layerCm, polaFor, polaTurn, seamInfo, SEAM_SIDES, SIDE_VIEW, slotColors, YOKE_KEY, type Model3DSpec, type SleeveId, type View3D, type Viewer3D } from '@/lib/model3d'
+import type { DesignFit } from '@/lib/fit'
 import { drawCutMap } from './cutMap'
 import { applyCuts } from './cutOps'
+import { applyFit, fitLines, paintFitLines, shapeOf } from './fit3d'
+import { applyJersey, drawJersey, jerseyStart, loadJerseyAssets, type JerseyAssets } from './jerseyOps'
 import { applyPockets } from './pocketOps'
 import { applyShirt, shirtStart, type ShirtDesign } from './shirtOps'
 import { applyVest, vestStart } from './vestOps'
@@ -22,8 +27,8 @@ export interface ViewerOptions {
   hanger?: 'auto' | false
   /** Pop-up Koleksi: baju 3D seukuran frame 360 (lihat RackPage). */
   hangerFit?: { garmentHeight: number; garmentTop?: number; top?: number }
-  /** Rompi, PDH & kemeja: kerah, kupluk, saku, potongan warna, … desain ini langsung dimuat (kosong = susunan awal). */
-  start?: Pick<Design, 'vest'> & ShirtDesign
+  /** Rompi, PDH, kemeja & jersey: kerah, kupluk, saku, potongan warna, … desain ini langsung dimuat (kosong = susunan awal). */
+  start?: Pick<Design, 'vest' | 'jersey'> & ShirtDesign
 }
 
 /** Buat penampil 3D di dalam `container` (three.js & modul model dimuat saat pertama kali dibutuhkan). */
@@ -55,6 +60,11 @@ export async function createViewer(container: HTMLElement, model: Model3DSpec, {
     applyCuts(v, model, start ?? {})
     return v
   }
+  if (model.viewer === 'jersey') {
+    const { createJersey3D } = await import('@/lib/jersey3d')
+    const { hanger: _h, hangerFit: _f, ...rest } = common
+    return createJersey3D(container, { ...rest, ...jerseyStart(model, start?.jersey) })
+  }
   const { createKaos3D } = await import('@/lib/kaos3d')
   // Model (O-neck / raglan) dari produknya, lengan dari desain; JSON tiap pilihan dimuat modul dari baseUrl
   const v: Viewer3D = await createKaos3D(container, { ...common, model: model.kaosModel ?? 'kaos', sleeve: (model.sleeve ?? 'pendek') as Exclude<SleeveId, 'gulung' | 'tanpa_manset'> })
@@ -74,13 +84,13 @@ export async function createViewer(container: HTMLElement, model: Model3DSpec, {
  * Warna slot produk → bagian model, bis jas, lalu garis jahitan badan (PDH, rompi, kemeja):
  * sakelar & tinggi dari `seams`, warna bagian atas dari colors.yoke_* (kosong = ikut badan).
  */
-export function applyColors(v: Viewer3D, model: Model3DSpec, { colors, seams, bis, shirt }: Pick<Design, 'colors' | 'seams' | 'bis' | 'shirt'>) {
+export function applyColors(v: Viewer3D, model: Model3DSpec, { colors, seams, bis, shirt, jersey }: Pick<Design, 'colors' | 'seams' | 'bis' | 'shirt' | 'jersey'>) {
   // Bis jas: tanpa pengaturan = bawaan (mati)
   if (model.bis) {
     const b = bisOf(bis)
     v.setBis?.({ aktif: b.on, warna: b.color, lebarCm: b.widthCm, sakuAtas: b.pocketsTop, sakuBawah: b.pocketsBottom, bentukAtas: b.shapeTop, bentukBawah: b.shapeBottom, lengan: b.sleeveRows, lenganLetakCm: b.sleeveFromCm, lenganJarakCm: b.sleeveGapCm })
   }
-  const resolved = slotColors(model, { colors, seams, shirt })
+  const resolved = slotColors(model, { colors, seams, shirt, jersey })
   const fallback = colors.body ?? colors.base ?? '#ffffff'
   for (const [slot, parts] of Object.entries(model.parts)) for (const p of parts) v.setPartColor(p, resolved[slot] ?? fallback)
   if (!v.setSeam) return
@@ -254,8 +264,10 @@ async function viewNow(v: Viewer3D, view: View3D) {
 }
 
 export interface DrawDesignOptions {
-  /** Masker potongan pola (kaos.maskImage): desain hanya di atas kain. */
-  mask: CanvasImageSource
+  /** Masker potongan pola (kaos.maskImage): desain hanya di atas kain. Jersey tidak memakainya: motifnya sengaja lebih sedikit di jahitan. */
+  mask: CanvasImageSource | null
+  /** Jersey: motif & berkas pola di bawah logonya. */
+  jersey?: { value: Design['jersey']; assets: JerseyAssets }
   /** Titik cetak yang digambar sebagai garis bantu (kosong = tidak ada). */
   zones?: PrintZone[]
   /** Lapisan terpilih diberi kotak putus-putus. */
@@ -264,6 +276,9 @@ export interface DrawDesignOptions {
   outlines?: [number, number][][]
   /** Penampil pemilik kanvas: bila model punya efek teknik (PDH), lapisan digambar lewat drawLayer(). */
   viewer?: Viewer3D
+  /** Ukuran penjahit: logo digambar sebaliknya dari perubahan kainnya, jadi ukuran cm-nya di baju tetap. */
+  fit?: DesignFit
+  shirt?: Design['shirt']
   /** Selama ukuran/posisi digeser: efek bordir lama direntang (cepat), dihitung ulang saat dilepas. */
   draft?: boolean
 }
@@ -317,8 +332,12 @@ export function drawDesign3D(
   model: Model3DSpec,
   layers: DesignLayer[],
   assets: LayerAssets,
-  { mask, zones = [], selectedId = null, outlines = [], viewer, draft = false }: DrawDesignOptions,
+  { mask, zones = [], selectedId = null, outlines = [], viewer, draft = false, fit, shirt, jersey }: DrawDesignOptions,
 ) {
+  const used = fitOf(model, fit, shirt)
+  const shape = used && shapeOf(model, used, shirt)
+  /** Skala kain mendatar & tegak di tempat lapisan ini. */
+  const stretchAt = (l: DesignLayer): [number, number] => shape?.scaleAt(model, l.side, layerCm(model, l).cy) ?? [1, 1]
   const k = size / model.info.atlas.sisi_cm
   ctx.setTransform(1, 0, 0, 1, 0, 0)
   ctx.globalAlpha = 1
@@ -332,14 +351,16 @@ export function drawDesign3D(
       const src = layerSource(l, assets)
       if (!src) continue
       const b = layerCm(model, l)
+      const [kx, ky] = stretchAt(l)
+      const turn = (l.rotation * Math.PI) / 180
       ctx.globalAlpha = l.opacity
       viewer.drawLayer(src, {
         x: b.cx,
         y: b.cy,
-        w: b.w,
-        h: b.h,
+        w: b.w / Math.hypot(kx * Math.cos(turn), ky * Math.sin(turn)),
+        h: b.h / Math.hypot(kx * Math.sin(turn), ky * Math.cos(turn)),
         rot: l.rotation,
-        pola: clipPola(model, l.side, b.cx),
+        pola: clipPola(model, l, b.cx),
         technique: l.finish,
         colors: stitchColorsOf(l),
         threadSize: l.threadSize,
@@ -351,15 +372,23 @@ export function drawDesign3D(
     // Pita reflektif & bis kain potongan dirender penampilnya sendiri (applyTapes di shirtOps.ts)
   } else {
     ctx.clearRect(0, 0, size, size)
+    if (model.jersey && viewer?.clearDesign) {
+      // Gambar di kerah ada di kanvas penampil sendiri, jadi dikosongkan lewat penampilnya
+      viewer.clearDesign()
+      if (jersey) drawJersey(viewer, jersey.value ?? model.jersey, jersey.assets)
+    }
     for (const l of layers) {
       if (l.hidden || l.type === 'pita') continue
-      const [rx, ry, rw, rh] = model.info.pola[polaFor(model, l.side)].rect_cm
+      const [rx, ry, rw, rh] = model.info.pola[polaFor(model, l)].rect_cm
       const b = layerCm(model, l)
       ctx.save()
       ctx.beginPath()
       ctx.rect(rx * k, ry * k, rw * k, rh * k)
       ctx.clip()
       ctx.translate(b.cx * k, b.cy * k)
+      const [kx, ky] = stretchAt(l)
+      ctx.scale(1 / kx, 1 / ky)
+      ctx.rotate((polaTurn(model, l) * Math.PI) / 180)
       ctx.globalAlpha = l.opacity
       paintLayer(ctx, l, b.w * k, assets)
       ctx.restore()
@@ -368,9 +397,11 @@ export function drawDesign3D(
   ctx.setTransform(1, 0, 0, 1, 0, 0)
   ctx.globalAlpha = 1
   // Potong mengikuti potongan pola
-  ctx.globalCompositeOperation = 'destination-in'
-  ctx.drawImage(mask, 0, 0, size, size)
-  ctx.globalCompositeOperation = 'source-over'
+  if (mask && !model.jersey) {
+    ctx.globalCompositeOperation = 'destination-in'
+    ctx.drawImage(mask, 0, 0, size, size)
+    ctx.globalCompositeOperation = 'source-over'
+  }
 
   // Garis bantu (hanya di layar): garis gelap tipis dengan tepi terang agar terbaca di kain apa pun
   const guide = (draw: () => void) => {
@@ -384,12 +415,12 @@ export function drawDesign3D(
     ctx.setLineDash([])
   }
   for (const z of zones) {
-    const [rx, ry, rw, rh] = model.info.pola[polaFor(model, z.side)].rect_cm
+    const [rx, ry, rw, rh] = model.info.pola[polaFor(model, z)].rect_cm
     const w = (z.width / 100) * rw * k
     const h = (z.height / 100) * rh * k
     ctx.save()
     ctx.translate((rx + (z.x / 100) * rw) * k, (ry + (z.y / 100) * rh) * k)
-    ctx.rotate(((z.rotationZ ?? 0) * Math.PI) / 180)
+    ctx.rotate((((z.rotationZ ?? 0) + polaTurn(model, z)) * Math.PI) / 180)
     guide(() => ctx.strokeRect(-w / 2, -h / 2, w, h))
     ctx.restore()
   }
@@ -409,7 +440,9 @@ export function drawDesign3D(
     const b = layerCm(model, sel)
     ctx.save()
     ctx.translate(b.cx * k, b.cy * k)
-    ctx.rotate((sel.rotation * Math.PI) / 180)
+    const [kx, ky] = stretchAt(sel)
+    ctx.scale(1 / kx, 1 / ky)
+    ctx.rotate(((sel.rotation + polaTurn(model, sel)) * Math.PI) / 180)
     const pad = 0.4 * k
     guide(() => ctx.strokeRect(-b.w / 2 * k - pad, -b.h / 2 * k - pad, b.w * k + pad * 2, b.h * k + pad * 2))
     ctx.restore()
@@ -436,8 +469,8 @@ const photoVest = (vest?: DesignVest) => (vest?.kupluk === 'lepas' ? { ...vest, 
 async function hiddenViewer(model: Model3DSpec, start?: ViewerOptions['start']): Promise<Hidden> {
   if (hidden?.model === model) return hidden
   if (hidden && sameBase(hidden.model, model) && model.sleeve && hidden.kaos.setSleeve) {
-    // PDH: lengannya diganti bersama pilihan lain (applyShirt)
-    if (!model.shirt) await hidden.kaos.setSleeve(model.sleeve)
+    // PDH, kemeja & jersey: lengannya diganti bersama pilihan lain (applyShirt / applyJersey)
+    if (!model.shirt && !model.jersey) await hidden.kaos.setSleeve(model.sleeve)
     hidden.model = model
     return hidden
   }
@@ -469,10 +502,12 @@ function decode(dataUrl: string) {
 }
 
 /** Pilihan & saku desain → penampil tersembunyi (kosong = susunan awal). */
-async function dress(v: Viewer3D, model: Model3DSpec, design: ViewerOptions['start'] = {}) {
+async function dress(v: Viewer3D, model: Model3DSpec, design: ViewerOptions['start'] = {}, person?: { fit: DesignFit; lines: boolean }) {
   if (model.vest) await applyVest(v, model, design.vest, design.pockets)
   else if (model.shirt) await applyShirt(v, model, design)
+  else if (model.jersey) await applyJersey(v, model, design.jersey)
   else applyPockets(v, model, design.pockets)
+  applyFit(v, model, person?.fit, design.shirt, person?.lines)
   // Warna potongannya disiapkan di latar; tanpa menunggu, bajunya terpotret masih polos
   if (design.cuts) await v.siapkanPotong?.()
 }
@@ -515,9 +550,10 @@ export function render3DSides(product: Product, design: Design, height: number, 
     const { kaos, box } = await hiddenViewer(model, shown)
     await dress(kaos, model, shown)
     applyColors(kaos, model, design)
-    const layers = design.layers.filter((l) => !l.hidden)
+    const layers = shownLayers(model, design).filter((l) => !l.hidden)
     const assets = await loadLayerAssets(layers)
-    drawDesign3D(kaos.designCtx, kaos.designCanvas.width, model, layers, assets, { mask: kaos.maskImage, viewer: kaos })
+    const jersey = model.jersey && { value: design.jersey, assets: await loadJerseyAssets(kaos, design.jersey ?? model.jersey) }
+    drawDesign3D(kaos.designCtx, kaos.designCanvas.width, model, layers, assets, { mask: kaos.maskImage, viewer: kaos, jersey })
     kaos.updateDesign()
 
     const used = new Set(layers.map((l) => l.side))
@@ -534,6 +570,33 @@ export function render3DSides(product: Product, design: Design, height: number, 
       out.push({ side, canvas: c })
     }
     return out
+  })
+  queue = job.catch(() => null)
+  return job
+}
+
+/** Tampak depan baju satu orang dengan garis ukurnya, untuk halaman pesanan & SPK. */
+export function render3DFit(model: Model3DSpec, design: Design, fit: DesignFit, height = 760) {
+  const job = queue.then(async () => {
+    const shown = { ...design, vest: photoVest(design.vest) }
+    const { kaos, box } = await hiddenViewer(model, shown)
+    await dress(kaos, model, shown, { fit, lines: true })
+    applyColors(kaos, model, design)
+    const layers = design.layers.filter((l) => !l.hidden)
+    const assets = await loadLayerAssets(layers)
+    drawDesign3D(kaos.designCtx, kaos.designCanvas.width, model, layers, assets, { mask: kaos.maskImage, viewer: kaos, fit, shirt: design.shirt })
+    kaos.updateDesign()
+    await viewNow(kaos, 'depan')
+    const img = await decode(kaos.screenshot({ scale: height / (Math.max(1, box.clientHeight) * kaos.renderer.getPixelRatio()) }))
+    const c = document.createElement('canvas')
+    c.width = img.naturalWidth
+    c.height = img.naturalHeight
+    const ctx = c.getContext('2d')!
+    ctx.drawImage(img, 0, 0)
+    // Dicetak kecil (tiga per baris), jadi tulisannya dibuat besar terhadap bajunya
+    const w = 330
+    paintFitLines(ctx, fitLines(kaos, model, fit, design.shirt, w, (w * c.height) / c.width), c.width / w)
+    return c
   })
   queue = job.catch(() => null)
   return job

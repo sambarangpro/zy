@@ -1,8 +1,10 @@
 import { useEffect, useState } from 'react'
+import type { NameRow } from '@/app/store'
 import type { ViewSide } from '@/types'
 import type { Product } from '@/lib/catalog'
 import { cutsOf } from '@/lib/cuts'
 import type { Design } from '@/lib/design'
+import { fitOf } from '@/lib/fit'
 import type { CutMap } from '@/features/studio/cutMap'
 import { renderSides } from '@/features/studio/exportSheet'
 
@@ -59,6 +61,39 @@ export function useCutMap(product: Product, design: Design, wanted: boolean) {
     }
   }, [needed, model, design])
   return needed ? map : null
+}
+
+/**
+ * Gambar baju tiap orang yang diukur (garis ukurnya ikut), dibuat satu per satu di belakang layar.
+ * Hasilnya per id: undefined = masih disiapkan, null = gambarnya gagal dibuat. Orang yang ukurannya sama berbagi gambar.
+ */
+export function useFitPhotos(product: Product, design: Design, people: NameRow[]) {
+  const model = product.model3d
+  const look = `${product.id}|${model?.sleeve ?? ''}|${design.updatedAt}`
+  const wanted = people.flatMap((r) => {
+    const fit = fitOf(model, r.fit, design.shirt)
+    return fit ? [{ id: r.id, key: `${look}|${JSON.stringify(fit)}`, fit }] : []
+  })
+  const [done, setDone] = useState<Record<string, string | null>>({})
+  const next = wanted.find((w) => done[w.key] === undefined)
+  useEffect(() => {
+    if (!next || !model) return
+    let alive = true
+    // Angka yang masih diketik tidak langsung digambar
+    const timer = window.setTimeout(() => {
+      void import('@/features/studio/render3d')
+        .then((m) => m.render3DFit(model, design, next.fit))
+        .then((c) => trim(c).toDataURL('image/png'))
+        .catch(() => null)
+        .then((src) => alive && setDone((d) => ({ ...Object.fromEntries(Object.entries(d).filter(([k]) => k.startsWith(look))), [next.key]: src })))
+    }, 50)
+    return () => {
+      alive = false
+      window.clearTimeout(timer)
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [next?.key, model])
+  return Object.fromEntries(wanted.map((w) => [w.id, done[w.key]])) as Record<string, string | null | undefined>
 }
 
 /** Pangkas tepi kosong (transparan atau sewarna latar di pojok), sisakan sedikit ruang. */

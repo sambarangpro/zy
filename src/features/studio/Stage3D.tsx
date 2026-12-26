@@ -1,5 +1,5 @@
 // ==========================================================
-// Panggung Studio 3D: kaos / PDH / kemeja / jas / rompi yang bisa diputar; logo/teks diseret langsung di kain.
+// Panggung Studio 3D: kaos / PDH / kemeja / jas / rompi / jersey yang bisa diputar; logo/teks diseret langsung di kain.
 // Dipakai untuk produk yang punya model 3D (product.model3d); produk foto & ilustrasi
 // tetap memakai Stage (2D). Ukuran & putaran lapisan diatur lewat panel "Ubah".
 // ==========================================================
@@ -7,11 +7,14 @@ import { useEffect, useRef, useState } from 'react'
 import type { ViewSide } from '@/types'
 import type { Product } from '@/lib/catalog'
 import type { Design, DesignCuts, DesignLayer } from '@/lib/design'
-import { cmToLayer, layerAtCm, layerCm, POLA_SIDE, polaWidth, type Pola, SIDE_VIEW, sidePolaOf, type ItemId, type Model3DSpec, type View3D, type Viewer3D } from '@/lib/model3d'
+import { cmToLayer, layerAtCm, layerCm, placeOf, polaWidth, type Pola, SIDE_VIEW, sidePolaOf, type ItemId, type Model3DSpec, type View3D, type Viewer3D } from '@/lib/model3d'
+import type { DesignFit } from '@/lib/fit'
 import { clamp } from '@/lib/format'
 import { cn, isTouch } from '@/lib/utils'
 import { loadLayerAssets, type LayerAssets } from './render'
 import { refreshedCuts } from './cutOps'
+import { applyFit, fitLines, onFitFrame, paintFitLines } from './fit3d'
+import { applyJersey, applyJerseyLook, jerseyApplied, jerseyAssetKey, jerseyShown, loadJerseyAssets, NO_JERSEY_ASSETS } from './jerseyOps'
 import { applyPockets } from './pocketOps'
 import { applyShirt, applyTapes, applyTapesAndPockets, shirtApplied } from './shirtOps'
 import { applyVest, finishVest, startVest, vestApplied } from './vestOps'
@@ -45,6 +48,13 @@ interface Stage3DProps {
   shirt?: Design['shirt']
   /** Potongan warna desain ini (PDH & kemeja). */
   cuts?: Design['cuts']
+  /** Jersey: satu setel / baju / celana, kerah, potongan, motif, … desain ini. */
+  jersey?: Design['jersey']
+  /** Berkas kerah / lengan jersey gagal dimuat (mis. sinyal putus): pilihan yang masih terpasang di penampil. */
+  onJerseyFailed?: (shown: ReturnType<typeof jerseyShown>) => void
+  /** Ukuran penjahit: baju dibentuk mengikuti angkanya; `fitLinesOn` = garis ukurnya ditampilkan (menu Ukuran terbuka). */
+  fit?: DesignFit
+  fitLinesOn?: boolean
   /** Garis jahitan atau ujung bawah ikut membagi potongannya: hitungan baru untuk rencana `from`. */
   onCuts?: (from: DesignCuts, now: DesignCuts) => void
   /** Rompi & PDH: pilihan yang sedang dimuat dari menu (mis. "kerah"); selama itu kanvas tidak digambar ulang. */
@@ -81,13 +91,15 @@ interface Drag {
   oy: number
 }
 
-export function Stage3D({ product, model, side, turn = 0, closeUp, colors, seams, reflective, bis, pockets, vest, shirt, cuts, onCuts, loading, onSyncing, onSettled, onViewer, night = false, light = 1, layers, selectedId, onSelect, onPreview, onCommit, showZones, onDropFiles, draft = false, className, hintClassName }: Stage3DProps) {
+export function Stage3D({ product, model, side, turn = 0, closeUp, colors, seams, reflective, bis, pockets, vest, shirt, cuts, jersey, onJerseyFailed, fit, fitLinesOn = false, onCuts, loading, onSyncing, onSettled, onViewer, night = false, light = 1, layers, selectedId, onSelect, onPreview, onCommit, showZones, onDropFiles, draft = false, className, hintClassName }: Stage3DProps) {
   const wrap = useRef<HTMLDivElement>(null)
   const box = useRef<HTMLDivElement>(null)
   const kaosRef = useRef<Viewer3D | null>(null)
   const [status, setStatus] = useState<'loading' | 'ready' | 'error'>('loading')
   const [error, setError] = useState('')
   const [assets, setAssets] = useState<LayerAssets>({ images: new Map() })
+  const [jerseyArt, setJerseyArt] = useState(NO_JERSEY_ASSETS)
+  const [readingArt, setReadingArt] = useState(false)
   const [dragging, setDragging] = useState(false)
   const [dragOver, setDragOver] = useState(false)
   // Petunjuk cara memutar: hilang setelah kanvas pertama kali disentuh, atau setelah 6 detik (kanvas HP sempit)
@@ -115,7 +127,7 @@ export function Stage3D({ product, model, side, turn = 0, closeUp, colors, seams
     let kaos: Viewer3D | null = null
     let stopFraming = () => {}
     setStatus('loading')
-    createViewer(el, model, { start: { vest, shirt, pockets: pockets?.value, reflective, layers, cuts, seams } })
+    createViewer(el, model, { start: { vest, shirt, jersey, pockets: pockets?.value, reflective, layers, cuts, seams } })
       .then((k) => {
         if (!alive) {
           k.dispose()
@@ -143,11 +155,11 @@ export function Stage3D({ product, model, side, turn = 0, closeUp, colors, seams
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [baseKey])
 
-  // Ganti lengan (kaos): muat model lengan itu, lalu desain digambar ulang di atlas barunya. PDH & kemeja: bersama pilihan lainnya, di bawah
+  // Ganti lengan (kaos): muat model lengan itu, lalu desain digambar ulang di atlas barunya. PDH, kemeja & jersey: bersama pilihan lainnya, di bawah
   useEffect(() => {
     const k = kaosRef.current
     const want = model.sleeve
-    if (model.shirt) return
+    if (model.shirt || model.jersey) return
     if (status !== 'ready' || !k?.setSleeve || !want || k.getSleeve?.() === want) {
       if (status === 'ready' && want && k?.getSleeve?.() === want) setShownSleeve(want)
       return
@@ -163,20 +175,23 @@ export function Stage3D({ product, model, side, turn = 0, closeUp, colors, seams
     return () => {
       alive = false
     }
-  }, [status, model.sleeve, model.shirt])
+  }, [status, model.sleeve, model.shirt, model.jersey])
 
   // Saku (jas, rompi, PDH, kemeja): terpisah dari warna, jadi menyeret saku tidak menyusun ulang warna & bis.
-  // Rompi, PDH & kemeja: pilihan lain ikut disamakan bila berbeda (Urungkan / Ulangi); memuat kerah & lengan perlu waktu, jadi dikerjakan berurutan.
+  // Rompi, PDH, kemeja & jersey: pilihan lain ikut disamakan bila berbeda (Urungkan / Ulangi); memuat kerah & lengan perlu waktu, jadi dikerjakan berurutan.
   const placed = pockets?.value
-  const want = useRef({ model, vest, shirt, pockets: placed, reflective, layers, cuts, seams })
+  const want = useRef({ model, vest, shirt, jersey, pockets: placed, reflective, layers, cuts, seams })
   const chain = useRef<Promise<void>>(Promise.resolve())
   useEffect(() => {
-    want.current = { model, vest, shirt, pockets: placed, reflective, layers, cuts, seams }
+    want.current = { model, vest, shirt, jersey, pockets: placed, reflective, layers, cuts, seams }
     const k = kaosRef.current
     if (!k || status !== 'ready') return
-    if (model.vest ? vestApplied(k, model, vest) : !model.shirt || shirtApplied(k, model, shirt)) {
+    if (model.vest ? vestApplied(k, model, vest) : model.jersey ? jerseyApplied(k, model, jersey) : !model.shirt || shirtApplied(k, model, shirt)) {
       if (model.shirt) {
         applyTapesAndPockets(k, model, want.current)
+        setShownSleeve(k.getSleeve?.())
+      } else if (model.jersey) {
+        applyJerseyLook(k, model, jersey)
         setShownSleeve(k.getSleeve?.())
       } else applyPockets(k, model, placed)
       return
@@ -187,25 +202,29 @@ export function Stage3D({ product, model, side, turn = 0, closeUp, colors, seams
         if (kaosRef.current !== k) return
         const w = want.current
         if (w.model.vest) await applyVest(k, w.model, w.vest, w.pockets)
+        else if (w.model.jersey) await applyJersey(k, w.model, w.jersey)
         else await applyShirt(k, w.model, w)
       })
-      .catch((err: unknown) => console.warn(`Pilihan ${model.label} tidak termuat`, err))
+      .catch((err: unknown) => {
+        console.warn(`Pilihan ${model.label} tidak termuat`, err)
+        if (model.jersey && kaosRef.current === k) onJerseyFailed?.(jerseyShown(k))
+      })
       .then(() => {
         if (chain.current !== job) return
-        if (model.shirt) setShownSleeve(k.getSleeve?.())
+        if (model.shirt || model.jersey) setShownSleeve(k.getSleeve?.())
         setSyncing(false)
       })
     chain.current = job
     // Pita & lapisan dibaca saat dijalankan; perubahannya sendiri dipasang bersama gambarnya di bawah
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [status, model, vest, shirt, placed, cuts])
+  }, [status, model, vest, shirt, jersey, placed, cuts])
   useEffect(() => onSyncing?.(syncing), [syncing, onSyncing])
 
-  // Warna kain & garis jahitan (PDH: warna lidah punggung bergantung pada ada tidaknya lidah bahu)
-  const colorKey = JSON.stringify([colors, seams, bis, shirt?.lidahBahu])
+  // Warna kain & garis jahitan (PDH: warna lidah punggung bergantung pada ada tidaknya lidah bahu; jersey: bagian kedua kerah pada kerah & berkas polanya)
+  const colorKey = JSON.stringify([colors, seams, bis, shirt?.lidahBahu, jersey?.kerah, jersey?.pola?.collar, jersey?.pola?.collar2])
   useEffect(() => {
     const k = kaosRef.current
-    if (k && status === 'ready') applyColors(k, model, { colors, seams, bis, shirt })
+    if (k && status === 'ready') applyColors(k, model, { colors, seams, bis, shirt, jersey })
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [status, model, colorKey])
 
@@ -228,6 +247,43 @@ export function Stage3D({ product, model, side, turn = 0, closeUp, colors, seams
     if (k && status === 'ready') k.setNightView?.(night)
   }, [status, night])
 
+  // Ukuran penjahit: bentuk bajunya mengikuti angka. Alat potong menghitung titiknya di baju ukuran bawaan, jadi selama dipakai bentuknya kembali dulu.
+  useEffect(() => {
+    const k = kaosRef.current
+    if (k && status === 'ready' && !switching) applyFit(k, model, fit, shirt, fitLinesOn)
+  }, [status, switching, model, fit, shirt, fitLinesOn])
+
+  // Garis ukur di atas kanvas, digambar ulang setiap kali bajunya berputar atau berubah
+  const ruler = useRef<HTMLCanvasElement>(null)
+  const view = useRef<View3D>('depan')
+  useEffect(() => {
+    view.current = closeUp ?? SIDE_VIEW[side]
+  }, [closeUp, side])
+  useEffect(() => {
+    const k = kaosRef.current
+    const c = ruler.current
+    if (!k || !c || !fitLinesOn || status !== 'ready' || switching) return
+    const ctx = c.getContext('2d')!
+    const stop = onFitFrame(k, () => {
+      const { clientWidth: w, clientHeight: h } = k.renderer.domElement
+      const dpr = Math.min(2, window.devicePixelRatio || 1)
+      if (c.width !== Math.round(w * dpr) || c.height !== Math.round(h * dpr)) {
+        c.width = Math.round(w * dpr)
+        c.height = Math.round(h * dpr)
+      } else ctx.clearRect(0, 0, c.width, c.height)
+      paintFitLines(ctx, fitLines(k, model, fit, shirt, w, h), dpr)
+    })
+    k.requestRender()
+    // Kaos tidak membingkai ulang sendiri saat kanvasnya mengecil (lembar menu di HP)
+    const fitAgain = k.setViewNow ? null : new ResizeObserver(() => turnTo(k, view.current, 250))
+    fitAgain?.observe(c)
+    return () => {
+      stop()
+      fitAgain?.disconnect()
+      ctx.clearRect(0, 0, c.width, c.height)
+    }
+  }, [status, switching, model, fit, shirt, fitLinesOn])
+
   // Terang panggung: pengali eksposur bawaan model (dibaca sekali saat siap)
   const baseExposure = useRef<number | null>(null)
   useEffect(() => {
@@ -238,10 +294,11 @@ export function Stage3D({ product, model, side, turn = 0, closeUp, colors, seams
     k.requestRender()
   }, [status, light])
 
-  // Arah pandang mengikuti tombol sisi
+  // Arah pandang mengikuti tombol sisi; jersey: kameranya juga dibingkai ulang saat ganti setelan / baju / celana
+  const show = jersey?.tampil
   useEffect(() => {
     if (status === 'ready' && kaosRef.current) turnTo(kaosRef.current, closeUp ?? SIDE_VIEW[side])
-  }, [status, side, turn, closeUp])
+  }, [status, side, turn, closeUp, show])
 
   // Gambar logo & font
   const assetKey = layers.map((l) => (l.type === 'image' ? `${l.blend ?? ''}${l.src.slice(-40)}` : l.type === 'text' ? `${l.font}${l.weight}` : '')).join('|')
@@ -253,6 +310,24 @@ export function Stage3D({ product, model, side, turn = 0, closeUp, colors, seams
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [assetKey])
+
+  // Jersey: gambar motif & berkas pola cutting (membaca berkasnya perlu beberapa detik)
+  const artKey = jerseyAssetKey(jersey)
+  useEffect(() => {
+    const k = kaosRef.current
+    if (!k || !jersey || status !== 'ready') return
+    let alive = true
+    setReadingArt(true)
+    loadJerseyAssets(k, jersey, jerseyArt).then((a) => {
+      if (!alive) return
+      setJerseyArt(a)
+      setReadingArt(false)
+    })
+    return () => {
+      alive = false
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [status, artKey])
 
   // Gambar ulang atlas desain
   const zonesVisible = showZones || dragging
@@ -269,18 +344,21 @@ export function Stage3D({ product, model, side, turn = 0, closeUp, colors, seams
         if (from) onSettled?.(k, finishVest(k, model, from, layers))
       }
       drawDesign3D(k.designCtx, k.designCanvas.width, model, layers, assets, {
+        fit,
+        shirt,
         mask: k.maskImage,
         zones: zonesVisible ? product.printZones : [],
         selectedId,
         outlines: pocketId === null ? [] : k.letakSaku?.(pocketId).map((s) => s.tapak),
         viewer: k,
+        jersey: model.jersey && { value: jersey, assets: jerseyArt },
         draft: draft || dragging,
       })
       k.updateDesign()
     })
     return () => cancelAnimationFrame(id)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [status, switching, model, layers, assets, selectedId, pocketId, placed, vest, shirt, reflective, zonesVisible, product.printZones, draft, dragging])
+  }, [status, switching, model, layers, assets, jersey, jerseyArt, selectedId, pocketId, placed, vest, shirt, reflective, zonesVisible, product.printZones, draft, dragging, fit])
 
   // ---- Sentuhan: ketuk logo / saku = pilih; seret logo / saku yang SUDAH dipilih = pindah; seret di tempat lain = putar;
   //      klik kanan / Shift + seret / dua jari = geser kanvas ----
@@ -354,20 +432,20 @@ export function Stage3D({ product, model, side, turn = 0, closeUp, colors, seams
     const k = kaosRef.current
     if (!d || !k || e.pointerId !== d.pointerId) return
     const hit = k.pick(e.clientX, e.clientY)
-    const to = hit?.pola ? POLA_SIDE[hit.pola] : undefined
+    const to = hit?.pola ? placeOf(hit.pola) : undefined
     const layer = layers.find((l) => l.id === d.id)
     if (!hit || !to || !layer) return
-    if (to === layer.side) {
+    if (to.side === layer.side && to.pola === layer.pola) {
       const p = cmToLayer(model, to, hit.xCm - d.ox, hit.yCm - d.oy)
       onPreview(d.id, { x: clamp(p.x, 0, 1), y: clamp(p.y, 0, 1) })
     } else {
       // Pindah ke pola lain (mis. dari dada ke lengan): ukuran cm dipertahankan, logo dipegang di tengah.
-      const wFrom = polaWidth(model, layer.side)
+      const wFrom = polaWidth(model, layer)
       const wTo = polaWidth(model, to)
       d.ox = 0
       d.oy = 0
       const p = cmToLayer(model, to, hit.xCm, hit.yCm)
-      onPreview(d.id, { side: to, x: clamp(p.x, 0, 1), y: clamp(p.y, 0, 1), w: (layer.w * wFrom) / wTo })
+      onPreview(d.id, { ...to, x: clamp(p.x, 0, 1), y: clamp(p.y, 0, 1), w: (layer.w * wFrom) / wTo })
     }
   }
 
@@ -417,6 +495,8 @@ export function Stage3D({ product, model, side, turn = 0, closeUp, colors, seams
     >
       <div ref={box} className={cn('absolute inset-0 transition-opacity duration-500', status === 'ready' ? 'opacity-100' : 'opacity-0')} />
 
+      {fitLinesOn && <canvas ref={ruler} aria-hidden className="pointer-events-none absolute inset-0 size-full" />}
+
       {status === 'loading' && (
         <div className="absolute inset-0 grid place-items-center">
           <div className="flex flex-col items-center gap-3 text-sm text-muted-foreground">
@@ -425,11 +505,11 @@ export function Stage3D({ product, model, side, turn = 0, closeUp, colors, seams
           </div>
         </div>
       )}
-      {status === 'ready' && switching && (
+      {status === 'ready' && (switching || readingArt) && (
         <div className="pointer-events-none absolute inset-x-0 top-1/2 grid place-items-center">
           <span className="flex items-center gap-2 rounded-full border border-border bg-background/90 px-3.5 py-1.5 text-xs text-muted-foreground shadow-sm backdrop-blur">
             <span className="size-3.5 animate-spin rounded-full border-2 border-foreground/15 border-t-foreground" />
-            Memuat {loading || (model.vest || model.shirt ? 'pilihan' : 'lengan')}…
+            Memuat {loading || (model.jersey ? (switching ? 'pilihan' : 'gambar') : model.vest || model.shirt ? 'pilihan' : 'lengan')}…
           </span>
         </div>
       )}

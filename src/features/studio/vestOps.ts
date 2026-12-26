@@ -147,7 +147,7 @@ function cutPart(v: Viewer3D, b: Box) {
 }
 const boxOf = (model: Model3DSpec, l: DesignLayer): Box => {
   const b = layerCm(model, l)
-  return { pola: clipPola(model, l.side, b.cx), x: b.cx, y: b.cy, w: b.w, aspect: layerAspect(l), rot: l.rotation }
+  return { pola: clipPola(model, l, b.cx), x: b.cx, y: b.cy, w: b.w, aspect: layerAspect(l), rot: l.rotation }
 }
 
 /** Keadaan sebelum satu perubahan rompi / PDH / kemeja: logo di atas tiap saku, dan seberapa terpotong logo di badan. */

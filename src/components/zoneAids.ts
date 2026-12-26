@@ -1,6 +1,6 @@
 // Alat bantu titik cetak di editor 3D Admin: penggaris cm & garis sejajar (menempel saat diseret).
 import type { PrintZone, ViewSide } from '@/types'
-import { polaFor, type Model3DSpec } from '@/lib/model3d'
+import { polaFor, type Model3DSpec, type Place } from '@/lib/model3d'
 
 /** Kotak pola satu sisi + titik acuan (cm di atlas): garis tengah baju & titik leher (lengan: tepi atas/bahu). */
 export interface ZoneFrame {
@@ -14,8 +14,8 @@ export interface ZoneFrame {
   oy: number
 }
 
-export function zoneFrame(model: Model3DSpec, side: ViewSide): ZoneFrame {
-  const p = model.info.pola[polaFor(model, side)]!
+export function zoneFrame(model: Model3DSpec, at: ViewSide | Place): ZoneFrame {
+  const p = model.info.pola[polaFor(model, at)]!
   const [rx, ry, rw, rh] = p.rect_cm
   return { rx, ry, rw, rh, ox: p.garis_tengah_x_cm ?? rx + rw / 2, oy: p.titik_leher_cm?.[1] ?? p.titik_bahu_cm?.[1] ?? ry }
 }
@@ -31,14 +31,14 @@ function zoneCmBox(f: ZoneFrame, z: Pick<PrintZone, 'x' | 'y' | 'width' | 'heigh
 
 /** Jarak tengah titik ke garis tengah baju & ke titik leher/bahu (cm). */
 export function zoneOffsetCm(model: Model3DSpec, z: PrintZone) {
-  const f = zoneFrame(model, z.side)
+  const f = zoneFrame(model, z)
   const b = zoneCmBox(f, z)
   return { dx: b.cx - f.ox, dy: b.cy - f.oy }
 }
 
 /** Letak (persen pola) dari jarak ke garis tengah & titik leher/bahu. */
 export function zoneFromOffsetCm(model: Model3DSpec, z: PrintZone, dx: number, dy: number) {
-  const f = zoneFrame(model, z.side)
+  const f = zoneFrame(model, z)
   return { x: ((f.ox + dx - f.rx) / f.rw) * 100, y: ((f.oy + dy - f.ry) / f.rh) * 100 }
 }
 
@@ -58,17 +58,17 @@ const OPPOSITE: Partial<Record<ViewSide, ViewSide>> = { left: 'right', right: 'l
  * Lengan kiri & kanan saling dicocokkan (diukur dari bahu & garis tengah lengan masing-masing).
  */
 export function alignZone(model: Model3DSpec, zone: PrintZone, all: PrintZone[], x: number, y: number, snap: boolean) {
-  const f = zoneFrame(model, zone.side)
+  const f = zoneFrame(model, zone)
   const me = zoneCmBox(f, { ...zone, x, y })
   // Titik lain dalam cm atlas sisi ini (lengan seberang: diukur dari bahu & garis tengah lengannya)
   const others: { cx: number; mx: number; cy: number; h: number }[] = []
   for (const o of all) {
     if (o.id === zone.id) continue
-    if (o.side === zone.side) {
+    if (o.side === zone.side && o.pola === zone.pola) {
       const b = zoneCmBox(f, o)
       others.push({ cx: b.cx, mx: 2 * f.ox - b.cx, cy: b.cy, h: b.h })
     } else if (o.side === OPPOSITE[zone.side]) {
-      const g = zoneFrame(model, o.side)
+      const g = zoneFrame(model, o)
       const b = zoneCmBox(g, o)
       others.push({ cx: f.ox + (b.cx - g.ox), mx: f.ox - (b.cx - g.ox), cy: f.oy + (b.cy - g.oy), h: b.h })
     }
@@ -113,7 +113,7 @@ function nearest(list: number[], v: number) {
 /** Gambar penggaris (cm dari garis tengah & titik leher/bahu) dan garis sejajar di kanvas desain 3D. */
 export function drawZoneAids(ctx: CanvasRenderingContext2D, size: number, model: Model3DSpec, zone: PrintZone, guides: ZoneGuides) {
   const k = size / model.info.atlas.sisi_cm
-  const f = zoneFrame(model, zone.side)
+  const f = zoneFrame(model, zone)
   const b = zoneCmBox(f, zone)
   ctx.save()
   ctx.setTransform(k, 0, 0, k, 0, 0)

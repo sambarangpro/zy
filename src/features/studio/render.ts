@@ -255,7 +255,8 @@ export async function loadLayerAssets(layers: DesignLayer[], prev?: LayerAssets)
     layers.map(async (l) => {
       if (l.type === 'image' && !images.has(imageKey(l))) {
         try {
-          const img = await loadImage(l.src)
+          // Logo ZY ada di folder situs, bukan unggahan
+          const img = await loadImage(l.brand ? assetUrl(l.src)! : l.src)
           images.set(imageKey(l), (l.blend && blendImage(img, l.blend)) || img)
         } catch {
           /* gambar rusak: lewati */
@@ -268,6 +269,22 @@ export async function loadLayerAssets(layers: DesignLayer[], prev?: LayerAssets)
   return { images }
 }
 
+/** Gambar satu warna (logo ZY) dalam warna pilihannya; warna terakhir tiap gambar diingat. */
+const tints = new WeakMap<LayerImage, { hex: string; canvas: HTMLCanvasElement }>()
+function tinted(img: LayerImage, hex: string) {
+  const old = tints.get(img)
+  if (old?.hex === hex) return old.canvas
+  const c = old?.canvas ?? canvas(img instanceof HTMLImageElement ? img.naturalWidth : img.width, img instanceof HTMLImageElement ? img.naturalHeight : img.height)
+  const g = ctx2d(c)
+  g.globalCompositeOperation = 'copy'
+  g.drawImage(img, 0, 0)
+  g.globalCompositeOperation = 'source-in'
+  g.fillStyle = hex
+  g.fillRect(0, 0, c.width, c.height)
+  tints.set(img, { hex, canvas: c })
+  return c
+}
+
 /** Gambar satu lapisan berpusat di (0,0) dengan lebar `width` piksel (sudah diputar & dibalik). */
 export function paintLayer(ctx: CanvasRenderingContext2D, layer: DesignLayer, width: number, assets: LayerAssets) {
   ctx.save()
@@ -277,7 +294,7 @@ export function paintLayer(ctx: CanvasRenderingContext2D, layer: DesignLayer, wi
     const img = assets.images.get(imageKey(layer))
     if (img) {
       const height = width * layer.aspect
-      ctx.drawImage(img, -width / 2, -height / 2, width, height)
+      ctx.drawImage(layer.tint ? tinted(img, layer.tint) : img, -width / 2, -height / 2, width, height)
     }
   } else if (layer.type === 'text') {
     drawText(ctx, layer, width)

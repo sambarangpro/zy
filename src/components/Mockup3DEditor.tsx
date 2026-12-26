@@ -1,17 +1,18 @@
 // ==========================================================
-// Editor owner untuk mockup 3D bawaan (kaos, PDH, kemeja, jas, rompi). Tidak ada foto atau masker yang
+// Editor owner untuk mockup 3D bawaan (kaos, PDH, kemeja, jas, rompi, jersey). Tidak ada foto atau masker yang
 // diunggah: bentuk baju & letak bawaan titik cetak dari modelnya. Yang diatur di sini:
 // nama, kategori, deskripsi, warna dasar, harga, diskon, harga tambahan (lengan, teknik,
-// pita reflektif, bis, saku, pilihan model, potongan warna), serta nama, harga, letak, dan ukuran tiap titik cetak.
+// pita reflektif, bis, saku, pilihan model, potongan warna, jersey), serta nama, harga, letak, dan ukuran tiap titik cetak.
 // Pratinjau 3D-nya memakai penampil yang sama dengan Studio pelanggan.
 // ==========================================================
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Box, Eye, Move, Plus, RotateCcw, Save, Trash2, Upload, X } from 'lucide-react'
-import type { BisPrices, CatalogPhoto, ColorPrices, CutPrices, MockupTemplate, PocketPrices, PrintZone, ShirtPrices, VestPrices, ViewSide } from '@/types'
-import { baseColors, MODELS_3D, modelVariant, NON_FABRIC_SLOTS, POLA_SIDE, polaFor, SIDE_POLA, SIDE_VIEW, SLEEVE_LABEL, sleevesOf, zoneOnSleeve, zones3d, type Model3DKey, type SleeveId, type Viewer3D } from '@/lib/model3d'
+import type { BisPrices, CatalogPhoto, ColorPrices, CutPrices, JerseyPrices, MockupTemplate, PocketPrices, PrintZone, ShirtPrices, VestPrices, ViewSide } from '@/types'
+import { baseColors, MODELS_3D, modelVariant, NON_FABRIC_SLOTS, placeOf, polaFor, SIDE_POLA, SIDE_VIEW, SLEEVE_LABEL, sleevesOf, zoneOnSleeve, zones3d, type Model3DKey, type Place, type SleeveId, type Viewer3D } from '@/lib/model3d'
 import { SIDE_LABEL, zonesOf3D, zonesOnSleeve } from '@/lib/catalog'
 import { pocketInfo, pocketName, priceZone } from '@/lib/pockets'
 import { shirtInfo } from '@/lib/shirt'
+import { jerseyInfo, jerseyNecks } from '@/lib/jersey'
 import { vestInfo } from '@/lib/vest'
 import { assetUrl } from '@/lib/assets'
 import { isTouch, lowerFirst } from '@/lib/utils'
@@ -30,7 +31,7 @@ interface Props {
 
 const SIDES: ViewSide[] = ['front', 'back', 'left', 'right']
 
-const CATEGORIES = ['Kaos / T-Shirt', 'Polo Shirt', 'Kemeja PDH/PDL', 'Kemeja Formal', 'Jaket / Hoodie', 'Rompi K3', 'Jas / Blazer']
+const CATEGORIES = ['Kaos / T-Shirt', 'Polo Shirt', 'Kemeja PDH/PDL', 'Kemeja Formal', 'Jaket / Hoodie', 'Rompi K3', 'Jas / Blazer', 'Jersey']
 
 const rupiah = (n: number) => 'Rp ' + (n || 0).toLocaleString('id-ID')
 const cmNum = (v: number) => Math.round(v * 10) / 10
@@ -155,6 +156,9 @@ export function Mockup3DEditor({ item, onClose, onSave }: Props) {
   // PDH & kemeja: tambahan harga kerah, bis kain, dan pilihan khususnya masing-masing
   const shirt = model.shirt ? shirtInfo(model) : null
   const [shirtPrices, setShirtPrices] = useState<ShirtPrices>(item.shirtPrices ?? {})
+  // Jersey: harga baju saja & celana saja, tambahan harga kerah, raglan, ujung lengan & cetak motif
+  const jersey = model.jersey ? jerseyInfo(model) : null
+  const [jerseyPrices, setJerseyPrices] = useState<JerseyPrices>(item.jerseyPrices ?? {})
   // Potongan warna: per potongan kain & bis di garisnya
   const [cutPrices, setCutPrices] = useState<CutPrices>(item.cutPrices ?? {})
   const lockIds = pockets ? Object.keys(pockets.kunci).filter((id) => id !== 'tanpa') : []
@@ -252,15 +256,15 @@ export function Mockup3DEditor({ item, onClose, onSave }: Props) {
     setZones((prev) => prev.map((z) => (z.id === id ? { ...z, ...patch } : z)))
 
   /** Ukuran kotak pola satu sisi (cm), dari lengan yang dipratinjau. */
-  const polaRect = (s: ViewSide) => view.info.pola[polaFor(view, s)]!.rect_cm
+  const polaRect = (at: Place) => view.info.pola[polaFor(view, at)]!.rect_cm
   /** Letak & ukuran titik dalam cm (pusat dari kiri-atas pola). */
   const zoneCm = (z: PrintZone) => {
-    const [, , rw, rh] = polaRect(z.side)
+    const [, , rw, rh] = polaRect(z)
     return { w: (z.width / 100) * rw, h: (z.height / 100) * rh }
   }
   /** Ubah ukuran (cm): tetap di dalam pola, label "maks." ikut. */
   const resizeZone = (z: PrintZone, wCm: number, hCm: number) => {
-    const [, , rw, rh] = polaRect(z.side)
+    const [, , rw, rh] = polaRect(z)
     const w = clamp(wCm, 1, rw)
     const h = clamp(hCm, 1, rh)
     const width = (w / rw) * 100
@@ -289,7 +293,7 @@ export function Mockup3DEditor({ item, onClose, onSave }: Props) {
     const cm = Math.min(arm ? 8 : 10, f.rw, f.rh)
     const width = (cm / f.rw) * 100
     const height = (cm / f.rh) * 100
-    const others = viewZones.filter((z) => z.side === s).map((z) => ({ x: (z.x / 100) * f.rw, y: (z.y / 100) * f.rh }))
+    const others = viewZones.filter((z) => z.side === s && !z.pola).map((z) => ({ x: (z.x / 100) * f.rw, y: (z.y / 100) * f.rh }))
     const x = f.ox - f.rx
     const free = (y: number) => others.every((o) => Math.hypot(o.x - x, o.y - y) >= 4)
     const start = f.oy - f.ry + (arm ? 11 : 15)
@@ -300,7 +304,7 @@ export function Mockup3DEditor({ item, onClose, onSave }: Props) {
       id: `adm_${Date.now().toString(36)}`,
       name: 'Titik baru',
       side: s,
-      price: 10000,
+      price: jersey ? 0 : 10000,
       x: clamp((x / f.rw) * 100, width / 2, 100 - width / 2),
       y: clamp((y / f.rh) * 100, height / 2, 100 - height / 2),
       width,
@@ -324,8 +328,9 @@ export function Mockup3DEditor({ item, onClose, onSave }: Props) {
   const drag = useRef<{ id: string; pointerId: number; ox: number; oy: number } | null>(null)
   const zoneHit = (e: React.PointerEvent, z: PrintZone) => {
     const hit = kaosRef.current?.pick(e.clientX, e.clientY)
-    if (!hit?.pola || POLA_SIDE[hit.pola] !== z.side) return null
-    const [rx, ry, rw, rh] = polaRect(z.side)
+    const at = hit?.pola && placeOf(hit.pola)
+    if (!hit || !at || at.side !== z.side || at.pola !== z.pola) return null
+    const [rx, ry, rw, rh] = polaRect(z)
     return { xCm: hit.xCm, yCm: hit.yCm, rx, ry, rw, rh }
   }
   const onPointerDownCapture = (e: React.PointerEvent) => {
@@ -461,6 +466,16 @@ export function Mockup3DEditor({ item, onClose, onSave }: Props) {
               clothBisPiece: Number(shirtPrices.clothBisPiece) || 0,
             }
           : item.shirtPrices,
+        jerseyPrices: jersey
+          ? {
+              shirt: Number(jerseyPrices.shirt) || 0,
+              shorts: Number(jerseyPrices.shorts) || 0,
+              collars: Object.fromEntries(jerseyNecks(model).map((k) => [k.id, Number(jerseyPrices.collars?.[k.id]) || 0])),
+              raglan: Number(jerseyPrices.raglan) || 0,
+              cuffs: Object.fromEntries(jersey.ujung_lengan.map((u) => [u.id, Number(jerseyPrices.cuffs?.[u.id]) || 0])),
+              print: Number(jerseyPrices.print) || 0,
+            }
+          : item.jerseyPrices,
         cutPrices: model.cuts ? { piece: Number(cutPrices.piece) || 0, piping: Number(cutPrices.piping) || 0 } : item.cutPrices,
         colorPrices: { two: Number(colorPrices.two) || 0, more: Number(colorPrices.more) || 0 },
         createdAt: item.createdAt || Date.now(),
@@ -607,6 +622,11 @@ export function Mockup3DEditor({ item, onClose, onSave }: Props) {
                 />
               </label>
             </div>
+            {model.jersey && !basePrice && (
+              <p className="rounded-xl border border-border bg-secondary px-3 py-2 text-[11px] font-semibold">
+                Belum tampil untuk pembeli. Isi harga dasar lalu simpan, jersey langsung muncul di rak.
+              </p>
+            )}
 
             <label className="block">
               <span className="mb-1 block text-[11px] font-semibold">Deskripsi</span>
@@ -908,6 +928,39 @@ export function Mockup3DEditor({ item, onClose, onSave }: Props) {
             />
           )}
 
+          {jersey && (
+            <>
+              <section className="space-y-2 border-b border-border p-4">
+                <div>
+                  <p className="text-[12px] font-semibold">Harga kalau tidak satu setel</p>
+                  <p className="text-[10px] text-muted-foreground">Harga dasar di atas untuk satu setel (baju dan celana). Rp 0 = sama dengan harga satu setel.</p>
+                </div>
+                {(
+                  [
+                    ['shirt', 'Baju saja'],
+                    ['shorts', 'Celana saja'],
+                  ] as const
+                ).map(([k, label]) => (
+                  <div key={k} className="flex items-center justify-between gap-2 rounded-xl border border-border bg-card px-2.5 py-2">
+                    <span className="min-w-0 truncate text-[12px] font-semibold">{label}</span>
+                    <PriceInput plus={false} value={jerseyPrices[k] ?? 0} onChange={(v) => setJerseyPrices((p) => ({ ...p, [k]: v }))} label={`Harga ${label}`} />
+                  </div>
+                ))}
+              </section>
+              <OptionPrices
+                title="Harga pilihan jersey"
+                hint="Ditambahkan ke harga per pcs untuk setiap pilihan yang dipakai pelanggan."
+                note="Rp 0 = tanpa tambahan. Harga nama, nomor, dan logo diatur per titik di bawah."
+                groups={[
+                  optionGroup('Kerah', jerseyNecks(model).map((k) => [k.nama, jerseyPrices.collars?.[k.id], (v) => setJerseyPrices((p) => ({ ...p, collars: { ...p.collars, [k.id]: v } }))])),
+                  optionGroup('Potongan', [['Raglan', jerseyPrices.raglan, (v) => setJerseyPrices((p) => ({ ...p, raglan: v }))]]),
+                  optionGroup('Ujung lengan', jersey.ujung_lengan.map((u) => [u.nama, jerseyPrices.cuffs?.[u.id], (v) => setJerseyPrices((p) => ({ ...p, cuffs: { ...p.cuffs, [u.id]: v } }))])),
+                  optionGroup('Printing', [['Cetak motif', jerseyPrices.print, (v) => setJerseyPrices((p) => ({ ...p, print: v }))]]),
+                ]}
+              />
+            </>
+          )}
+
           {model.cuts && (
             <OptionPrices
               title="Harga potongan warna"
@@ -1063,7 +1116,7 @@ export function Mockup3DEditor({ item, onClose, onSave }: Props) {
                               const shown = viewZones.find((x) => x.id === z.id)
                               if (!shown) return null
                               const off = zoneOffsetCm(view, shown)
-                              const sleeve = z.side === 'left' || z.side === 'right'
+                              const from = z.pola ? 'pinggang' : z.side === 'left' || z.side === 'right' ? 'bahu' : 'leher'
                               return (
                                 <div className="grid grid-cols-2 gap-2">
                                   <label className="block">
@@ -1081,7 +1134,7 @@ export function Mockup3DEditor({ item, onClose, onSave }: Props) {
                                     />
                                   </label>
                                   <label className="block">
-                                    <span className="mb-0.5 block text-[10px] text-muted-foreground">Turun dari {sleeve ? 'bahu' : 'leher'} (cm)</span>
+                                    <span className="mb-0.5 block text-[10px] text-muted-foreground">Turun dari {from} (cm)</span>
                                     <input
                                       type="number"
                                       step={0.5}
@@ -1097,7 +1150,7 @@ export function Mockup3DEditor({ item, onClose, onSave }: Props) {
                               )
                             })()}
                             <p className="text-[10px] leading-snug text-muted-foreground">
-                              Penggaris cm muncul di baju (0 = garis tengah & {z.side === 'left' || z.side === 'right' ? 'bahu' : 'leher'}). Saat diseret, titik menempel ke titik lain yang sejajar atau simetris; garis oranye menandakan sudah sejajar.
+                              Penggaris cm muncul di baju (0 = garis tengah & {z.pola ? 'pinggang' : z.side === 'left' || z.side === 'right' ? 'bahu' : 'leher'}). Saat diseret, titik menempel ke titik lain yang sejajar atau simetris; garis oranye menandakan sudah sejajar.
                             </p>
                             <div className="flex items-center justify-between gap-2">
                               <span className="flex items-center gap-1.5 text-[10px] text-muted-foreground">

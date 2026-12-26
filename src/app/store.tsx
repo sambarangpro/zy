@@ -8,7 +8,9 @@ import { allFinished, CLOUD_LATE_EVENT, loadCloud } from '@/lib/cloud'
 import { syncThemeFromCloud } from '@/lib/theme'
 import { buildCatalog, defaultColors, withBuiltinMockups, type Product } from '@/lib/catalog'
 import { upgradeDesign, type Design } from '@/lib/design'
+import type { DesignFit } from '@/lib/fit'
 import type { Size } from '@/lib/pricing'
+import { withBrand } from '@/lib/jersey'
 import { kvGet, kvSet, local } from '@/lib/kv'
 
 export interface NameRow {
@@ -16,7 +18,14 @@ export interface NameRow {
   name: string
   size: Size
   note: string
+  /** Pesanan penjahit: ukuran baju jadi orang ini (cm), diisi di menu Ukuran Studio; ukurannya lalu Custom. */
+  fit?: DesignFit
 }
+
+/** Baris yang ikut dipesan: sudah bernama atau sudah diukur. */
+export const isOrdered = (r: NameRow) => !!r.name.trim() || !!r.fit
+/** Nama untuk ditampilkan; yang belum diberi nama memakai nomor urutnya. */
+export const personName = (r: NameRow, i: number) => r.name.trim() || `Orang ${i + 1}`
 
 export interface OrderDraft {
   fabricId?: string
@@ -143,14 +152,16 @@ export function AppProvider({ children }: { children: ReactNode }) {
     [writeDesigns],
   )
 
-  const catalog = useMemo(() => buildCatalog(mockups), [mockups])
+  // Produk yang harganya belum diisi hanya bisa dibuka Admin
+  const catalog = useMemo(() => buildCatalog(mockups).filter((p) => admin || !p.unpriced), [mockups, admin])
   const product = useCallback((id?: string) => catalog.find((p) => p.id === id), [catalog])
 
   const design = useCallback(
     (p: Product): Design => {
       const saved = designs[p.id]
       const colors = { ...defaultColors(p), ...(saved?.colors ?? {}) }
-      return saved ? { ...saved, colors } : { productId: p.id, colors, layers: [], updatedAt: 0 }
+      const out: Design = saved ? { ...saved, colors } : { productId: p.id, colors, layers: [], updatedAt: 0 }
+      return p.model3d?.jersey ? withBrand(p.model3d, out) : out
     },
     [designs],
   )

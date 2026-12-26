@@ -1,14 +1,14 @@
 import type { Quote } from '@/lib/pricing'
 import { rupiah } from '@/lib/format'
 
-export function QuoteTable({ q, fabricName }: { q: Quote; fabricName: string }) {
+export function QuoteTable({ q, fabricName, printLabel = 'Sablon / bordir' }: { q: Quote; fabricName: string; printLabel?: string }) {
   return (
     <div className="mt-4 space-y-2 text-sm">
       <Row label={`Kain · ${fabricName}`} value={rupiah(q.garment - q.extras.reduce((n, e) => n + e.price, 0))} hint="/pcs" />
       {q.extras.map((e) => (
         <Row key={e.label} label={e.label} value={`+${rupiah(e.price)}`} hint="/pcs" />
       ))}
-      <Row label="Sablon / bordir" value={rupiah(q.print)} hint="/pcs" />
+      <Row label={printLabel} value={rupiah(q.print)} hint="/pcs" />
       <Row label={`${q.qty} pcs × ${rupiah(q.unit)}`} value={rupiah(q.qty * q.unit)} />
       {q.surcharge > 0 && <Row label="Ukuran besar (XXL ke atas)" value={`+${rupiah(q.surcharge)}`} />}
       {q.discount > 0 && <Row label={`Diskon ${q.discountLabel}`} value={`−${rupiah(q.discount)}`} />}

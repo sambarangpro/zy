@@ -3,12 +3,14 @@ import { useCutMap, type DesignPreview } from './useDesignPreviews'
 import { createPortal } from 'react-dom'
 import { useEffect } from 'react'
 import { Printer, X } from 'lucide-react'
-import type { OrderDraft } from '@/app/store'
+import { isOrdered, personName, type OrderDraft } from '@/app/store'
 import { ZyLogo } from '@/components/brand/ZyLogo'
 import { Button, Chip } from '@/components/ui/button'
 import { productLabel, SIDE_LABEL, type Product } from '@/lib/catalog'
 import { finishNotes, techniqueLabel, type Design } from '@/lib/design'
 import { cutTexts } from '@/lib/cuts'
+import type { fitRows } from '@/lib/fit'
+import { jerseyFiles } from '@/lib/jersey'
 import { activeSeams, cm, pitaText, reflectiveText } from '@/lib/model3d'
 import { bisText, pocketTexts } from '@/lib/pockets'
 import { modelTexts } from '@/lib/shirt'
@@ -30,12 +32,15 @@ interface Props {
   q: Quote
   fabricName: string
   previews: DesignPreview[]
+  /** Orang yang diukur untuk penjahit, dan gambar bajunya (undefined = masih disiapkan). */
+  measured: { id: string; name: string; note: string; rows: ReturnType<typeof fitRows> }[]
+  photos: Record<string, string | null | undefined>
 }
 
 const fmtDate = (d?: string | Date) =>
   d ? new Date(d).toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' }) : '—'
 
-export function PrintSheet({ mode, onMode, onClose, number, product, design, order, sizes, q, fabricName, previews }: Props) {
+export function PrintSheet({ mode, onMode, onClose, number, product, design, order, sizes, q, fabricName, previews, measured, photos }: Props) {
   useEffect(() => {
     const prev = document.body.style.overflow
     document.body.style.overflow = 'hidden'
@@ -47,11 +52,16 @@ export function PrintSheet({ mode, onMode, onClose, number, product, design, ord
     }
   }, [onClose])
 
-  const names = order.names.filter((n) => n.name.trim())
   const layers = design.layers.filter((l) => !l.hidden)
+  const jersey = product.category === 'jersey'
+  const files = jerseyFiles(product.model3d, design)
   const spk = mode === 'spk'
   const map = useCutMap(product, design, spk)
   const cuts = cutTexts(product.model3d, design.cuts)
+  const ready = measured.filter((r) => photos[r.id] !== undefined).length
+  const waiting = map === undefined || (spk && ready < measured.length)
+  // Di SPK orang yang diukur sudah ada di tabelnya sendiri
+  const names = order.names.map((n, i) => ({ ...n, name: personName(n, i), ordered: isOrdered(n) })).filter((n) => n.ordered && !(spk && measured.some((r) => r.id === n.id)))
   // Lembar produksi: potongan warnanya diuraikan di petanya sendiri
   const choices = modelTexts(product.model3d, design).filter((t) => !map || !cuts.includes(t))
 
@@ -65,10 +75,10 @@ export function PrintSheet({ mode, onMode, onClose, number, product, design, ord
           Invoice
         </Chip>
         <div className="ml-auto flex gap-2">
-          <Button size="sm" disabled={map === undefined} onClick={() => window.print()}>
+          <Button size="sm" disabled={waiting} onClick={() => window.print()}>
             <Printer />
-            {map === undefined ? (
-              'Menyiapkan…'
+            {waiting ? (
+              measured.length > 1 ? `Menyiapkan ${ready}/${measured.length}…` : 'Menyiapkan…'
             ) : (
               <span>
                 Cetak<span className="max-sm:hidden"> / simpan PDF</span>
@@ -165,6 +175,7 @@ export function PrintSheet({ mode, onMode, onClose, number, product, design, ord
                   – {t}
                 </p>
               ))}
+              {spk && files.length > 0 && <p className="mt-0.5 break-inside-avoid">– Cetak dari berkas asli kiriman pelanggan: {files.join(', ')}</p>}
               {pocketTexts(product.model3d, design.pockets).map((p, i) => (
                 <div key={i} className="mt-1.5 break-inside-avoid">
                   <p className="font-medium">{p.title}</p>
@@ -172,7 +183,7 @@ export function PrintSheet({ mode, onMode, onClose, number, product, design, ord
                 </div>
               ))}
             </Info>
-            <Info title="Detail sablon / bordir">
+            <Info title={jersey ? 'Nama, nomor & logo' : 'Detail sablon / bordir'}>
               {layers.length === 0 && <p>Polos.</p>}
               <table className="w-full">
                 <tbody>
@@ -236,8 +247,52 @@ export function PrintSheet({ mode, onMode, onClose, number, product, design, ord
                     <span className="w-5 text-neutral-400 tabular-nums">{i + 1}.</span>
                     <span className="flex-1">{n.name}</span>
                     <b>{n.size}</b>
-                    {n.note && <span className="text-neutral-500">· {n.note}</span>}
+                    {n.note && <span className={jersey ? undefined : 'text-neutral-500'}>· {jersey ? `No. ${n.note}` : n.note}</span>}
                   </p>
+                ))}
+              </div>
+            </Info>
+          )}
+
+          {/* Pesanan penjahit: ukuran baju jadi tiap orang, lalu gambarnya */}
+          {spk && measured.length > 0 && (
+            <Info title={`Ukuran per orang, baju jadi dalam cm (${measured.length})`} className="mt-5">
+              <table className="w-full border-collapse text-center">
+                <thead>
+                  <tr>
+                    {['No.', 'Nama', ...measured[0]!.rows.map((r) => r.short)].map((h) => (
+                      <th key={h} className={`border border-neutral-300 bg-neutral-100 px-1.5 py-1 font-medium ${h === 'Nama' ? 'text-left' : ''}`}>
+                        {h}
+                      </th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody>
+                  {measured.map((p, i) => (
+                    <tr key={p.id} className="break-inside-avoid">
+                      <td className="border border-neutral-300 py-1 tabular-nums">{i + 1}</td>
+                      <td className="border border-neutral-300 px-1.5 py-1 text-left">
+                        <b>{p.name}</b>
+                        {p.note && <span className="text-neutral-500"> · {p.note}</span>}
+                      </td>
+                      {p.rows.map((r) => (
+                        <td key={r.id} className="border border-neutral-300 py-1 text-sm tabular-nums">
+                          {r.value.toLocaleString('id-ID')}
+                        </td>
+                      ))}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+              <p className="mt-2 text-neutral-600">Jahit mengikuti ukuran ini. Ukuran badan dan lengan lain di lembar ini masih ukuran L.</p>
+              <div className="mt-3 grid grid-cols-3 gap-[4mm]">
+                {measured.map((p, i) => (
+                  <figure key={p.id} className="flex break-inside-avoid flex-col border border-neutral-200 p-[2mm] text-center">
+                    {photos[p.id] && <img src={photos[p.id]!} alt="" className="m-auto block h-auto max-h-[62mm] max-w-full" />}
+                    <figcaption className="mt-1.5 font-medium">
+                      {i + 1}. {p.name}
+                    </figcaption>
+                  </figure>
                 ))}
               </div>
             </Info>
@@ -275,7 +330,7 @@ export function PrintSheet({ mode, onMode, onClose, number, product, design, ord
             </Info>
           ) : (
             <div className="mt-5 ml-auto max-w-[90mm]">
-              <QuoteTable q={q} fabricName={fabricName} />
+              <QuoteTable q={q} fabricName={fabricName} printLabel={jersey ? 'Nama, nomor & logo' : undefined} />
               <p className="mt-4 text-[10px] text-neutral-500">DP 50% untuk mulai produksi. Pelunasan sebelum barang dikirim.</p>
             </div>
           )}
@@ -289,6 +344,7 @@ export function PrintSheet({ mode, onMode, onClose, number, product, design, ord
           {/* Lampiran untuk bagian potong, di halaman sendiri */}
           {map && (
             <Info title={`Peta potongan warna · No. ${number}`} className="mt-8 break-before-page print:mt-0">
+              {measured.length > 0 && <p className="font-medium">Pola di bawah ini ukuran L; sesuaikan dengan ukuran tiap orang.</p>}
               <p className="text-neutral-600">
                 Pola dilihat dari luar. Garis biru = garis potong. Kotak bantu 5 cm, dihitung dari garis tengah{map.rows[0]?.some((p) => p.pola === 'depan' || p.pola === 'belakang') && ' dan titik leher'}. Ukuran potongan = lebar × tinggi terluar, tanpa kampuh.
               </p>

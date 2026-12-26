@@ -31,7 +31,7 @@ function Pages() {
       <Suspense fallback={<div className="grid flex-1 place-items-center py-32 text-sm text-muted-foreground">Memuat…</div>}>
         {route.name === 'rack' && <RackPage />}
         {route.name === 'portfolio' && <PortfolioPage />}
-        {route.name === 'studio' && <StudioPage productId={route.productId} />}
+        {route.name === 'studio' && <StudioPage productId={route.productId} person={route.person} />}
         {route.name === 'order' && <OrderPage />}
         {route.name === 'admin' && <AdminPage />}
       </Suspense>

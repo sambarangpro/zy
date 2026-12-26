@@ -5,11 +5,12 @@
 // Model 3D (kaos) juga tampil di Dasbor Admin sebagai mockup bawaan: nama, harga,
 // diskon, dan harga titik cetaknya diambil dari rekaman admin bila sudah disimpan.
 // ==========================================================
-import type { BisPrices, CatalogPhoto, ColorPrices, CutPrices, GarmentType, MockupTemplate, PocketPrices, PrintZone, ShirtPrices, VestPrices, ViewSide } from '@/types'
+import type { BisPrices, CatalogPhoto, ColorPrices, CutPrices, GarmentType, JerseyPrices, MockupTemplate, PocketPrices, PrintZone, ShirtPrices, VestPrices, ViewSide } from '@/types'
 import type { Design, Finish } from '@/lib/design'
 import type { GarmentKind } from '@/features/garment-art/art-data'
 import { FABRICS, PRINT_ZONES } from '@/data/garments'
 import { assetUrl } from '@/lib/assets'
+import { jerseyOf, jerseySlotLabel, jerseyZones } from '@/lib/jersey'
 import { allZones3d, MODELS_3D, modelVariant, RAGLAN_GREY, sideScale3d, SLEEVE_LABEL, sleevesOf, zoneOnSleeve, zones3d, type Model3DKey, type Model3DSlot, type Model3DSpec, type SleeveId } from '@/lib/model3d'
 import { pocketSlotUsed, pocketsOf, pocketZones } from '@/lib/pockets'
 import { shirtOf, shirtSlotUsed } from '@/lib/shirt'
@@ -62,6 +63,8 @@ export interface Product {
   shirtPrices?: ShirtPrices
   /** Model dengan potongan warna: harga per potongan kain berwarna & bis di garisnya. */
   cutPrices?: CutPrices
+  /** Jersey: harga baju saja, celana saja & tambahan tiap pilihannya. */
+  jerseyPrices?: JerseyPrices
   /** Model 3D: tambahan harga kain lebih dari satu warna per pcs (diisi di Dasbor Admin). */
   colorPrices?: ColorPrices
   /** Kaos, PDH & kemeja: lengan yang dipakai produk ini (diisi productFor). */
@@ -71,6 +74,8 @@ export interface Product {
    * di Studio (mis. menunggu model 3D-nya).
    */
   showcaseOnly?: boolean
+  /** Harga dasarnya masih Rp 0: belum tampil untuk pembeli sampai diisi di Dasbor Admin. */
+  unpriced?: boolean
   /** Foto gantung (rak) untuk produk foto. */
   rackFront?: string
   rackSide?: string
@@ -89,12 +94,15 @@ export const CATEGORY_LABEL: Record<GarmentType, string> = {
   hoodie: 'Hoodie & Sweater',
   rompi: 'Rompi',
   jas: 'Jas & Almamater',
+  jersey: 'Jersey',
 }
 
 const DEFAULT_DISCOUNTS = { d12: 5000, d50: 10000, d100: 15000 }
 
 /** Harga bahan termurah kategori itu; tanpa daftar bahan (mis. jas) = bahan kemeja, sama dengan fabricsFor(). */
 const cheapestFabric = (category: GarmentType) => {
+  // Jersey: kain & harganya belum ditentukan toko
+  if (category === 'jersey') return 0
   const own = FABRICS.filter((f) => f.category === category)
   return Math.min(...(own.length ? own : FABRICS.filter((f) => f.category === 'kemeja')).map((f) => f.basePrice))
 }
@@ -138,7 +146,11 @@ interface ArtSeed {
   trim: string
   /** Kanvas Studio memakai model 3D ini (4 sisi, titik cetak dari modelnya). */
   model3d?: Model3DKey
+  /** Foto gantungan bawaan: /showrooms/<nama>_front|side|back_hanger.webp (dipakai sampai Admin menyimpan versinya). */
+  hanger?: string
 }
+
+const hangerOf = (seed: ArtSeed, side: 'front' | 'side' | 'back') => seed.hanger && `/showrooms/${seed.hanger}_${side}_hanger.webp`
 
 const ART_SEEDS: ArtSeed[] = [
   {
@@ -219,6 +231,18 @@ const ART_SEEDS: ArtSeed[] = [
     model3d: 'rompi',
   },
   {
+    id: 'jersey',
+    category: 'jersey',
+    kind: 'tee',
+    name: 'Jersey Bola & Futsal',
+    description: 'Jersey tim satu setel, baju saja, atau celana saja. Warna, motif, nama, dan nomor pemain bisa diatur sendiri.',
+    details: ['12 pilihan kerah', 'Nama & nomor pemain', 'Pratinjau 3D'],
+    body: '#ffffff',
+    trim: '#ffffff',
+    model3d: 'jersey',
+    hanger: 'jersey',
+  },
+  {
     id: 'jaket',
     category: 'jaket',
     kind: 'jacket',
@@ -288,13 +312,15 @@ export function zonesOnSleeve(model: Model3DSpec, all: PrintZone[]): PrintZone[]
 function artProduct(seed: ArtSeed, record?: MockupTemplate): Product {
   const model = seed.model3d ? MODELS_3D[seed.model3d] : undefined
   const base = record?.defaultBaseColor
+  const basePrice = record?.basePrice || cheapestFabric(seed.category === 'kemeja' ? 'kemeja' : seed.category)
   return {
     id: seed.id,
     category: seed.category,
     name: record?.name.trim() || seed.name,
     description: record?.description || seed.description,
     details: seed.details,
-    basePrice: record?.basePrice || cheapestFabric(seed.category === 'kemeja' ? 'kemeja' : seed.category),
+    basePrice,
+    unpriced: !basePrice || undefined,
     source: { type: 'art', kind: seed.kind },
     model3d: model,
     sideScale: model ? sideScale3d(model) : undefined,
@@ -312,11 +338,12 @@ function artProduct(seed: ArtSeed, record?: MockupTemplate): Product {
     vestPrices: model?.vest ? record?.vestPrices : undefined,
     shirtPrices: model?.shirt ? record?.shirtPrices : undefined,
     cutPrices: model?.cuts ? record?.cutPrices : undefined,
+    jerseyPrices: model?.jersey ? record?.jerseyPrices : undefined,
     colorPrices: model ? record?.colorPrices : undefined,
     // Foto gantungan dari admin menggantikan ilustrasi di rak
-    rackFront: assetUrl(record?.hangerFrontImg),
-    rackSide: assetUrl(record?.hangerSideImg),
-    rackBack: assetUrl(record?.hangerBackImg),
+    rackFront: assetUrl(record ? record.hangerFrontImg : hangerOf(seed, 'front')),
+    rackSide: assetUrl(record ? record.hangerSideImg : hangerOf(seed, 'side')),
+    rackBack: assetUrl(record ? record.hangerBackImg : hangerOf(seed, 'back')),
     catalogPhotos: catalogPhotosOf(record),
     discounts: record
       ? {
@@ -363,9 +390,9 @@ export function builtinMockups(stored: MockupTemplate[] = []): MockupTemplate[] 
       description: donor?.description || s.description,
       defaultBaseColor: s.body,
       printZones: zonesOf3D(s.model3d!),
-      hangerFrontImg: donor?.hangerFrontImg,
-      hangerSideImg: donor?.hangerSideImg,
-      hangerBackImg: donor?.hangerBackImg,
+      hangerFrontImg: donor ? donor.hangerFrontImg : hangerOf(s, 'front'),
+      hangerSideImg: donor ? donor.hangerSideImg : hangerOf(s, 'side'),
+      hangerBackImg: donor ? donor.hangerBackImg : hangerOf(s, 'back'),
       catalogPhotos: donor?.catalogPhotos,
       discount12: donor?.discount12 ?? DEFAULT_DISCOUNTS.d12,
       discount50: donor?.discount50 ?? DEFAULT_DISCOUNTS.d50,
@@ -398,6 +425,7 @@ function catalogPhotosOf(m?: MockupTemplate): CatalogPhoto[] | undefined {
 function knownCategoryOf(m: MockupTemplate): GarmentType | undefined {
   const c = `${m.category} ${m.name}`.toLowerCase()
   if (/pdh|pdl|dinas/.test(c)) return 'pdh'
+  if (/jersey|futsal/.test(c)) return 'jersey'
   if (/almamater|blazer|\bjas\b/.test(c)) return 'jas'
   if (/polo/.test(c)) return 'polo'
   if (/kaos|t-?shirt/.test(c)) return 'kaos'
@@ -546,13 +574,42 @@ function productForSleeve(product: Product, base: Model3DSpec, sleeve?: string):
   return out
 }
 
+/** Jersey: harga, bagian warna & titik cetak untuk satu setel, baju saja, atau celana saja, dan namanya menurut kerah & potongannya. */
+const jerseyCache = new WeakMap<Product, Map<string, Product>>()
+function productForJersey(product: Product, model: Model3DSpec, design: Pick<Design, 'jersey'>): Product {
+  const j = jerseyOf(model, design.jersey)!
+  const key = [j.tampil, j.kerah, j.tali, j.potongan, j.ujung, !!j.pola].join('|')
+  let byProduct = jerseyCache.get(product)
+  if (!byProduct) jerseyCache.set(product, (byProduct = new Map()))
+  let out = byProduct.get(key)
+  if (!out) {
+    const { shirt, shorts } = product.jerseyPrices ?? {}
+    const arm = product.sleevePrices?.[product.sleeve!] ?? 0
+    const set = product.basePrice - arm
+    out = {
+      ...product,
+      basePrice: j.tampil === 'celana' ? shorts || set : (j.tampil === 'baju' && shirt ? shirt : set) + arm,
+      // Celana saja: tanpa lengan
+      sleeve: j.tampil === 'celana' ? undefined : product.sleeve,
+      colorSlots: product.colorSlots.flatMap((s) => {
+        const label = jerseySlotLabel(model, j, s.key, s.label)
+        return label ? [{ ...s, label }] : []
+      }),
+      printZones: jerseyZones(j, product.printZones),
+    }
+    byProduct.set(key, out)
+  }
+  return out
+}
+
 /**
- * Produk menurut desainnya: lengan (kaos, PDH, kemeja), lalu saku & pilihan modelnya (jas, rompi, PDH, kemeja). Produk tanpa
+ * Produk menurut desainnya: lengan (kaos, PDH, kemeja, jersey), lalu saku & pilihan modelnya (jas, rompi, PDH, kemeja, jersey). Produk tanpa
  * pilihan itu dikembalikan apa adanya. Hasilnya disimpan, jadi pemanggilan yang sama memberi objek yang sama.
  */
-export function productFor(product: Product, design: Pick<Design, 'sleeve' | 'pockets' | 'vest' | 'shirt'>): Product {
+export function productFor(product: Product, design: Pick<Design, 'sleeve' | 'pockets' | 'vest' | 'shirt' | 'jersey'>): Product {
   if (!product.model3d) return product
   const out = productForSleeve(product, product.model3d, design.sleeve)
+  if (out.model3d?.jersey) return productForJersey(out, out.model3d, design)
   return out.model3d?.pockets ? productForPockets(out, out.model3d, design) : out
 }
 

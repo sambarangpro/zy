@@ -295,7 +295,7 @@ export function AdminPage() {
   const stats = useMemo(() => {
     const real = mockups.filter((m) => !m.id.startsWith('demo_') && !m.model3d)
     return {
-      models: catalog.length,
+      models: catalog.filter((p) => !p.unpriced).length,
       photos: real.length,
       zones: real.reduce((n, m) => n + (m.printZones?.length ?? 0), 0),
       parts: real.reduce((n, m) => n + (m.colorParts?.length ?? 0), 0),

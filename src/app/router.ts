@@ -7,7 +7,8 @@ import { flushSync } from 'react-dom'
 
 export type Route =
   | { name: 'rack'; category?: string }
-  | { name: 'studio'; productId?: string }
+  /** `person`: langsung ke menu Ukuran untuk orang ini (id di daftar nama pesanan). */
+  | { name: 'studio'; productId?: string; person?: string }
   | { name: 'order' }
   | { name: 'portfolio'; category?: string }
   | { name: 'admin' }
@@ -18,7 +19,7 @@ export function parseHash(hash: string): Route {
   const params = new URLSearchParams(query)
   switch (head) {
     case 'studio':
-      return { name: 'studio', productId: arg ? decodeURIComponent(arg) : undefined }
+      return { name: 'studio', productId: arg ? decodeURIComponent(arg) : undefined, person: params.get('ukur') ?? undefined }
     case 'pesan':
       return { name: 'order' }
     case 'portofolio':
@@ -33,7 +34,7 @@ export function parseHash(hash: string): Route {
 export function hrefOf(route: Route): string {
   switch (route.name) {
     case 'studio':
-      return route.productId ? `#/studio/${encodeURIComponent(route.productId)}` : '#/studio'
+      return route.productId ? `#/studio/${encodeURIComponent(route.productId)}${route.person ? `?ukur=${encodeURIComponent(route.person)}` : ''}` : '#/studio'
     case 'order':
       return '#/pesan'
     case 'portfolio':
