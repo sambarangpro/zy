@@ -80,6 +80,8 @@ export interface Product {
   rackFront?: string
   rackSide?: string
   rackBack?: string
+  /** Perbesaran foto gantungan di rak (setelan yang aslinya lebih panjang). */
+  rackScale?: number
   /** Foto katalog model & varian (sudah lewat assetUrl). */
   catalogPhotos?: CatalogPhoto[]
   discounts: { d12: number; d50: number; d100: number }
@@ -148,6 +150,8 @@ interface ArtSeed {
   model3d?: Model3DKey
   /** Foto gantungan bawaan: /showrooms/<nama>_front|side|back_hanger.webp (dipakai sampai Admin menyimpan versinya). */
   hanger?: string
+  /** Perbesaran foto gantungan di rak: setelan aslinya lebih panjang dari baju lain, sedangkan semua foto disimpan setinggi sama. */
+  rackScale?: number
 }
 
 const hangerOf = (seed: ArtSeed, side: 'front' | 'side' | 'back') => seed.hanger && `/showrooms/${seed.hanger}_${side}_hanger.webp`
@@ -241,6 +245,8 @@ const ART_SEEDS: ArtSeed[] = [
     trim: '#ffffff',
     model3d: 'jersey',
     hanger: 'jersey',
+    // Bajunya jadi sama besar dengan Kaos, celananya menjuntai di bawah baju lain
+    rackScale: 1.25,
   },
   {
     id: 'jaket',
@@ -344,6 +350,7 @@ function artProduct(seed: ArtSeed, record?: MockupTemplate): Product {
     rackFront: assetUrl(record ? record.hangerFrontImg : hangerOf(seed, 'front')),
     rackSide: assetUrl(record ? record.hangerSideImg : hangerOf(seed, 'side')),
     rackBack: assetUrl(record ? record.hangerBackImg : hangerOf(seed, 'back')),
+    rackScale: seed.rackScale,
     catalogPhotos: catalogPhotosOf(record),
     discounts: record
       ? {

@@ -50,7 +50,7 @@ async function toRailItem(p: Product, colors: Record<string, string>): Promise<R
   const fitted = fitPhotoSet([front, p.rackSide, p.rackBack])
   if (!(await loadImage(front).then(() => true, () => false))) return null
   const [image, sideImage, backImage] = await fitted
-  return { ...base, image, sideImage, backImage, hanger: p.rackFront ? 'none' : undefined }
+  return { ...base, image, sideImage, backImage, hanger: p.rackFront ? 'none' : undefined, scale: p.rackFront ? p.rackScale : undefined }
 }
 
 export function RackPage() {

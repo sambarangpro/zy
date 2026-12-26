@@ -29,6 +29,8 @@ export interface RailGarment {
   details?: string[];
   /** Per-piece hanger override (e.g. "none" for a photo that already shows its own hanger). */
   hanger?: HangerMaterial;
+  /** Perbesaran dari pengaitnya, untuk baju yang aslinya lebih panjang dari yang lain (mis. setelan); jatuhnya ke bawah. */
+  scale?: number;
 }
 
 /** Kejadian di rak yang punya bunyi. pan: -1 (kiri) sampai 1 (kanan); strength & speed: 0 sampai 1. */
@@ -516,6 +518,11 @@ function SideArt({ uid, kind, color, trim }: { uid: string; kind: GarmentKind; c
     </svg>
   );
 }
+
+/** Perbesaran terbesar di pop-up: baju (85% tinggi kanvas) pas memenuhi tempatnya. */
+const DETAIL_ZOOM = 1.17;
+/** Berayun & membesar dari pengaitnya. `scale` terpisah dari `transform`, yang diisi terus oleh gerak ayunan. */
+const fromHook = (scale = 1): React.CSSProperties => ({ transformOrigin: `50% ${(HOOK_TOP / VB_H) * 100}%`, scale: String(scale) });
 
 function Photo({ src, alt, full }: { src: string; alt: string; full: boolean }) {
   // crossOrigin sama dengan loadImage(), jadi foto yang sudah diunduh langsung dipakai, tidak diminta ulang
@@ -1172,7 +1179,7 @@ export function ClothingRailHero({
               onFocus={() => { setFocusIndex(i); if (pointer.current.id < 0) { stop(); choose(i); } }}
               onClick={(event) => { const pending = pendingOpen.current; pendingOpen.current = -1; if (event.detail === 0 || pending === i) open(i); }}
             >
-              <span ref={(node) => { swings.current[i] = node; }} className="absolute inset-0" style={{ transformOrigin: `50% ${(HOOK_TOP / VB_H) * 100}%` }}>
+              <span ref={(node) => { swings.current[i] = node; }} className="absolute inset-0" style={fromHook(item.scale)}>
                 <span aria-hidden="true" className="pointer-events-none absolute inset-0" style={{ filter: `blur(${Math.max(3, h * 0.022).toFixed(1)}px)` }}>
                   <span ref={(node) => { shadows.current[i] = node; }} className={`absolute block bg-black opacity-[0.16] dark:opacity-60 ${item.image ? photoBox : "inset-0"}`} style={{ WebkitMask: `${mask} top center / contain no-repeat`, mask: `${mask} top center / contain no-repeat` }} />
                 </span>
@@ -1278,6 +1285,8 @@ function Detail({ uid, item, index, total, hanger, labels, reduced, action, sour
   const color = item.color ?? "var(--color-muted-foreground)";
   const trim = item.trim ?? mix(color, -0.12);
   const titleId = `${uid}-detail-title`;
+  // Di pop-up bajunya harus tetap muat di atas tulisannya
+  const zoom = Math.min(item.scale ?? 1, DETAIL_ZOOM);
 
   const spin = React.useCallback(() => {
     const a = angle.current;
@@ -1315,7 +1324,7 @@ function Detail({ uid, item, index, total, hanger, labels, reduced, action, sour
     let animation = null as Animation | null;
     if (figure && from && !reduced && from.width > 0) {
       const to = figure.getBoundingClientRect();
-      const scale = from.height / to.height;
+      const scale = from.height / (to.height * zoom);
       const dx = from.left + from.width / 2 - (to.left + to.width / 2);
       const dy = from.top - to.top;
       const lift = Math.min(90, Math.abs(dy) * 0.25 + 30);
@@ -1328,7 +1337,7 @@ function Detail({ uid, item, index, total, hanger, labels, reduced, action, sour
     }
     const raf = requestAnimationFrame(() => setShown(true));
     return () => { cancelAnimationFrame(raf); animation?.cancel(); document.body.style.overflow = overflow; cancelAnimationFrame(angle.current.raf); onLift(false); };
-  }, [source, reduced, onLift]);
+  }, [source, reduced, onLift, zoom]);
 
   const dismiss = React.useCallback(() => {
     if (closing.current) return;
@@ -1339,7 +1348,7 @@ function Detail({ uid, item, index, total, hanger, labels, reduced, action, sour
     const to = source();
     if (!figure || !to || reduced || to.width === 0) { onClose(); return; }
     const from = figure.getBoundingClientRect();
-    const scale = to.height / from.height;
+    const scale = to.height / (from.height * zoom);
     const dx = to.left + to.width / 2 - (from.left + from.width / 2);
     const dy = to.top - from.top;
     const animation = figure.animate([
@@ -1348,7 +1357,7 @@ function Detail({ uid, item, index, total, hanger, labels, reduced, action, sour
       { transform: `translate(${dx}px, ${dy}px) scale(${scale})` },
     ], { duration: 560, easing: "cubic-bezier(.45,0,.55,1)", fill: "forwards" });
     animation.onfinish = () => onClose();
-  }, [source, reduced, onSound, onClose]);
+  }, [source, reduced, onSound, onClose, zoom]);
 
   React.useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -1379,7 +1388,7 @@ function Detail({ uid, item, index, total, hanger, labels, reduced, action, sour
       <div aria-hidden="true" className="absolute left-1/2 top-[-40vh] h-[40vh] w-[3px] -translate-x-1/2 rounded-full" style={{ background: "linear-gradient(to right, color-mix(in oklab, var(--color-muted-foreground) 50%, white), var(--color-muted-foreground), color-mix(in oklab, var(--color-muted-foreground) 50%, black))", top: `calc(-40vh + ${(HOOK_TOP / VB_H) * 100}%)` }} />
       <div
         className="absolute inset-0 cursor-grab touch-pan-y active:cursor-grabbing"
-        style={{ perspective: "1400px" }}
+        style={{ perspective: "1400px", ...fromHook(zoom) }}
         onPointerDown={(event) => { const a = angle.current; a.dragging = true; a.startX = event.clientX; a.startAngle = a.value; cancelAnimationFrame(a.raf); a.raf = 0; a.last = 0; event.currentTarget.setPointerCapture(event.pointerId); }}
         onPointerMove={(event) => { const a = angle.current; if (!a.dragging) return; a.value = clamp(a.startAngle + (event.clientX - a.startX) * 0.45, a.startAngle - 220, a.startAngle + 220); if (spinRef.current) spinRef.current.style.transform = `rotateY(${a.value.toFixed(2)}deg)`; }}
         onPointerUp={() => { const a = angle.current; if (!a.dragging) return; a.dragging = false; const facing = (((a.value % 360) + 360) % 360); turnTo(facing > 90 && facing < 270 ? "back" : "front"); }}
