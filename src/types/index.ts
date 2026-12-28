@@ -200,6 +200,19 @@ export interface JerseyPrices {
   print?: number
 }
 
+/** Kaos polo: tambahan harga pilihannya per pcs, diisi di Dasbor Admin. Kosong = Rp 0. */
+export interface PoloPrices {
+  /** Menurut bahannya (info.kain[].id). */
+  fabrics?: Partial<Record<string, number>>
+  /** Menurut bagian depannya (info.bukaan[].id). */
+  openings?: Partial<Record<string, number>>
+  /** Ujung lengan rib. */
+  cuff?: number
+  pocket?: number
+  /** Garis rajutan, per letak (kerah, rib lengan). */
+  stripe?: number
+}
+
 /** Ukuran satu foto sisi pada model badan (semua dalam pecahan 0–1). */
 export interface RigView {
   /** Garis tengah badan (pecahan lebar foto). */
@@ -278,6 +291,8 @@ export interface MockupTemplate {
   cutPrices?: CutPrices
   /** Jersey: harga baju saja, celana saja & tambahan tiap pilihannya. */
   jerseyPrices?: JerseyPrices
+  /** Kaos polo: tambahan harga bahan, bagian depan, rib, saku & garis rajutan. */
+  poloPrices?: PoloPrices
   /** Model 3D: tambahan harga kain lebih dari satu warna per pcs. Kosong = Rp 0. */
   colorPrices?: ColorPrices
   /** Katalog model & varian (pop-up rak → "Lihat katalog"). Path "/catalog/…" atau data URL (belum terbit). */

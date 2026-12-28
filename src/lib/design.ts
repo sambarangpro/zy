@@ -453,6 +453,20 @@ export interface DesignJersey {
   pola?: JerseyPattern
 }
 
+// ---------------------------------------------------------------
+// Pilihan kaos polo (penampil polo3d.js 1.1). Panjang lengannya di Design.sleeve.
+// ---------------------------------------------------------------
+export interface DesignPolo {
+  bahan: string
+  /** Bagian depan: 2 kancing, 3 kancing, atau resleting. */
+  bukaan: string
+  ujung: 'biasa' | 'rib'
+  /** Saku tempel di dada kiri. */
+  saku: boolean
+  /** Garis warna yang dirajut di kerah & rib lengan; null = tanpa garis. */
+  garis: { kerah: string | null; manset: string | null }
+}
+
 export interface Design {
   productId: string
   colors: Record<string, string>
@@ -475,6 +489,8 @@ export interface Design {
   cuts?: DesignCuts
   /** Hanya jersey: satu setel / baju / celana, kerah, potongan, motif, …; kosong = bawaan. */
   jersey?: DesignJersey
+  /** Hanya kaos polo: bagian depan, bahan, ujung lengan, saku & garis rajutan; kosong = bawaan. */
+  polo?: DesignPolo
   updatedAt: number
 }
 

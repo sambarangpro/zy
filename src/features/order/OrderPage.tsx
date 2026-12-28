@@ -8,6 +8,7 @@ import { CATEGORY_LABEL, productFor, productLabel, SIDE_LABEL, type Product } fr
 import { finishNotes, techniqueLabel, type Design } from '@/lib/design'
 import { fitRows } from '@/lib/fit'
 import { jerseyFiles, shownLayers } from '@/lib/jersey'
+import { poloOf } from '@/lib/polo'
 import { activeSeams, pitaText, reflectiveText } from '@/lib/model3d'
 import { bisText, pocketTexts } from '@/lib/pockets'
 import { modelTexts, shirtOf } from '@/lib/shirt'
@@ -56,9 +57,10 @@ export function OrderPage() {
 
 function OrderForm({ product, design, onDesign, order, setOrder }: { product: Product; design: Design; onDesign: (d: Design) => void; order: OrderDraft; setOrder: (fn: (o: OrderDraft) => OrderDraft) => void }) {
   const fabrics = fabricsFor(product)
-  // Rompi & PDH: kainnya bagian dari desain (terlihat di 3D), jadi pilihan di sini dan di Studio selalu sama
+  // Rompi, PDH, kemeja & polo: kainnya bagian dari desain (terlihat di 3D), jadi pilihan di sini dan di Studio selalu sama
   const vest = vestOf(product.model3d, design.vest)
   const shirt = shirtOf(product.model3d, design.shirt)
+  const polo = poloOf(product.model3d, design.polo)
   const choices = modelTexts(product.model3d, design)
   const files = jerseyFiles(product.model3d, design)
   const seams = activeSeams(product.model3d, design).filter((g) => g.text)
@@ -79,6 +81,7 @@ function OrderForm({ product, design, onDesign, order, setOrder }: { product: Pr
     if (id === fabricId) return
     if (vest) onDesign({ ...design, vest: { ...vest, kain: id }, updatedAt: Date.now() })
     else if (shirt) onDesign({ ...design, shirt: { ...shirt, bahan: id }, updatedAt: Date.now() })
+    else if (polo) onDesign({ ...design, polo: { ...polo, bahan: id }, updatedAt: Date.now() })
     else update({ fabricId: id })
   }
   const setCustomer = (p: Partial<OrderDraft['customer']>) => setOrder((o) => ({ ...o, customer: { ...o.customer, ...p } }))

@@ -23,13 +23,15 @@ export const FIT_FIELDS: { id: FitId; name: string; short: string }[] = [
 /**
  * Ukuran L tiap model (cm), dari `ukuran` di berkas paket 3D-nya; ganti bila ukuran dasar paketnya berubah.
  * Lingkar perut diukur dari modelnya, 50 cm di bawah leher. `lengan`: panjang & lebar rata tiap pilihan lengan;
- * lengan digulung memakai panjang sebelum digulung. Jersey tidak ada di sini: dipesan per ukuran, tanpa menu Ukuran.
+ * lengan digulung memakai panjang sebelum digulung. Paket polo tidak menyebut ukurannya: dihitung dari garis polanya,
+ * dengan cara yang cocok untuk ukuran kaos. Jersey tidak ada di sini: dipesan per ukuran, tanpa menu Ukuran.
  */
 const SIZE_L: Partial<Record<Model3DSpec['viewer'], { dada: number; perut: number; pinggul: number; bahu: number; panjang: number; lengan: Partial<Record<SleeveId, [length: number, width: number]>> }>> = {
   kaos: { dada: 100.8, perut: 100, pinggul: 108.8, bahu: 52.5, panjang: 72, lengan: { pendek: [24.7, 20.6], '34': [44.5, 20.5], panjang: [60.2, 20.5] } },
   pdh: { dada: 103, perut: 105, pinggul: 104.8, bahu: 45, panjang: 74.4, lengan: { panjang: [63, 18.6], gulung: [63, 18.6], pendek: [27.1, 19.5] } },
   kemeja: { dada: 103, perut: 105, pinggul: 105.4, bahu: 45, panjang: 77.1, lengan: { panjang: [63, 18.6], tanpa_manset: [63.7, 18.6], gulung: [63, 18.6], pendek: [27.1, 19.5] } },
   alma: { dada: 103.4, perut: 100.5, pinggul: 108.4, bahu: 46.4, panjang: 76.7, lengan: { panjang: [62.7, 19.6] } },
+  polo: { dada: 102.8, perut: 105.3, pinggul: 112.6, bahu: 52.5, panjang: 73.7, lengan: { pendek: [27, 20.4], panjang: [60.2, 20.4] } },
   rompi: { dada: 111.8, perut: 111, pinggul: 112, bahu: 44.3, panjang: 68.1, lengan: {} },
 }
 /** Panjang lengan yang tampil di model (digulung = lebih pendek dari ukuran jahitnya). */

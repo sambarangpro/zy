@@ -1,5 +1,5 @@
 // ==========================================================
-// Mockup 3D (kaos O-neck, kaos raglan, PDH, kemeja, jas almamater, rompi, jersey): peta sisi Studio → pola di
+// Mockup 3D (kaos O-neck, kaos raglan, PDH, kemeja, jas almamater, rompi, jersey, kaos polo): peta sisi Studio → pola di
 // atlas desain, titik cetak, garis jahitan badan, pilihan lengan, dan ukuran lapisan dalam cm.
 // Penggambarannya ada di features/studio/render3d.ts.
 //
@@ -11,7 +11,7 @@
 // modelVariant(model, lengan) memberi spesifikasi dengan info lengan itu.
 // ==========================================================
 import type { PrintZone, ViewSide } from '@/types'
-import { isPiece, layerAspect, type BackFlap, type ClothBis, type CutLine, type Design, type DesignBis, type DesignCuts, type DesignLayer, type DesignJersey, type DesignPockets, type DesignReflective, type DesignShirt, type DesignVest, type HoodState, type JerseyCuff, type JerseyCut, type JerseyPart, type JerseyShow, type Join, type JoinEnd, type VestTape, type PocketArea, type PocketJoin, type PocketColorKey, type PocketEntry, type SavedBis, type ReflectiveLayer, type ReflectiveOrient, type Finish, type PatchStyle, type ReflectiveEdgePosition, type ReflectivePlacement, type ShirtHem, type StitchColor, type ThreadSize } from '@/lib/design'
+import { isPiece, layerAspect, type BackFlap, type ClothBis, type CutLine, type Design, type DesignBis, type DesignCuts, type DesignLayer, type DesignJersey, type DesignPockets, type DesignPolo, type DesignReflective, type DesignShirt, type DesignVest, type HoodState, type JerseyCuff, type JerseyCut, type JerseyPart, type JerseyShow, type Join, type JoinEnd, type VestTape, type PocketArea, type PocketJoin, type PocketColorKey, type PocketEntry, type SavedBis, type ReflectiveLayer, type ReflectiveOrient, type Finish, type PatchStyle, type ReflectiveEdgePosition, type ReflectivePlacement, type ShirtHem, type StitchColor, type ThreadSize } from '@/lib/design'
 import kaosPendek from '@/data/kaos/kaos_oneck.json'
 import kaos34 from '@/data/kaos/kaos_oneck_34.json'
 import kaosPanjang from '@/data/kaos/kaos_oneck_lp.json'
@@ -32,6 +32,7 @@ import almaPockets from '@/data/alma_saku_awal.json'
 import rompiRaw from '@/data/rompi.json'
 import rompiAwal from '@/data/rompi_awal.json'
 import jerseyRaw from '@/data/jersey.json'
+import poloRaw from '@/data/polo.json'
 
 /** Nama pola di atlas (depan, belakang, lengan_kiri, lengan_kanan, kerah, manset_kiri, …). */
 export type Pola = string
@@ -79,6 +80,8 @@ export interface SeamState {
 export interface Model3DInfo {
   nama: string
   atlas: { sisi_cm: number }
+  /** Kaos polo: kanvas desainnya hanya sebagian atlas ini, mulai dari pojok kiri atas. */
+  kanvas?: { w_cm: number; h_cm: number }
   /** Kotak tiap pola di atlas: [x, y, lebar, tinggi] cm. */
   pola: Record<
     Pola,
@@ -306,6 +309,14 @@ export interface Viewer3D {
   setShow?(id: JerseyShow, ms?: number): void
   setTuck?(on: boolean): void
   setDrawstring?(on: boolean): void
+  /** Hanya kaos polo (polo3d.js 1.1), ujung lengannya lewat getCuff / setCuff. Permintaan yang lebih baru membatalkan yang lama. */
+  getOpening?(): string
+  setOpening?(id: string): Promise<unknown>
+  getFabric?(): string
+  setFabric?(id: string): Promise<unknown>
+  getPocket?(): boolean
+  setPocket?(on: boolean): Promise<unknown>
+  setStripe?(part: 'Kerah' | 'Manset', hex: string | null): void
   /** Motif penuh satu bagian; `skala` 1 = pas menutup, x & y = geseran (cm). */
   drawMotif?(bagian: JerseyPart, gambar: CanvasImageSource, opt?: { skala?: number; x?: number; y?: number }): boolean
   /** Baca satu berkas yang disusun menurut pola cutting toko; melempar pesan yang bisa ditampilkan ke pembeli. */
@@ -371,9 +382,10 @@ export interface Model3DSlot {
   /**
    * Selama belum diberi warna sendiri, bagian ini mengikuti warna badan ('body'), kain badan paling atas
    * ('top' = di atas garis jahitan bila ada, selain itu badan), kupluk ('hood'), lengan ('sleeves'),
-   * lidah bahu ('epaulette'; tanpa lidah bahu = badan), atau (jersey) celana ('shorts') & bawaan kerahnya ('neck').
+   * lidah bahu ('epaulette'; tanpa lidah bahu = badan), (jersey) celana ('shorts') & bawaan kerahnya ('neck'), atau
+   * (kaos polo) kerah ('collar').
    */
-  follow?: 'body' | 'top' | 'hood' | 'sleeves' | 'epaulette' | 'shorts' | 'neck'
+  follow?: 'body' | 'top' | 'hood' | 'sleeves' | 'epaulette' | 'shorts' | 'neck' | 'collar'
 }
 
 export interface Model3DSpec {
@@ -382,7 +394,7 @@ export interface Model3DSpec {
   /** Judul pendek ("Kaos 3D"). */
   title: string
   /** Modul penampil yang dipakai. */
-  viewer: 'kaos' | 'pdh' | 'kemeja' | 'alma' | 'rompi' | 'jersey'
+  viewer: 'kaos' | 'pdh' | 'kemeja' | 'alma' | 'rompi' | 'jersey' | 'polo'
   /** Folder aset model di public/ (diawali "/", disesuaikan dengan BASE_URL saat dimuat). */
   baseUrl: string
   info: Model3DInfo
@@ -414,6 +426,8 @@ export interface Model3DSpec {
   shirt?: DesignShirt
   /** Jersey: satu setel / baju / celana, kerah, potongan, motif, …; ini susunan awalnya. Semua gambarnya ikut tercetak (printing). */
   jersey?: DesignJersey
+  /** Kaos polo: bagian depan, bahan, ujung lengan, saku & garis rajutan; ini susunan awalnya. */
+  polo?: DesignPolo
   /** Kaos: model yang dibuka penampil ('kaos' = O-neck, 'raglan'). */
   kaosModel?: 'kaos' | 'raglan'
   /** Info tiap pilihan lengan (`info` = lengan bawaan). Kosong = tanpa pilihan lengan. */
@@ -505,7 +519,7 @@ export function zones3d(model: Model3DSpec): PrintZone[] {
       y: ((a.y_cm + a.h_cm / 2 - ry) / rh) * 100,
       width: (a.w_cm / rw) * 100,
       height: (a.h_cm / rh) * 100,
-      maxSizeCm: /\(([^)]+)\)/.exec(a.nama)?.[1] ?? (model.jersey && `${a.w_cm}×${a.h_cm} cm`),
+      maxSizeCm: /\(([^)]+)\)/.exec(a.nama)?.[1] ?? ((model.jersey || model.polo) && `${a.w_cm}×${a.h_cm} cm`),
       enableAutoClipping: true,
     })
   }
@@ -858,6 +872,52 @@ export const JERSEY: Model3DSpec = {
   },
 }
 
+// ---------------------------------------------------------------
+// Kaos polo (polo3d.js 1.1)
+// ---------------------------------------------------------------
+// Daftar bagiannya berupa nama saja (produk lain: { id }) dan sama untuk semua lengan, jadi tidak dipakai
+const POLO_INFO = asInfo({ ...poloRaw, bagian: undefined })
+/** Kaos polo: putih polos, dua kancing. Lengan pendek & panjang memakai bidang pola yang sama. Tanpa gantungan. */
+export const POLO: Model3DSpec = {
+  label: 'kaos polo',
+  title: 'Kaos Polo 3D',
+  viewer: 'polo',
+  // Folder memakai nomor versi: berkas lama yang tersimpan di browser pengunjung tidak tercampur
+  baseUrl: '/models/polo-1.1/',
+  info: POLO_INFO,
+  variants: { pendek: POLO_INFO, panjang: POLO_INFO },
+  slots: [
+    { key: 'body', label: 'Badan depan', default: '#ffffff', fabric: true },
+    { key: 'back', label: 'Badan belakang', default: '#ffffff', fabric: true, follow: 'body' },
+    { key: 'sleeves', label: 'Kedua lengan', default: '#ffffff', fabric: true, follow: 'body' },
+    { key: 'collar', label: 'Kerah', default: '#ffffff', fabric: true, follow: 'body' },
+    { key: 'cuffs', label: 'Rib lengan', default: '#ffffff', fabric: true, follow: 'collar' },
+    { key: 'pocket', label: 'Saku', default: '#ffffff', fabric: true, follow: 'body' },
+    { key: 'buttons', label: 'Kancing', default: '#ffffff', fabric: false },
+  ],
+  parts: {
+    body: ['Depan'],
+    back: ['Belakang'],
+    sleeves: ['LenganKanan', 'LenganKiri'],
+    collar: ['Kerah'],
+    cuffs: ['Manset'],
+    pocket: ['Saku'],
+    buttons: ['Kancing'],
+  },
+  effects: true,
+  ownFabrics: true,
+  polo: { bahan: 'polo', bukaan: 'kancing2', ujung: 'biasa', saku: false, garis: { kerah: null, manset: null } },
+  // Harga titiknya sama dengan produk lain yang dibordir (kemeja); depan besar sama dengan kaos
+  zoneMeta: {
+    dada_kiri: { name: 'Dada Kiri', price: 10000 },
+    dada_kanan: { name: 'Dada Kanan', price: 10000 },
+    depan_besar: { name: 'Depan Besar', price: 35000 },
+    belakang: { name: 'Punggung', price: 45000 },
+    lengan_kiri: { name: 'Lengan Kiri', price: 15000 },
+    lengan_kanan: { name: 'Lengan Kanan', price: 15000 },
+  },
+}
+
 /** Semua model 3D yang tersedia; kuncinya disimpan di MockupTemplate.model3d. */
 export const MODELS_3D = {
   'kaos-oneck': KAOS_ONECK,
@@ -867,6 +927,7 @@ export const MODELS_3D = {
   'jas-almamater': JAS_ALMAMATER,
   rompi: ROMPI,
   jersey: JERSEY,
+  polo: POLO,
 } as const
 export type Model3DKey = keyof typeof MODELS_3D
 
@@ -1045,6 +1106,7 @@ export function slotColors(model: Model3DSpec, design: Pick<Design, 'seams' | 'c
     sleeves: () => out.sleeves ?? body,
     epaulette: () => (design.shirt?.lidahBahu === false ? body : (out.epaulette ?? body)),
     shorts: () => out.shorts ?? '#ffffff',
+    collar: () => out.collar ?? body,
     // Bagian kedua kerah jersey: bawaan kerahnya; pada berkas pola, warna yang terbaca di berkasnya
     neck: () => {
       const from = jerseyNeck(model, design.jersey).kedua?.bawaan

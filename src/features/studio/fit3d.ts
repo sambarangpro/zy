@@ -34,6 +34,7 @@ const MARKS: Record<Exclude<Model3DSpec['viewer'], 'jersey'>, Marks> = {
   pdh: { neck: 148.1, shoulder: [22.3, 140.4], armpit: [19.3, 115.8], apart: 0.27, bulge: 1.1, half: [18.8, 18.8, 19.6, 20, 20.7], wrist: [37.8, 82, 4] },
   kemeja: { neck: 148.1, shoulder: [22.3, 140.4], armpit: [19.3, 115.8], apart: 0.27, bulge: 1.1, half: [18.8, 18.8, 19.6, 20, 20.7], wrist: [37.8, 82, 4] },
   alma: { neck: 147.3, shoulder: [23, 140.3], armpit: [17.9, 114.1], apart: 0.14, bulge: 1.7, half: [18, 17.8, 17.9, 18.5, 20], wrist: [31.5, 79.5, 4] },
+  polo: { neck: 147.6, shoulder: [26.1, 137.1], armpit: [19.3, 115.5], apart: 0.27, bulge: 1.1, half: [18.9, 18.5, 19, 19.8, 21.5], wrist: [40.4, 79.5, 0.5] },
   rompi: { neck: 146.2, shoulder: [22.2, 140], armpit: [20, 118.5], apart: 0.27, bulge: 1.1, half: [21.3, 20.8, 20.3, 20.3, 20.2] },
 }
 const HALF_AT = [30, 36, 46, 55, 70]
@@ -267,7 +268,7 @@ interface Fitter {
 }
 const fitters = new WeakMap<object, Fitter>()
 
-const isBody = (name: string) => /^(Badan_|Kerah_|Ritsleting_|Gigi_|Kepala_)/.test(name)
+const isBody = (name: string) => /^(Badan_|Depan_|Belakang_|Kerah_|Ritsleting_|Gigi_|Kepala_)/.test(name)
 const materialName = (o: Item) => (Array.isArray(o.material) ? o.material[0] : o.material)?.name ?? ''
 
 function fitterOf(viewer: Viewer3D): Fitter {

@@ -5123,6 +5123,8 @@ export const MockupDashboard: React.FC<MockupDashboardProps> = ({
                           'Harga lewat konsultasi'
                         ) : item.model3d === 'jersey' && !item.basePrice ? (
                           'Belum tampil untuk pembeli: isi harga dasar'
+                        ) : item.model3d === 'polo' && !item.basePrice ? (
+                          'Belum bisa didesain pembeli: isi harga dasar'
                         ) : (
                           <>
                             {formatRupiah(item.basePrice)}{' '}

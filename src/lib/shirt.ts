@@ -7,6 +7,7 @@
 import { isPiece, type BackFlap, type ClothBis, type Design, type DesignPockets, type DesignShirt, type ReflectiveLayer, type ReflectivePlacement, type ShirtHem } from '@/lib/design'
 import { cutTexts, twoColors } from '@/lib/cuts'
 import { jerseyTexts } from '@/lib/jersey'
+import { poloTexts } from '@/lib/polo'
 import { cm, piecesText, REFLECTIVE_OPTIONS, type Model3DSpec } from '@/lib/model3d'
 import { andList, pocketUsesSlot } from '@/lib/pockets'
 import { vestTexts, type VestInfo } from '@/lib/vest'
@@ -185,5 +186,5 @@ export function shirtTexts(model: Model3DSpec | undefined, design: Pick<Design, 
   ].filter((t): t is string => !!t)
 }
 
-/** Pilihan model (rompi, PDH, kemeja, jersey) dan potongan warnanya untuk ringkasan pesanan, WhatsApp & lembar produksi; model lain kosong. */
-export const modelTexts = (model: Model3DSpec | undefined, design: Pick<Design, 'vest' | 'shirt' | 'cuts' | 'layers' | 'jersey'>) => [...(model?.jersey ? jerseyTexts(model, design) : model?.vest ? vestTexts(model, design) : shirtTexts(model, design)), ...cutTexts(model, design.cuts)]
+/** Pilihan model (rompi, PDH, kemeja, jersey, polo) dan potongan warnanya untuk ringkasan pesanan, WhatsApp & lembar produksi; model lain kosong. */
+export const modelTexts = (model: Model3DSpec | undefined, design: Pick<Design, 'vest' | 'shirt' | 'cuts' | 'layers' | 'jersey' | 'polo'>) => [...(model?.jersey ? jerseyTexts(model, design) : model?.polo ? poloTexts(model, design) : model?.vest ? vestTexts(model, design) : shirtTexts(model, design)), ...cutTexts(model, design.cuts)]

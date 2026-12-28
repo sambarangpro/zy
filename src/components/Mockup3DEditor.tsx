@@ -1,5 +1,5 @@
 // ==========================================================
-// Editor owner untuk mockup 3D bawaan (kaos, PDH, kemeja, jas, rompi, jersey). Tidak ada foto atau masker yang
+// Editor owner untuk mockup 3D bawaan (kaos, PDH, kemeja, jas, rompi, jersey, polo). Tidak ada foto atau masker yang
 // diunggah: bentuk baju & letak bawaan titik cetak dari modelnya. Yang diatur di sini:
 // nama, kategori, deskripsi, warna dasar, harga, diskon, harga tambahan (lengan, teknik,
 // pita reflektif, bis, saku, pilihan model, potongan warna, jersey), serta nama, harga, letak, dan ukuran tiap titik cetak.
@@ -7,12 +7,13 @@
 // ==========================================================
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Box, Eye, Move, Plus, RotateCcw, Save, Trash2, Upload, X } from 'lucide-react'
-import type { BisPrices, CatalogPhoto, ColorPrices, CutPrices, JerseyPrices, MockupTemplate, PocketPrices, PrintZone, ShirtPrices, VestPrices, ViewSide } from '@/types'
+import type { BisPrices, CatalogPhoto, ColorPrices, CutPrices, JerseyPrices, MockupTemplate, PocketPrices, PoloPrices, PrintZone, ShirtPrices, VestPrices, ViewSide } from '@/types'
 import { baseColors, MODELS_3D, modelVariant, NON_FABRIC_SLOTS, placeOf, polaFor, SIDE_POLA, SIDE_VIEW, SLEEVE_LABEL, sleevesOf, zoneOnSleeve, zones3d, type Model3DKey, type Place, type SleeveId, type Viewer3D } from '@/lib/model3d'
 import { SIDE_LABEL, zonesOf3D, zonesOnSleeve } from '@/lib/catalog'
 import { pocketInfo, pocketName, priceZone } from '@/lib/pockets'
 import { shirtInfo } from '@/lib/shirt'
 import { jerseyInfo, jerseyNecks } from '@/lib/jersey'
+import { poloFabrics, poloInfo } from '@/lib/polo'
 import { vestInfo } from '@/lib/vest'
 import { assetUrl } from '@/lib/assets'
 import { isTouch, lowerFirst } from '@/lib/utils'
@@ -159,6 +160,9 @@ export function Mockup3DEditor({ item, onClose, onSave }: Props) {
   // Jersey: harga baju saja & celana saja, tambahan harga kerah, raglan, ujung lengan & cetak motif
   const jersey = model.jersey ? jerseyInfo(model) : null
   const [jerseyPrices, setJerseyPrices] = useState<JerseyPrices>(item.jerseyPrices ?? {})
+  // Kaos polo: tambahan harga bahan, bagian depan, rib, saku & garis rajutan
+  const polo = model.polo ? poloInfo(model) : null
+  const [poloPrices, setPoloPrices] = useState<PoloPrices>(item.poloPrices ?? {})
   // Potongan warna: per potongan kain & bis di garisnya
   const [cutPrices, setCutPrices] = useState<CutPrices>(item.cutPrices ?? {})
   const lockIds = pockets ? Object.keys(pockets.kunci).filter((id) => id !== 'tanpa') : []
@@ -476,6 +480,15 @@ export function Mockup3DEditor({ item, onClose, onSave }: Props) {
               print: Number(jerseyPrices.print) || 0,
             }
           : item.jerseyPrices,
+        poloPrices: polo
+          ? {
+              fabrics: Object.fromEntries(polo.kain.map((k) => [k.id, Number(poloPrices.fabrics?.[k.id]) || 0])),
+              openings: Object.fromEntries(polo.bukaan.map((b) => [b.id, Number(poloPrices.openings?.[b.id]) || 0])),
+              cuff: Number(poloPrices.cuff) || 0,
+              pocket: Number(poloPrices.pocket) || 0,
+              stripe: Number(poloPrices.stripe) || 0,
+            }
+          : item.poloPrices,
         cutPrices: model.cuts ? { piece: Number(cutPrices.piece) || 0, piping: Number(cutPrices.piping) || 0 } : item.cutPrices,
         colorPrices: { two: Number(colorPrices.two) || 0, more: Number(colorPrices.more) || 0 },
         createdAt: item.createdAt || Date.now(),
@@ -625,6 +638,12 @@ export function Mockup3DEditor({ item, onClose, onSave }: Props) {
             {model.jersey && !basePrice && (
               <p className="rounded-xl border border-border bg-secondary px-3 py-2 text-[11px] font-semibold">
                 Belum tampil untuk pembeli. Isi harga dasar lalu simpan, jersey langsung muncul di rak.
+              </p>
+            )}
+
+            {model.polo && !basePrice && (
+              <p className="rounded-xl border border-border bg-secondary px-3 py-2 text-[11px] font-semibold">
+                Pembeli baru melihat fotonya di rak. Isi harga dasar lalu simpan, kaos polo langsung bisa didesain.
               </p>
             )}
 
@@ -959,6 +978,23 @@ export function Mockup3DEditor({ item, onClose, onSave }: Props) {
                 ]}
               />
             </>
+          )}
+
+          {polo && (
+            <OptionPrices
+              title="Harga pilihan kaos polo"
+              hint="Ditambahkan ke harga dasar per pcs untuk setiap pilihan yang dipakai pelanggan."
+              note="Rp 0 = tanpa tambahan. Garis di kerah dan di rib lengan masing-masing dihitung satu letak."
+              groups={[
+                optionGroup('Bahan kain', poloFabrics(model).map((k) => [k.nama, poloPrices.fabrics?.[k.id], (v) => setPoloPrices((p) => ({ ...p, fabrics: { ...p.fabrics, [k.id]: v } }))])),
+                optionGroup('Bagian depan', polo.bukaan.map((b) => [b.nama, poloPrices.openings?.[b.id], (v) => setPoloPrices((p) => ({ ...p, openings: { ...p.openings, [b.id]: v } }))])),
+                optionGroup('Tambahan', [
+                  ['Ujung lengan rib', poloPrices.cuff, (v) => setPoloPrices((p) => ({ ...p, cuff: v }))],
+                  ['Saku dada', poloPrices.pocket, (v) => setPoloPrices((p) => ({ ...p, pocket: v }))],
+                  ['Garis rajutan, per letak', poloPrices.stripe, (v) => setPoloPrices((p) => ({ ...p, stripe: v }))],
+                ]),
+              ]}
+            />
           )}
 
           {model.cuts && (

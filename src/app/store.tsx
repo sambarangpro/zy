@@ -6,7 +6,7 @@ import type { MockupTemplate } from '@/types'
 import { getMockupList, syncMockupsWithDisk } from '@/services/mockupStorage'
 import { allFinished, CLOUD_LATE_EVENT, loadCloud } from '@/lib/cloud'
 import { syncThemeFromCloud } from '@/lib/theme'
-import { buildCatalog, defaultColors, withBuiltinMockups, type Product } from '@/lib/catalog'
+import { buildCatalog, defaultColors, forBuyers, withBuiltinMockups, type Product } from '@/lib/catalog'
 import { upgradeDesign, type Design } from '@/lib/design'
 import type { DesignFit } from '@/lib/fit'
 import type { Size } from '@/lib/pricing'
@@ -153,7 +153,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   )
 
   // Produk yang harganya belum diisi hanya bisa dibuka Admin
-  const catalog = useMemo(() => buildCatalog(mockups).filter((p) => admin || !p.unpriced), [mockups, admin])
+  const catalog = useMemo(() => (admin ? buildCatalog(mockups) : forBuyers(buildCatalog(mockups))), [mockups, admin])
   const product = useCallback((id?: string) => catalog.find((p) => p.id === id), [catalog])
 
   const design = useCallback(
