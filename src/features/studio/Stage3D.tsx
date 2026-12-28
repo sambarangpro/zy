@@ -4,6 +4,7 @@
 // tetap memakai Stage (2D). Ukuran & putaran lapisan diatur lewat panel "Ubah".
 // ==========================================================
 import { useEffect, useRef, useState } from 'react'
+import { LoadFailed } from '@/app/lazyPart'
 import type { ViewSide } from '@/types'
 import type { Product } from '@/lib/catalog'
 import type { Design, DesignCuts, DesignLayer } from '@/lib/design'
@@ -97,6 +98,8 @@ export function Stage3D({ product, model, side, turn = 0, closeUp, colors, seams
   const kaosRef = useRef<Viewer3D | null>(null)
   const [status, setStatus] = useState<'loading' | 'ready' | 'error'>('loading')
   const [error, setError] = useState('')
+  /** Naik setiap kali model yang gagal dimuat dicoba lagi. */
+  const [attempt, setAttempt] = useState(0)
   const [assets, setAssets] = useState<LayerAssets>({ images: new Map() })
   const [jerseyArt, setJerseyArt] = useState(NO_JERSEY_ASSETS)
   const [readingArt, setReadingArt] = useState(false)
@@ -153,7 +156,7 @@ export function Stage3D({ product, model, side, turn = 0, closeUp, colors, seams
       kaos?.dispose()
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [baseKey])
+  }, [baseKey, attempt])
 
   // Ganti lengan (kaos): muat model lengan itu, lalu desain digambar ulang di atlas barunya. PDH, kemeja & jersey: bersama pilihan lainnya, di bawah
   useEffect(() => {
@@ -514,12 +517,11 @@ export function Stage3D({ product, model, side, turn = 0, closeUp, colors, seams
         </div>
       )}
       {status === 'error' && (
-        <div className="absolute inset-0 grid place-items-center p-6 text-center text-sm text-muted-foreground">
-          <p>
-            {model.title} tidak bisa ditampilkan di perangkat ini.
-            <br />
-            <span className="text-xs">{error}</span>
-          </p>
+        <div className="absolute inset-0 flex">
+          <LoadFailed what={model.title} onRetry={() => setAttempt((n) => n + 1)}>
+            Tekan Coba lagi. Kalau tetap tidak muncul, buka di HP atau komputer lain.
+            <span className="mt-2 block text-[0.65rem] opacity-70">{error}</span>
+          </LoadFailed>
         </div>
       )}
       {status === 'ready' && (

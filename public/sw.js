@@ -30,6 +30,7 @@ self.addEventListener('fetch', (event) => {
         }
         return res
       })
-      .catch(() => caches.match(req).then((hit) => hit || caches.match(new URL('./', self.registration.scope).href))),
+      // Tanpa salinan: hanya halaman yang diganti halaman depan. Berkas lain dibiarkan gagal, supaya tidak terisi HTML dan bisa dicoba lagi
+      .catch(() => caches.match(req).then((hit) => hit || (req.mode === 'navigate' ? caches.match(new URL('./', self.registration.scope).href) : Response.error()))),
   )
 })

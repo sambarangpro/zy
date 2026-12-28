@@ -121,9 +121,9 @@ export function useSelfUpdate(page: Route['name']) {
       await check('reload')
       const filling = current.current === 'admin' && touched && !!document.querySelector(WINDOW)
       if (!(await settle()) || filling) {
-        // Masih ada yang bisa hilang, kecuali layarnya memang kosong karena halaman tujuannya yang gagal dibuka
+        // Masih ada yang bisa hilang, kecuali halaman tujuannya sendiri yang gagal dibuka (src/app/lazyPart.tsx)
         await new Promise((resolve) => setTimeout(resolve, 1000))
-        if (document.getElementById('root')?.childElementCount) return
+        if (!document.querySelector('[data-page-failed]')) return
       }
       if (found.current) reloadTo(found.current, RETRY_MISSING)
     }

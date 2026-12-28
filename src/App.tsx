@@ -1,4 +1,5 @@
-import { lazy, Suspense, useEffect, useState } from 'react'
+import { Suspense, useEffect, useState } from 'react'
+import { lazyPart } from '@/app/lazyPart'
 import { AppProvider, useApp } from '@/app/store'
 import { useRoute } from '@/app/router'
 import { useSelfUpdate } from '@/app/selfUpdate'
@@ -6,10 +7,11 @@ import { Shell } from '@/app/Shell'
 import { RackPage } from '@/features/rack/RackPage'
 import { SizeGuide } from '@/features/size-guide/SizeGuide'
 
-const StudioPage = lazy(() => import('@/features/studio/StudioPage').then((m) => ({ default: m.StudioPage })))
-const OrderPage = lazy(() => import('@/features/order/OrderPage').then((m) => ({ default: m.OrderPage })))
-const PortfolioPage = lazy(() => import('@/features/portfolio/PortfolioPage').then((m) => ({ default: m.PortfolioPage })))
-const AdminPage = lazy(() => import('@/features/admin/AdminPage').then((m) => ({ default: m.AdminPage })))
+const PAGE = { what: 'Halaman ini', page: true }
+const StudioPage = lazyPart(() => import('@/features/studio/StudioPage').then((m) => m.StudioPage), PAGE)
+const OrderPage = lazyPart(() => import('@/features/order/OrderPage').then((m) => m.OrderPage), PAGE)
+const PortfolioPage = lazyPart(() => import('@/features/portfolio/PortfolioPage').then((m) => m.PortfolioPage), PAGE)
+const AdminPage = lazyPart(() => import('@/features/admin/AdminPage').then((m) => m.AdminPage), PAGE)
 
 function Pages() {
   const route = useRoute()

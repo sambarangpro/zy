@@ -1,6 +1,7 @@
-import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { ArrowLeft, ArrowRight, createLucideIcon, Download, Palette, RectangleHorizontal, Redo2, Ruler, Scissors, SeparatorHorizontal, Shapes, Shirt, Spline, Undo2, X, Grid2x2Check, Info, Image as ImageIcon } from 'lucide-react'
 import type { PrintZone, ViewSide } from '@/types'
+import { lazyPart } from '@/app/lazyPart'
 import { useApp } from '@/app/store'
 import { navigate } from '@/app/router'
 import { Button } from '@/components/ui/button'
@@ -37,7 +38,7 @@ import { exportDesignSheet } from './exportSheet'
 import { LightControl, useLight } from './LightControl'
 
 // Kanvas 3D (three.js) hanya dimuat untuk produk yang punya model 3D.
-const Stage3D = lazy(() => import('./Stage3D').then((m) => ({ default: m.Stage3D })))
+const Stage3D = lazyPart(() => import('./Stage3D').then((m) => m.Stage3D), { what: 'Baju 3D ini' })
 
 /** Menu per topik: Motif pada jersey, Model & Pita pada PDH dan rompi, Garis pada rompi, Potong pada PDH & kemeja, Bis kain pada kemeja, Saku pada semuanya & jas, Bis pada jas. */
 type Tool = 'model' | 'warna' | 'motif' | 'garis' | 'potong' | 'pita' | 'saku' | 'bis' | 'desain' | 'ukuran'
