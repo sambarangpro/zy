@@ -15,7 +15,7 @@ import { drawCutMap } from './cutMap'
 import { applyCuts } from './cutOps'
 import { applyFit, fitLines, paintFitLines, shapeOf } from './fit3d'
 import { applyJersey, drawJersey, jerseyStart, loadJerseyAssets, type JerseyAssets } from './jerseyOps'
-import { applyPolo, poloStart } from './poloOps'
+import { applyPolo, fullShadow, poloStart } from './poloOps'
 import { applyPockets } from './pocketOps'
 import { applyShirt, shirtStart, type ShirtDesign } from './shirtOps'
 import { applyVest, vestStart } from './vestOps'
@@ -69,7 +69,9 @@ export async function createViewer(container: HTMLElement, model: Model3DSpec, {
   if (model.viewer === 'polo') {
     const { createPolo3D } = await import('@/lib/polo3d')
     const { hanger: _h, hangerFit: _f, ...rest } = common
-    return createPolo3D(container, { ...rest, ...poloStart(model, start?.polo) })
+    const polo = await createPolo3D(container, { ...rest, ...poloStart(model, start?.polo) })
+    fullShadow(polo)
+    return polo
   }
   const { createKaos3D } = await import('@/lib/kaos3d')
   // Model (O-neck / raglan) dari produknya, lengan dari desain; JSON tiap pilihan dimuat modul dari baseUrl

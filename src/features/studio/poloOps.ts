@@ -14,6 +14,27 @@ export const poloStart = (model: Model3DSpec, p: DesignPolo = model.polo!) => ({
   stripes: { Kerah: p.garis.kerah, Manset: p.garis.manset },
 })
 
+interface Lamp {
+  isDirectionalLight?: boolean
+  castShadow: boolean
+  shadow: { bias: number; normalBias: number; camera: { near: number; far: number; updateProjectionMatrix(): void } }
+}
+/**
+ * Bayangan lampu menempel ke bendanya. Bawaan penampil menjauhkannya 1 cm dari kain, jadi bayangan kerah terlepas:
+ * tinggal bercak di ujungnya, dan sepanjang tepi kerah terang. Tidak ada bayangan yang ditambahkan ke modelnya.
+ */
+export function fullShadow(v: Viewer3D) {
+  const { scene } = v as unknown as { scene: { traverse(fn: (o: Lamp) => void): void } }
+  scene.traverse((o) => {
+    if (!o.isDirectionalLight || !o.castShadow) return
+    o.shadow.bias = -0.0004
+    o.shadow.normalBias = 0.002
+    Object.assign(o.shadow.camera, { near: 3, far: 5 })
+    o.shadow.camera.updateProjectionMatrix()
+  })
+  v.requestRender()
+}
+
 /** Pilihan di penampil sudah sama dengan desainnya? (Selain itu perlu memuat berkas.) */
 export const poloApplied = (v: Viewer3D, model: Model3DSpec, p: DesignPolo = model.polo!) =>
   v.getOpening?.() === p.bukaan && v.getFabric?.() === p.bahan && v.getCuff?.() === p.ujung && v.getPocket?.() === p.saku && v.getSleeve?.() === (model.sleeve ?? 'pendek')
