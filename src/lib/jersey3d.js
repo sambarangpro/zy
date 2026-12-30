@@ -211,8 +211,8 @@ export async function createJersey3D(container, options = {}) {
   key.target = target; rim.target = target; rig.add(key, rim);
   if (shadows) {
     key.castShadow = true; key.shadow.mapSize.set(2048, 2048);
-    Object.assign(key.shadow.camera, { left: -0.68, right: 0.68, top: 0.68, bottom: -0.68, near: 0.5, far: 8 });
-    key.shadow.bias = -0.0004; key.shadow.normalBias = 0.012; key.shadow.radius = 3;
+    Object.assign(key.shadow.camera, { left: -0.68, right: 0.68, top: 0.68, bottom: -0.68, near: 3, far: 5 });
+    key.shadow.bias = -0.0004; key.shadow.normalBias = 0.002; key.shadow.radius = 3;
   }
 
   maxAniso = Math.min(8, renderer.capabilities.getMaxAnisotropy());

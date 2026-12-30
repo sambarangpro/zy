@@ -6,10 +6,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { ViewSide } from '@/types'
 import type { CutLine, CutPiping, Design } from '@/lib/design'
-import { cutGroups, cutInfo, type CutGroup } from '@/lib/cuts'
-import { POLA_SIDE, type CutPiece, type CutTool, type CutToolOptions, type Model3DSpec, type SeamSide, type Viewer3D } from '@/lib/model3d'
-import { cutNotes, cutPieces, sameCuts, snapshotCuts } from './cutOps'
-import { near } from './pocketOps'
+import { cutGroups, cutInfo, cutSleeves, type CutGroup } from '@/lib/cuts'
+import { POLA_SIDE, seamSideOf, type CutPiece, type CutTool, type CutToolOptions, type Model3DSpec, type SeamSide, type Viewer3D } from '@/lib/model3d'
+import { cutNotes, cutPieces, cutsUnchanged, snapshotCuts } from './cutOps'
 import type { useHistory } from './useHistory'
 import { useViewerChange } from './useViewerChange'
 
@@ -20,12 +19,11 @@ export const TOOL_HINT: Record<CutTool, string> = {
 }
 const FULL = (max: number) => `Sudah ${max} garis. Hapus salah satu dulu.`
 const FAILED = {
-  pendek: 'Garisnya terlalu pendek. Tarik lebih panjang, dari tepi ke tepi.',
-  luar: 'Mulai di kain badan atau lengan. Kerah dan manset diwarnai di menu Warna.',
+  pendek: () => 'Garisnya terlalu pendek. Tarik lebih panjang, dari tepi ke tepi.',
+  luar: (model: Model3DSpec) => (cutSleeves(model) ? 'Mulai di kain badan atau lengan. Kerah dan manset diwarnai di menu Warna.' : 'Mulai di kain badan. Kerah, lidah bahu, dan kupluk diwarnai di menu Warna.'),
 }
 
 const read = (v: Viewer3D, model: Model3DSpec) => ({ cuts: snapshotCuts(v, model) })
-const unchanged = (now: Partial<Design>, d: Design) => sameCuts(now.cuts, d.cuts) && near(now.cuts?.hasil, d.cuts?.hasil)
 /** Garis buatan sendiri dihapus satu per satu, bentuk siap pakai sekaligus. */
 const drop = (v: Viewer3D, g: CutGroup) => (g.shape ? v.hapusBentukPotong?.(g.shape) : v.hapusGarisPotong?.(g.lines[0]!.id)) ?? false
 
@@ -51,7 +49,7 @@ export function useCuts({
   onStart: () => void
 }) {
   const model = spec?.cuts ? spec : undefined
-  const { ready, change, slide, commit } = useViewerChange({ viewer, model, design, history, syncing, read, unchanged, onFace, onNote })
+  const { ready, change, slide, commit } = useViewerChange({ viewer, model, design, history, syncing, read, unchanged: cutsUnchanged, onFace, onNote })
   const [tool, setTool] = useState<CutTool | null>(null)
   const [color, setColor] = useState('#162238')
   const [mirror, setMirror] = useState(true)
@@ -103,7 +101,7 @@ export function useCuts({
         record(e.jenis)
       },
       saatPilih: (p) => setPicked(p),
-      saatGagal: (why) => onNote(why === 'penuh' ? FULL(cutInfo(model!).maks_garis) : FAILED[why]),
+      saatGagal: (why) => onNote(why === 'penuh' ? FULL(cutInfo(model!).maks_garis) : FAILED[why](model!)),
     }
   })
   const options = (o: { color?: string; mirror?: boolean; through?: boolean } = {}): CutToolOptions => ({
@@ -210,7 +208,7 @@ export function useCuts({
    */
   const uncover = (side: SeamSide): Partial<Design> => {
     const seam = model && ready && viewer?.getSeam?.(side)
-    const top = seam && seam.on ? viewer!.getDaftarPotongan!().filter((r) => r.pola === side && (r.atas ?? r.y < seam.yCm)) : []
+    const top = seam && seam.on ? viewer!.getDaftarPotongan!().filter((r) => seamSideOf(r.pola) === side && (r.atas ?? r.y < seam.yCm)) : []
     if (!top.length || !top.every((r) => r.warna)) return {}
     for (const r of top) viewer!.warnaiPotongan?.(r.id, null)
     return read(viewer!, model!)

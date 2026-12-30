@@ -248,7 +248,7 @@ export function ColorPanel({
 }
 
 // ---------------------------------------------------------------
-// Garis jahitan badan (PDH): sakelar + tinggi; warna bagian atasnya dipilih di menu Warna
+// Garis jahitan badan, di menu Potong: sakelar + tinggi; warna bagian atasnya dipilih di menu Warna
 // ---------------------------------------------------------------
 export function SeamPanel({
   seams,
@@ -256,10 +256,7 @@ export function SeamPanel({
   onSeam,
   onCommit,
   onPickColor,
-  hint,
 }: {
-  /** Diisi bila panel ini menumpang di menu lain (Potong): judulnya mengecil. */
-  hint?: string
   seams: SeamControl[]
   colors: Record<string, string>
   onSeam: (side: SeamSide, patch: Partial<DesignSeam>, live?: boolean) => void
@@ -269,14 +266,8 @@ export function SeamPanel({
 }) {
   return (
     <div>
-      {hint ? (
-        <>
-          <Label>Garis jahitan</Label>
-          <p className="-mt-1 mb-3 text-xs leading-relaxed text-muted-foreground">{hint}</p>
-        </>
-      ) : (
-        <PanelTitle hint="Sambungan kain mendatar di dada atau punggung. Bagian di atas garis bisa diberi warna lain.">Garis jahitan</PanelTitle>
-      )}
+      <Label>Garis jahitan</Label>
+      <p className="-mt-1 mb-3 text-xs leading-relaxed text-muted-foreground">Sambungan mendatar di dada dan punggung, juga membagi potongan warnanya.</p>
       <div className="space-y-2">
         {seams.map((g) => (
           <div key={g.side} className="rounded-2xl border border-border bg-card px-3 py-2.5">

@@ -1,10 +1,11 @@
 // ==========================================================
-// Pilihan rompi (rompi3d.js 1.5): kain, kerah, tengah depan, kupluk, lidah bahu, belahan,
+// Pilihan rompi (rompi3d.js 1.6): kain, kerah, tengah depan, kupluk, lidah bahu, belahan,
 // ventilasi, bis & pita. Daftar pilihan dibaca dari data model (rompi.json) dan pengaturannya
 // dari desain, jadi halaman pesanan & harga tidak perlu memuat modul 3D.
 // Mengubahnya di penampil ada di features/studio/vestOps.ts.
 // ==========================================================
 import type { Design, DesignPockets, DesignVest, HoodState, TapeCloth, VestEdge, VestTape, VestVent } from '@/lib/design'
+import { twoColors } from '@/lib/cuts'
 import { cm, REFLECTIVE_OPTIONS, type Model3DSpec } from '@/lib/model3d'
 import { pocketUsesSlot } from '@/lib/pockets'
 
@@ -29,7 +30,7 @@ export interface VestInfo {
   belahan: { nama: string; panjang_cm: number }
   ventilasi: { jenis: Record<VestVent, string>; batas: Record<'utuh' | 'lurus' | 'lancip' | 'panjang', [number, number]>; warna: string }
   bis: { letak: Record<VestEdge, string>; lebar_cm: [number, number] }
-  pita: { bahan: Record<TapeCloth, { nama: string; lebar_cm: [number, number]; lebar_bawaan: number; arah: VestTape['arah'][]; warna?: string }>; sisi: Record<VestTape['sisi'], string>; warna: string; maks: number }
+  pita: { bahan: Record<TapeCloth, { nama: string; lebar_cm: [number, number]; lebar_bawaan: number; arah: VestTape['arah'][]; warna?: string }>; sisi: Record<VestTape['sisi'], string>; warna: string; maks: number; sambungan: { letak: [number, number]; miring: [number, number]; bawaan: NonNullable<VestTape['sambungan']> } }
 }
 
 export const vestInfo = (model: Model3DSpec) => model.info as unknown as VestInfo
@@ -69,13 +70,24 @@ function tapePlace(v: DesignVest, t: VestTape) {
     ? `${at.tepiBahu ? 'di tepi bahu, ' : ''}±${cm(x)} dari garis tengah di bahu, menyusuri lubang lengan, ±${cm(at.bawah)} di dada ke bawah`
     : `±${cm(x)} dari garis tengah`
 }
+/** Bis dua warna: kedua warnanya, letak & kemiringan sambungannya. Isinya sama dengan teksSambung() di demo paket. */
+function tapeColors(model: Model3DSpec, t: VestTape) {
+  const s = t.sambungan
+  if (!t.warna2 || !s) return t.warna.toUpperCase()
+  if (t.arah === 'tegak')
+    return `${t.warna.toUpperCase()} di bawah dan ${t.warna2.toUpperCase()} di atas, sambungan di ${Math.round(s.letak)}% dari ujung bawah, ${s.miring ? `miring ${Math.abs(s.miring)}°, naik ke sisi ${s.miring > 0 ? 'luar' : 'dalam'}` : 'mendatar'}`
+  // 0..100% = selebar badan depan, dilihat dari luar (kanan pemakai lebih dulu)
+  const x = ((s.letak - 50) / 50) * model.info.pola.depan_kiri!.rect_cm[2]
+  const from = `${cm(Math.abs(x))} dari garis tengah`
+  return twoColors(t.warna, t.warna2, s.cermin ? `sambungan ±${from} di kiri dan kanan` : Math.abs(x) < 0.3 ? 'sambungan di garis tengah' : `sambungan ±${from} di sisi ${x > 0 ? 'kiri' : 'kanan'} pemakai`, s.miring)
+}
 export function tapeText(model: Model3DSpec, v: DesignVest, t: VestTape) {
   const name = tapeName(model, t)
   const edge = REFLECTIVE_OPTIONS.edgeColors.find((c) => c.id === t.tepi.warna)
   const where = { tanpa: '', atas: t.arah === 'tegak' ? 'di sisi luar' : 'di atas', bawah: t.arah === 'tegak' ? 'di sisi dalam' : 'di bawah', keduanya: t.arah === 'tegak' ? 'di dua sisi' : 'di atas & bawah' }[t.tepi.posisi]
   return [
     `${t.bahan === 'kain' ? name : `Pita ${name.toLowerCase()}`} ${cm(t.lebarCm)}`,
-    t.bahan === 'reflektif' ? where && `tepi ${edge?.name.toLowerCase()} ${cm(t.tepi.lebarCm)} ${where}` : t.warna.toUpperCase(),
+    t.bahan === 'reflektif' ? where && `tepi ${edge?.name.toLowerCase()} ${cm(t.tepi.lebarCm)} ${where}` : tapeColors(model, t),
     `${t.arah === 'tegak' ? 'kiri & kanan, ' : ''}${TAPE_SIDE[t.arah][t.sisi].toLowerCase()}`,
     tapePlace(v, t),
     t.arah === 'tegak' && (t.panjangCm == null ? 'sampai ujung bawah' : `panjang ${cm(t.panjangCm)}`),

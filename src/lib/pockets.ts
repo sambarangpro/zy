@@ -1,5 +1,5 @@
 // ==========================================================
-// Saku yang bisa dipilih & digeser (jas almamater, rompi, PDH, kemeja): daftar pilihan, ukuran,
+// Saku yang bisa dipilih & digeser (jas almamater, rompi, PDH, kemeja, jaket): daftar pilihan, ukuran,
 // titik cetak di atas saku, warna, bis saku, dan kalimat untuk pesanan. Semua dari data model
 // (info.saku) dan dari desain, jadi halaman pesanan & harga tidak perlu memuat modul 3D.
 // Mengubah sakunya sendiri (menambah, menggeser, …) ada di features/studio/pocketOps.ts.
@@ -41,7 +41,7 @@ export interface PocketInfo {
   kunci: Record<string, string>
   warna: Record<PocketColorKey, string>
   tempat: { nama: string; pola: Pola; x: number; y: number }[]
-  /** PDH & kemeja: kain sakunya bisa disambung dari beberapa warna; batas & letak awal sambungannya. */
+  /** Rompi, PDH & kemeja: kain sakunya bisa disambung dari beberapa warna; batas & letak awal sambungannya. */
   sambungan?: { letak: [number, number]; miring: [number, number]; bawaan: Join; bawaan3: Join }
 }
 
@@ -51,9 +51,12 @@ export const pocketKind = (model: Model3DSpec, e: Pick<PocketEntry, 'jenis'>) =>
   return kinds.find((k) => k.id === e.jenis) ?? kinds[0]!
 }
 
+/** Saku dari desain yang disimpan sebelum ada saku lebih dari satu warna belum menyebut isian ini; artinya sama dengan bawaannya. */
+export const fullPockets = (list: PocketEntry[]): PocketEntry[] => list.map((e) => ({ ...e, tinggiLuar: e.tinggiLuar ?? null, sambungan: e.sambungan ?? null, ikutPotongan: e.ikutPotongan ?? true }))
+
 /** Susunan sakunya bukan lagi yang awal. Kemeja: jarak jahitnya bisa tersimpan sendiri (ujung bawahnya berubah) dengan saku yang masih sama. */
 export const pocketsChanged = (model: Model3DSpec, saved?: DesignPockets) =>
-  !!saved && !(JSON.stringify(saved.list) === JSON.stringify(model.pockets?.list) && JSON.stringify(saved.areas) === JSON.stringify(model.pockets?.areas))
+  !!saved && !(JSON.stringify(fullPockets(saved.list)) === JSON.stringify(fullPockets(model.pockets?.list ?? [])) && JSON.stringify(saved.areas) === JSON.stringify(model.pockets?.areas))
 
 /** Saku desain ini; desain tanpa data saku = susunan awal modelnya. null = model tanpa pilihan saku. */
 export const pocketsOf = (model: Model3DSpec | undefined, saved?: DesignPockets): DesignPockets | null => (model?.pockets ? (saved ?? model.pockets) : null)
@@ -78,15 +81,15 @@ export function pocketSize(model: Model3DSpec, e: PocketEntry) {
     width: e.lebar ?? normal.lebar_cm,
     height: round1((e.tinggi ?? normal.tinggi_cm) - less),
     less,
-    /** Saku bibir PDH & kemeja: tinggi sisi luarnya bila dibedakan. */
+    /** Saku bibir rompi, PDH & kemeja: tinggi sisi luarnya bila dibedakan. */
     outer: k.sisi_beda ? (e.tinggiLuar ?? null) : null,
     custom: e.lebar != null || e.tinggi != null || (e.tinggiLuar != null && e.tinggiLuar !== normal.tinggi_cm),
     limits: k.batas,
   }
 }
 
-/** Rompi, PDH & kemeja: sakunya dari pustaka yang sama (bernomor), dan juga bisa dipasang di punggung. */
-export const wideChoice = (model: Model3DSpec) => !!(model.vest || model.shirt)
+/** Rompi, PDH, kemeja & jaket: sakunya dari pustaka yang sama (bernomor), dan juga bisa dipasang di punggung. */
+export const wideChoice = (model: Model3DSpec) => !!(model.vest || model.shirt || model.jaket)
 export const isArm = (pola: Pola) => pola === 'lengan_kiri' || pola === 'lengan_kanan'
 
 /** Saku yang ditawarkan tombol "Tambah saku"; jenisnya langsung bisa diganti. */
@@ -117,7 +120,7 @@ export const pocketSide = (model: Model3DSpec, e: { pola: Pola; x: number }): 'k
   return Math.abs(d) <= 1 ? 'tengah' : d > 0 ? 'kanan' : 'kiri'
 }
 /** Batas "dada" & "tengah" (cm di atlas), sama dengan demo tiap paket. */
-const areaLimits = (model: Model3DSpec) => (model.shirt ? [45, 56] : model.vest ? [44, 52] : [40, 52])
+const areaLimits = (model: Model3DSpec) => (model.shirt ? [45, 56] : model.vest || model.jaket ? [44, 52] : [40, 52])
 const areaWord = (model: Model3DSpec, e: PocketEntry) => {
   const [chest, middle] = areaLimits(model)
   return isArm(e.pola) ? 'lengan' : e.pola === 'belakang' ? 'punggung' : e.y < chest! ? 'dada' : e.y < middle! ? 'tengah' : 'bawah'
@@ -134,7 +137,8 @@ export function pocketColorKeys(model: Model3DSpec, e: PocketEntry): PocketColor
   if (wideChoice(model) || e.jenis !== 'bobok_tutup') keys.push('saku')
   if (flap) keys.push('tutup')
   if (pocketKind(model, e).arah?.length) keys.push('ritsleting')
-  if (flap && (e.kunci === 'kancing' || e.kunci === 'besi')) keys.push(e.kunci)
+  // Jaket: kancing besinya selalu warna logam
+  if (flap && (e.kunci === 'kancing' || e.kunci === 'besi') && pocketInfo(model).warna[e.kunci]) keys.push(e.kunci)
   return keys
 }
 /** Slot warna umum (menu Warna) untuk tiap bagian saku. */
@@ -216,6 +220,8 @@ const areaName = (nama: string) => nama.replace(/\s*\(.*\)\s*$/, '')
  * titik di sakunya yang lain, tanpa titik badan yang tertutup saku.
  */
 export function pocketZones(model: Model3DSpec, zones: PrintZone[], changed?: DesignPockets): PrintZone[] {
+  // Jaket: titik cetaknya tetap di mana pun sakunya; logo menyambung dari badan ke saku
+  if (model.jaket) return zones
   const design = pocketsChanged(model, changed) ? changed : undefined
   const saved = design ?? (model.vest && model.pockets)
   if (!model.pockets || !saved) return zones
@@ -343,7 +349,7 @@ export function pocketText(model: Model3DSpec, pockets: DesignPockets, e: Pocket
     at &&
       (at.top != null
         ? `tepi atas ±${cm1(at.top)} cm dari puncak lengan`
-        : `${!e.pasangan && pocketSide(model, e) === 'tengah' ? 'tepat di tengah' : `tepi dalam ±${cm1(at.inner)} cm dari garis tengah`}, tepi bawah ±${cm1(at.bottom)} cm dari ujung bawah ${model.label}`),
+        : `${!e.pasangan && pocketSide(model, e) === 'tengah' ? 'tepat di tengah' : `tepi dalam ±${cm1(at.inner)} cm dari garis tengah`}, tepi bawah ±${cm1(at.bottom)} cm dari ${model.jaket ? 'jahitan bagian bawah' : 'ujung bawah'} ${model.label}`),
   ].filter(Boolean)
   return { title: `${k.nama}${wideChoice(model) && k.nomor ? ` (no. ${k.nomor})` : ''}, ${pocketPlace(model, e)}`, detail: parts.join(', ') }
 }

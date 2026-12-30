@@ -1,6 +1,6 @@
 {
  "nama": "PDH lengan panjang (kemeja seragam) unisex reguler",
- "versi": "6.5",
+ "versi": "6.5.1",
  "atlas": {"sisi_cm": 150.0, "px_per_cm_2048": 13.653, "px_per_cm_4096": 27.307, "keterangan": "UV glTF 0..1 menutupi 150×150 cm. x ke kanan, y ke bawah (sama dengan koordinat kanvas). Kiri/kanan = sisi pemakai."},
  "model": {"glb": "pdh.glb", "glb_draco": "pdh_draco.glb"},
  "tekstur": {"jahitan_normal": {"2k": "tekstur/jahitan_normal_2k.png", "4k": "tekstur/jahitan_normal_4k.png"}, "tenun_normal": "tekstur/tenun_normal.png", "tile_cm": 1.2, "masker_pola": "tekstur/masker_pola_2k.png", "jahitan_garis": {"file": "tekstur/jahitan_garis.png", "lebar_cm": 6.6, "tinggi_cm": 3.3}},

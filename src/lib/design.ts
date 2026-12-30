@@ -207,13 +207,13 @@ export interface PocketEntry {
   /** Ukuran sendiri (cm); null = ukuran normal. */
   lebar: number | null
   tinggi: number | null
-  /** PDH & kemeja, saku bibir: tinggi sisi luarnya bila beda dari sisi dalam (cm). */
+  /** Rompi, PDH & kemeja, saku bibir: tinggi sisi luarnya bila beda dari sisi dalam (cm). */
   tinggiLuar?: number | null
   /** Warna khusus saku ini; null = ikut warna umum. */
   warna: Partial<Record<PocketColorKey, string>> | null
-  /** PDH & kemeja: letak sambungan pada saku yang berwarna lebih dari satu. */
+  /** Rompi, PDH & kemeja: letak sambungan pada saku yang berwarna lebih dari satu. */
   sambungan?: Partial<Record<PocketJoin, Join>> | null
-  /** PDH & kemeja: potongan warna badan menerus di saku ini, selama sakunya sewarna badan. */
+  /** Rompi, PDH & kemeja: potongan warna badan menerus di saku ini, selama sakunya sewarna badan. */
   ikutPotongan?: boolean
   /** Juga dipasang di sisi seberang, dicerminkan. */
   pasangan: boolean
@@ -253,7 +253,7 @@ export interface PocketCloth {
 }
 
 // ---------------------------------------------------------------
-// Pilihan rompi (penampil rompi3d.js 1.5). Bentuk isinya sama dengan getter di penampilnya.
+// Pilihan rompi (penampil rompi3d.js 1.6). Bentuk isinya sama dengan getter di penampilnya.
 // ---------------------------------------------------------------
 export type TapeCloth = 'kain' | 'nilon' | 'garis' | 'reflektif'
 /** Satu pita / bis yang dijahit di badan (getPita). */
@@ -264,6 +264,9 @@ export interface VestTape {
   sisi: 'keduanya' | 'depan' | 'belakang'
   lebarCm: number
   warna: string
+  /** Hanya bis kain dua warna; satu warna = keduanya tidak ada. Mendatar: letak dari kiri ke kanan badan depan; tegak: dari bawah ke atas. */
+  warna2?: string | null
+  sambungan?: Join & { cermin: boolean }
   /** Kain stabilo di tepi pita reflektif ('atas' pada pita tegak = sisi luar). */
   tepi: { posisi: ReflectiveEdgePosition; warna: 'oranye' | 'hijau'; lebarCm: number }
   /** Pita tegak: null = sampai ujung bawah. */
@@ -467,6 +470,23 @@ export interface DesignPolo {
   garis: { kerah: string | null; manset: string | null }
 }
 
+// ---------------------------------------------------------------
+// Pilihan jaket (penampil jaket3d.js 1.1). Isinya sama dengan getPilihan() di penampilnya; daftarnya di info.pilihan.
+// ---------------------------------------------------------------
+export interface DesignJaket {
+  kain: string
+  /** Isi jaketnya: tipis, sedang, atau tebal. */
+  ketebalan: string
+  kerah: string
+  kupluk: 'tanpa' | 'lepas' | 'permanen' | 'gulung'
+  /** Cara kupluknya diperlihatkan (produknya sama); null = tanpa kupluk. */
+  keadaan: string | null
+  /** Ujung lengan. */
+  lengan: string
+  /** Bagian bawah badan: ban kain, karet, atau rib. */
+  bawah: string
+}
+
 export interface Design {
   productId: string
   colors: Record<string, string>
@@ -479,7 +499,7 @@ export interface Design {
   reflective?: DesignReflective
   /** Hanya jas almamater: bis tepi; kosong = tanpa bis. */
   bis?: SavedBis
-  /** Jas, rompi, PDH & kemeja: saku yang sudah diubah pelanggan; kosong = susunan awal modelnya. */
+  /** Jas, rompi, PDH, kemeja & jaket: saku yang sudah diubah pelanggan; kosong = susunan awal modelnya. */
   pockets?: DesignPockets
   /** Hanya rompi: kain, kerah, ritsleting/kancing, kupluk, ventilasi, pita, …; kosong = bawaan. */
   vest?: DesignVest
@@ -491,6 +511,8 @@ export interface Design {
   jersey?: DesignJersey
   /** Hanya kaos polo: bagian depan, bahan, ujung lengan, saku & garis rajutan; kosong = bawaan. */
   polo?: DesignPolo
+  /** Hanya jaket: kain, ketebalan, kerah, kupluk, ujung lengan & bagian bawah; kosong = bawaan. */
+  jaket?: DesignJaket
   updatedAt: number
 }
 

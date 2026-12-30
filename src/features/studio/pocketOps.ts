@@ -1,10 +1,10 @@
 // ==========================================================
-// Mengubah saku lewat penampil 3D (jas almamater, rompi, PDH, kemeja). Penampil yang menentukan letak sahnya
+// Mengubah saku lewat penampil 3D (jas almamater, rompi, PDH, kemeja, jaket). Penampil yang menentukan letak sahnya
 // (tidak menabrak saku lain, lapel, kancing, atau jahitan); hasilnya disalin ke desain.
 // ==========================================================
 import type { DesignLayer, DesignPockets, PocketCloth, PocketEntry } from '@/lib/design'
 import { cmToLayer, layerCm, POLA_SIDE, polaFor, polaWidth, sidePolaOf, type Model3DSpec, type PocketSpot, type Pola, type Viewer3D } from '@/lib/model3d'
-import { isArm, pocketSide, usedExtraColors } from '@/lib/pockets'
+import { fullPockets, isArm, pocketSide, usedExtraColors } from '@/lib/pockets'
 
 const round = (v: number, d = 100) => Math.round(v * d) / d
 
@@ -18,12 +18,12 @@ export const near = (a: unknown, b: unknown): boolean => {
 }
 
 /** Susunan sakunya sama; nomor sakunya boleh lain (penampil memberi nomor baru saat kembali ke susunan awal). */
-export const samePockets = (a: PocketEntry[], b: PocketEntry[]) => near(a.map((e) => ({ ...e, id: 0 })), b.map((e) => ({ ...e, id: 0 })))
+export const samePockets = (a: PocketEntry[], b: PocketEntry[]) => near(fullPockets(a).map((e) => ({ ...e, id: 0 })), fullPockets(b).map((e) => ({ ...e, id: 0 })))
 
-/** Ujung bawah baju (cm di atlas) tepat di bawah titik x. Kemeja: menurut ujung bawah yang sedang dipakai; model lain: dasar polanya. */
+/** Ujung bawah baju (cm di atlas) tepat di bawah titik x, menurut kain yang sedang dipakai; model tanpa garis pola: dasar polanya. */
 function hemAt(v: Viewer3D, model: Model3DSpec, pola: Pola, x: number) {
   const [, top, , height] = model.info.pola[pola]!.rect_cm
-  const edge = v.getGarisPola?.()[pola] ?? []
+  const edge = (model.jaket ? v.info.garis_pola : v.getGarisPola?.())?.[pola] ?? []
   let y = 0
   edge.forEach(([a, b], i) => {
     const [c, d] = edge[(i + 1) % edge.length]!
@@ -50,10 +50,11 @@ export function snapshotPockets(v: Viewer3D, model: Model3DSpec): DesignPockets 
     const pola = spot && model.info.pola[spot.pola]
     if (!spot || !pola) continue
     const top = pola.rect_cm[1]
-    const ys = spot.ruang.map(([, y]) => y)
+    const room = spot.ruang ?? spot.tapak
+    const ys = room.map(([, y]) => y)
     const cloth = pocketCloth(model, e, spot)
     place[e.id] = {
-      inner: round(Math.min(...spot.ruang.map(([x]) => Math.abs(x - (pola.garis_tengah_x_cm ?? 0)))), 10),
+      inner: round(Math.min(...room.map(([x]) => Math.abs(x - (pola.garis_tengah_x_cm ?? 0)))), 10),
       bottom: round(hemAt(v, model, spot.pola, spot.x) - Math.max(...ys), 10),
       ...(isArm(spot.pola) ? { top: round(Math.min(...ys) - top, 10) } : {}),
       ...(cloth ? { cloth } : {}),
@@ -63,13 +64,13 @@ export function snapshotPockets(v: Viewer3D, model: Model3DSpec): DesignPockets 
   return { list, areas, place }
 }
 
-/** Saku desain → penampil (kosong = susunan awal). Isi yang sama tidak dibangun ulang. */
+/** Saku desain → penampil (kosong = susunan awal). Isi yang sama tidak dibangun ulang. Jaket: ditunggu bila pustaka sakunya baru diunduh. */
 export function applyPockets(v: Viewer3D, model: Model3DSpec, pockets?: DesignPockets) {
   if (!model.pockets || !v.setSaku || !v.getSaku) return
   const { list } = pockets ?? model.pockets
-  if (near(v.getSaku(), list)) return
-  // PDH & kemeja: susunan awal juga dikirim sebagai daftar, supaya nomor sakunya tetap
-  v.setSaku(pockets || model.shirt ? list : null)
+  if (near(fullPockets(v.getSaku()), fullPockets(list))) return
+  // PDH, kemeja & jaket: susunan awal juga dikirim sebagai daftar, supaya nomor sakunya tetap
+  return v.setSaku(pockets || model.shirt || model.jaket ? list : null)
 }
 
 // ---------- Logo di atas saku ikut pindah bersama sakunya ----------

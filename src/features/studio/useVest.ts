@@ -6,8 +6,8 @@ import type { ViewSide } from '@/types'
 import type { Design, DesignVest, HoodState, TapeCloth, VestTape } from '@/lib/design'
 import type { ItemId, Model3DSpec, TapePatch, Viewer3D } from '@/lib/model3d'
 import { fabricOf, vestInfo, vestOf } from '@/lib/vest'
-import { snapshotPockets } from './pocketOps'
-import { coveredBy, isTapeId, snapshotVest } from './vestOps'
+import { cutsUnchanged } from './cutOps'
+import { coveredBy, isTapeId, snapshotVestDesign } from './vestOps'
 import type { useHistory } from './useHistory'
 import { FITTED, lines, same, useViewerChange, type Outcome } from './useViewerChange'
 
@@ -38,8 +38,8 @@ export function useVest({
     design,
     history,
     syncing,
-    read: (v, m) => ({ vest: snapshotVest(v), pockets: snapshotPockets(v, m) }),
-    unchanged: (now) => same(now.vest, vest),
+    read: snapshotVestDesign,
+    unchanged: (now, d) => same(now.vest, vest) && cutsUnchanged(now, d),
     onFace,
     onNote,
   })
@@ -120,7 +120,7 @@ export function useVest({
     let id: string | null = null
     change((v) => {
       v.hapusPita?.(t.id)
-      return (id = v.tambahPita?.({ bahan: t.bahan, arah, lebarCm: t.lebarCm, sisi: t.sisi, warna: t.warna, tepi: t.tepi }) ?? null)
+      return (id = v.tambahPita?.({ bahan: t.bahan, arah, lebarCm: t.lebarCm, sisi: t.sisi, warna: t.warna, warna2: t.warna2, sambungan: t.sambungan, tepi: t.tepi }) ?? null)
     })
     if (id) onSelect(id)
   }

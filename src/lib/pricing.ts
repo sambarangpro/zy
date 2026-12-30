@@ -9,6 +9,7 @@ import { fabricGroups } from '@/lib/colorGroups'
 import { cutsOf, visibleCuts } from '@/lib/cuts'
 import { jerseyOf, TEAM, usedMotifs } from '@/lib/jersey'
 import { cm, jerseyNeck, reflectivePlacements } from '@/lib/model3d'
+import { jaketFabrics, jaketName, jaketOf } from '@/lib/jaket'
 import { openingName, poloFabrics, poloOf, poloStripes } from '@/lib/polo'
 import { bisPlaces, hasFlap, pocketsOf, usedExtraColors } from '@/lib/pockets'
 import { backFlapCount, clothBisPlacements, shirtCollarOf, shirtInfo, shirtOf } from '@/lib/shirt'
@@ -38,7 +39,7 @@ const SIZE_TIERS = [
 
 /**
  * Bahan yang ditawarkan & harga bajunya per pcs dengan bahan itu.
- * Rompi, kemeja & polo: kain yang bisa ditampilkan di 3D-nya, harga dasar + tambahan tiap kain dari Dasbor Admin.
+ * Rompi, kemeja, polo & jaket: kain yang bisa ditampilkan di 3D-nya, harga dasar + tambahan tiap kain dari Dasbor Admin.
  */
 export function fabricsFor(product: Product): FabricOption[] {
   const own = ownFabrics(product)
@@ -57,15 +58,16 @@ export function fabricsFor(product: Product): FabricOption[] {
 }
 
 /** Kain & tambahan harganya bila pilihannya dari modelnya sendiri, bukan dari daftar bahan toko. */
-function ownFabrics({ model3d: model, vestPrices, shirtPrices, poloPrices }: Product) {
+function ownFabrics({ model3d: model, vestPrices, shirtPrices, poloPrices, jaketPrices }: Product) {
   if (model?.vest) return { kinds: vestInfo(model).kain.pilihan, prices: vestPrices?.fabrics }
   if (model?.polo) return { kinds: poloFabrics(model), prices: poloPrices?.fabrics }
+  if (model?.jaket) return { kinds: jaketFabrics(model), prices: jaketPrices?.fabrics }
   return model?.ownFabrics ? { kinds: shirtInfo(model).kain.pilihan, prices: shirtPrices?.fabrics } : undefined
 }
 
-/** Bahan desain ini bila dipilih di Studio (rompi, PDH, kemeja, polo); produk lain memilihnya di halaman pesanan. */
-export const designFabric = (product: Product, design: Pick<Design, 'vest' | 'shirt' | 'polo'>) =>
-  vestOf(product.model3d, design.vest)?.kain ?? shirtOf(product.model3d, design.shirt)?.bahan ?? poloOf(product.model3d, design.polo)?.bahan
+/** Bahan desain ini bila dipilih di Studio (rompi, PDH, kemeja, polo, jaket); produk lain memilihnya di halaman pesanan. */
+export const designFabric = (product: Product, design: Pick<Design, 'vest' | 'shirt' | 'polo' | 'jaket'>) =>
+  vestOf(product.model3d, design.vest)?.kain ?? shirtOf(product.model3d, design.shirt)?.bahan ?? poloOf(product.model3d, design.polo)?.bahan ?? jaketOf(product.model3d, design.jaket)?.kain
 
 /** Harga kain: harga dasar produk + selisih bahan yang dipilih terhadap bahan termurah. */
 export function garmentPrice(product: Product, fabricId?: string) {
@@ -230,6 +232,21 @@ export function poloCosts(product: Product, design: Pick<Design, 'polo'>): Layer
   ]
 }
 
+/** Pilihan jaket yang menambah harga per pcs (bahan sudah masuk harga kain, sakunya dihitung sendiri). */
+export function jaketCosts(product: Product, design: Pick<Design, 'jaket'>): LayerPrice[] {
+  const model = product.model3d
+  const j = jaketOf(model, design.jaket)
+  if (!model || !j) return []
+  const p = product.jaketPrices ?? {}
+  return [
+    { label: `Ketebalan ${jaketName(model, 'ketebalan', j.ketebalan)}`, price: p.thickness?.[j.ketebalan] ?? 0 },
+    { label: `Kerah ${jaketName(model, 'kerah', j.kerah)}`, price: p.collars?.[j.kerah] ?? 0 },
+    { label: `Kupluk ${jaketName(model, 'kupluk', j.kupluk)}`, price: p.hoods?.[j.kupluk] ?? 0 },
+    { label: `Ujung lengan ${jaketName(model, 'lengan', j.lengan)}`, price: p.cuffs?.[j.lengan] ?? 0 },
+    { label: `Bagian bawah ${jaketName(model, 'bawah', j.bawah)}`, price: p.hems?.[j.bawah] ?? 0 },
+  ]
+}
+
 /** Tambahan harga menurut jumlah warna kain (3 warna tidak pernah lebih murah dari 2 warna). */
 export function colorPriceFor(product: Product, count: number) {
   const { two = 0, more = 0 } = product.colorPrices ?? {}
@@ -243,10 +260,10 @@ export function fabricColors(product: Product, design: Pick<Design, 'colors' | '
 }
 
 /** Bagian desain yang memengaruhi harga baju (di luar sablon/bordir). */
-export type GarmentDesign = Pick<Design, 'colors' | 'seams' | 'reflective' | 'bis' | 'pockets' | 'vest' | 'shirt' | 'cuts' | 'jersey' | 'polo'>
+export type GarmentDesign = Pick<Design, 'colors' | 'seams' | 'reflective' | 'bis' | 'pockets' | 'vest' | 'shirt' | 'cuts' | 'jersey' | 'polo' | 'jaket'>
 
-/** Pilihan model yang menambah harga (rompi / PDH / kemeja / jersey / polo) dan potongan warnanya. */
-const modelCosts = (product: Product, design: GarmentDesign) => [...vestCosts(product, design), ...shirtCosts(product, design), ...cutCosts(product, design), ...jerseyCosts(product, design), ...poloCosts(product, design)]
+/** Pilihan model yang menambah harga (rompi / PDH / kemeja / jersey / polo / jaket) dan potongan warnanya. */
+const modelCosts = (product: Product, design: GarmentDesign) => [...vestCosts(product, design), ...shirtCosts(product, design), ...cutCosts(product, design), ...jerseyCosts(product, design), ...poloCosts(product, design), ...jaketCosts(product, design)]
 
 /** Tambahan pada baju (warna kain, pita reflektif melingkar, saku, bis, pilihan model, potongan warna), masuk harga baju per pcs. */
 export function trimCostPerPcs(product: Product, design: GarmentDesign) {

@@ -1,12 +1,12 @@
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { ArrowLeft, ArrowRight, createLucideIcon, Download, Palette, RectangleHorizontal, Redo2, Ruler, Scissors, SeparatorHorizontal, Shapes, Shirt, Spline, Undo2, X, Grid2x2Check, Info, Image as ImageIcon } from 'lucide-react'
+import { ArrowLeft, ArrowRight, createLucideIcon, Download, Palette, RectangleHorizontal, Redo2, Ruler, Scissors, Shapes, Shirt, Spline, Undo2, X, Grid2x2Check, Info, Image as ImageIcon } from 'lucide-react'
 import type { PrintZone, ViewSide } from '@/types'
 import { lazyPart } from '@/app/lazyPart'
 import { useApp } from '@/app/store'
 import { navigate } from '@/app/router'
 import { Button } from '@/components/ui/button'
 import { CATEGORY_LABEL, productFor, SIDE_LABEL, type Product } from '@/lib/catalog'
-import { finishFamily, isBrand, isEmbroidery, isPiece, isPita, layerAspect, teamWidthCm, techniqueLabel, type Design, type DesignBis, type DesignLayer, type DesignPolo, type DesignReflective, type DesignSeam, type ReflectiveLayer, type Finish, type ImageLayer, type ImageBlend, type TextLayer } from '@/lib/design'
+import { finishFamily, isBrand, isEmbroidery, isPiece, isPita, layerAspect, teamWidthCm, techniqueLabel, type Design, type DesignBis, type DesignJaket, type DesignLayer, type DesignPolo, type DesignReflective, type DesignSeam, type ReflectiveLayer, type Finish, type ImageLayer, type ImageBlend, type TextLayer } from '@/lib/design'
 import { designFabric, fabricColors, fabricsFor, garmentExtras, garmentPrice, layerPrice, pocketCostPerPcs, printCostPerPcs, trimCostPerPcs, zoneAt } from '@/lib/pricing'
 import { fromCenter, isArm, mirrored, newPocketKind, pocketGroup, pocketKind, pocketName, pocketPlace, pocketSide, pocketsOf, recolorStrips, slitPocket, wideChoice } from '@/lib/pockets'
 import { readImageFile } from '@/lib/assets'
@@ -14,6 +14,7 @@ import { luminance } from '@/features/garment-art/art-data'
 import { activeSeams, bisOf, drawSideOf, jerseyNeck, modelVariant, POLA_SIDE, polaAspect, polaWidth, REFLECTIVE_OPTIONS, reflectiveOf, reflectiveStackCm, remapLayers, seamInfo, SEAM_LABEL, SEAM_SIDE_VIEW, SEAM_SIDES, seamPart, SLEEVE_INFO, SLEEVE_LABEL, SLEEVE_SHORT, sleevesOf, slotColors, YOKE_KEY, type ItemId, type PocketPatch, type SeamSide, type SleeveId, type View3D, type Viewer3D } from '@/lib/model3d'
 import { fitFields, fitWarning } from '@/lib/fit'
 import { brandLast, inkOn, jerseyOf, patchLayer, shownLayers, TEAM, teamY, type TeamSpot } from '@/lib/jersey'
+import { jaketOf, withJaket } from '@/lib/jaket'
 import { poloOf } from '@/lib/polo'
 import { shirtInfo } from '@/lib/shirt'
 import { tapeName } from '@/lib/vest'
@@ -25,6 +26,7 @@ import { AddPanel, BisPanel, ColorPanel, LayerProps, LayersPanel, SeamPanel, typ
 import { CutBar, CutPanel } from './CutPanel'
 import { FitPanel } from './FitPanel'
 import { JerseyPanel, MotifPanel } from './JerseyPanel'
+import { JaketPanel } from './JaketPanel'
 import { PoloPanel } from './PoloPanel'
 import { useJersey } from './useJersey'
 import { useCuts } from './useCuts'
@@ -42,8 +44,8 @@ import { LightControl, useLight } from './LightControl'
 // Kanvas 3D (three.js) hanya dimuat untuk produk yang punya model 3D.
 const Stage3D = lazyPart(() => import('./Stage3D').then((m) => m.Stage3D), { what: 'Baju 3D ini' })
 
-/** Menu per topik: Model pada produk yang bentuknya bisa dipilih, Motif pada jersey, Pita pada PDH dan rompi, Garis pada rompi, Potong pada PDH & kemeja, Bis kain pada kemeja, Saku pada semuanya & jas, Bis pada jas. */
-type Tool = 'model' | 'warna' | 'motif' | 'garis' | 'potong' | 'pita' | 'saku' | 'bis' | 'desain' | 'ukuran'
+/** Menu per topik: Model pada produk yang bentuknya bisa dipilih, Motif pada jersey, Pita pada PDH dan rompi, Potong pada rompi, PDH & kemeja, Bis kain pada kemeja, Saku pada semuanya & jas, Bis pada jas. */
+type Tool = 'model' | 'warna' | 'motif' | 'potong' | 'pita' | 'saku' | 'bis' | 'desain' | 'ukuran'
 
 const PocketIcon = createLucideIcon('saku', [
   ['path', { d: 'M5 4h14v11l-7 5-7-5z', key: 'badan' }],
@@ -54,7 +56,6 @@ const ALL_TOOLS: { key: Tool; label: string; icon: typeof Palette }[] = [
   { key: 'model', label: 'Model', icon: Shirt },
   { key: 'warna', label: 'Warna', icon: Palette },
   { key: 'motif', label: 'Motif', icon: ImageIcon },
-  { key: 'garis', label: 'Garis', icon: SeparatorHorizontal },
   { key: 'potong', label: 'Potong', icon: Scissors },
   { key: 'pita', label: 'Pita', icon: RectangleHorizontal },
   { key: 'saku', label: 'Saku', icon: PocketIcon },
@@ -440,6 +441,7 @@ function Studio({ product: baseProduct, initial, startPerson }: { product: Produ
   const followSource = {
     shorts: 'celana kanan',
     collar: 'kerah',
+    pocket: 'saku',
     neck: neckFrom === 'Depan' ? 'badan' : neckFrom === 'Kerah' ? 'kerah' : 'bawaan kerahnya',
     body: 'badan', top: topPart ? `${topPart.label.toLowerCase()} atas` : 'badan', hood: 'kupluk', sleeves: 'lengan', epaulette: d.shirt?.lidahBahu === false ? 'badan' : 'lidah bahu' }
 
@@ -476,7 +478,17 @@ function Studio({ product: baseProduct, initial, startPerson }: { product: Produ
     if (p.bukaan || p.saku) setSide('front')
   }
 
-  // ---------- Saku (jas almamater, rompi, PDH): diubah lewat penampil 3D, hasilnya disalin ke desain ----------
+  // ---------- Pilihan jaket ----------
+  const jaket = jaketOf(model, d.jaket)
+  const setJaket = (p: Partial<DesignJaket>) => {
+    if (!model || !jaket) return
+    history.update((prev) => ({ ...prev, jaket: withJaket(model, jaketOf(model, prev.jaket)!, p) }))
+    const hood = withJaket(model, jaket, p).keadaan
+    // Kupluk yang tidak dipakai menggantung di punggung
+    if (p.kerah || p.kupluk || p.keadaan) setSide((p.kupluk || p.keadaan) && hood && hood !== 'dipakai' ? 'back' : 'front')
+  }
+
+  // ---------- Saku (jas almamater, rompi, PDH, jaket): diubah lewat penampil 3D, hasilnya disalin ke desain ----------
   const [viewer, setViewer] = useState<Viewer3D | null>(null)
   /** Saku yang dipilih; bisa juga pita rompi ("p_1"), celah ventilasi, atau lidah punggung PDH. */
   const [pocketId, setPocketId] = useState<ItemId | null>(null)
@@ -509,7 +521,7 @@ function Studio({ product: baseProduct, initial, startPerson }: { product: Produ
   const [pressedSleeve, setPressedSleeve] = useState<SleeveId | null>(null)
   const sleeveInfo = pressedSleeve && (product.sleeve === pressedSleeve || options.loading) ? SLEEVE_INFO[pressedSleeve] : undefined
   const tape = vest.tape(pocketId)
-  /** Potongan warna (PDH & kemeja). */
+  /** Potongan warna (rompi, PDH & kemeja). */
   const cuts = useCuts({
     viewer,
     model,
@@ -528,7 +540,22 @@ function Studio({ product: baseProduct, initial, startPerson }: { product: Produ
   /** Menu Ukuran terbuka: baju mengikuti ukuran orang yang dipilih, lengkap dengan garis ukurnya. */
   const measuring = !cuts.tool && (sheet === 'ukuran' || tool === 'ukuran')
   /** Baju 3D siap diubah (rompi & PDH: tidak sedang memuat kerah, kupluk, atau lengan). */
-  const ready = model?.vest || model?.shirt ? options.ready : !!viewer
+  const ready = model?.vest || model?.shirt ? options.ready : !!viewer && !(model?.jaket && syncing)
+  // Jaket: pustaka sakunya (1,1 MB) baru diunduh saat menu Saku dibuka
+  const [pocketKit, setPocketKit] = useState<{ viewer: Viewer3D; ok: boolean } | null>(null)
+  const pocketMenu = tool === 'saku' || sheet === 'saku'
+  const kit = viewer?.siapkanSaku ? (pocketKit?.viewer === viewer ? pocketKit.ok : null) : true
+  useEffect(() => {
+    if (!viewer?.siapkanSaku || !pocketMenu || kit !== null) return
+    let alive = true
+    viewer.siapkanSaku().then(
+      () => alive && setPocketKit({ viewer, ok: true }),
+      () => alive && setPocketKit({ viewer, ok: false }),
+    )
+    return () => {
+      alive = false
+    }
+  }, [viewer, pocketMenu, kit])
 
   const commit = () => {
     pocketStart.current = null
@@ -754,22 +781,6 @@ function Studio({ product: baseProduct, initial, startPerson }: { product: Produ
     onRemove: remove,
   })
 
-  const seamPanel = (hint?: string) => (
-    <SeamPanel
-      hint={hint}
-      seams={seams}
-      colors={shownColors}
-      onSeam={setSeam}
-      onCommit={history.commit}
-      onPickColor={(key) => {
-        cuts.stop()
-        setColorPick(key)
-        setTool('warna')
-        setSheet((s) => (s ? 'warna' : s))
-      }}
-    />
-  )
-
   // ---------- Isi panel ----------
   const panel = (t: Tool | 'ubah'): ReactNode => {
     switch (t) {
@@ -778,6 +789,7 @@ function Studio({ product: baseProduct, initial, startPerson }: { product: Produ
           return <ShirtPanel model={model} shirt={shirt.shirt} actions={shirt} fabrics={fabricsFor(product)} fabricId={shirt.shirt.bahan} prices={product.shirtPrices ?? {}} note={pocketNote} />
         if (model && jersey.jersey) return <JerseyPanel model={model} jersey={jersey.jersey} actions={jersey} prices={product.jerseyPrices ?? {}} />
         if (model && polo) return <PoloPanel model={model} polo={polo} colors={shownColors} prices={product.poloPrices ?? {}} onChange={setPolo} onCommit={history.commit} />
+        if (model && jaket) return <JaketPanel model={model} jaket={jaket} prices={product.jaketPrices ?? {}} onChange={setJaket} />
         return model && vest.vest ? <VestPanel model={model} vest={vest.vest} actions={vest} prices={product.vestPrices ?? {}} note={pocketNote} /> : null
       case 'warna':
         return (
@@ -800,12 +812,23 @@ function Studio({ product: baseProduct, initial, startPerson }: { product: Produ
         )
       case 'motif':
         return model && jersey.jersey ? <MotifPanel jersey={jersey.jersey} actions={jersey} prices={product.jerseyPrices ?? {}} /> : null
-      case 'garis':
-        return seamPanel()
       case 'potong':
         return model?.cuts ? (
           <CutPanel model={model} cuts={d.cuts} actions={cuts} colors={shownColors} bisColor={shirt.shirt?.bis.color ?? bodyColor} prices={product.cutPrices ?? {}} note={pocketNote} onFace={setSide}>
-            {seams.length > 0 && seamPanel('Sambungan mendatar di dada dan punggung, juga membagi potongan warnanya.')}
+            {seams.length > 0 && (
+              <SeamPanel
+                seams={seams}
+                colors={shownColors}
+                onSeam={setSeam}
+                onCommit={history.commit}
+                onPickColor={(key) => {
+                  cuts.stop()
+                  setColorPick(key)
+                  setTool('warna')
+                  setSheet((s) => (s ? 'warna' : s))
+                }}
+              />
+            )}
           </CutPanel>
         ) : null
       case 'pita':
@@ -852,6 +875,15 @@ function Studio({ product: baseProduct, initial, startPerson }: { product: Produ
           />
         ) : null
       case 'saku':
+        if (kit === false)
+          return (
+            <div className="space-y-3">
+              <p className="text-sm">Pilihan saku belum bisa dimuat. Periksa internetnya, lalu coba lagi.</p>
+              <Button variant="outline" size="sm" onClick={() => setPocketKit(null)}>
+                Coba lagi
+              </Button>
+            </div>
+          )
         return model && pockets ? (
           <PocketPanel
             model={model}
@@ -859,8 +891,8 @@ function Studio({ product: baseProduct, initial, startPerson }: { product: Produ
             selected={pocket}
             colors={shownColors}
             cutColors={!!d.cuts?.warna.length}
-            ready={ready}
-            note={pocketNote || cuts.waiting}
+            ready={ready && !!kit}
+            note={pocketNote || cuts.waiting || (kit === null && viewer ? 'Menyiapkan pilihan saku…' : '')}
             changed={wideChoice(model) ? !samePockets(pockets.list, model.pockets!.list) : !!d.pockets}
             cost={(list) => pocketCostPerPcs(product, { pockets: { ...pockets, list } })}
             onSelect={(id) => {
@@ -873,7 +905,7 @@ function Studio({ product: baseProduct, initial, startPerson }: { product: Produ
               setPocketNote('')
               // Rompi & PDH: susunan awalnya ikut menghindari kerah, celah & belahan yang sedang dipakai
               if (wideChoice(model) && viewer) {
-                viewer.setSaku?.(model.shirt ? model.pockets!.list : null)
+                viewer.setSaku?.(model.shirt || model.jaket ? model.pockets!.list : null)
                 savePockets(viewer, null)
               } else history.update((prev) => ({ ...prev, pockets: undefined }))
             }}
@@ -948,11 +980,10 @@ function Studio({ product: baseProduct, initial, startPerson }: { product: Produ
 
   const taped = !!reflective || !!vest.vest
   const has: Record<Tool, boolean> = {
-    model: !!vest.vest || !!shirt.shirt || !!jersey.jersey || !!polo,
+    model: !!vest.vest || !!shirt.shirt || !!jersey.jersey || !!polo || !!jaket,
     warna: true,
     motif: !!jersey.jersey,
-    garis: seams.length > 0 && !model?.cuts, // PDH & kemeja: garis jahitannya ada di menu Potong
-    potong: !!model?.cuts,
+    potong: !!model?.cuts, // garis jahitan bawaannya juga di sini
     pita: taped || !!shirt.shirt,
     saku: !!pockets,
     bis: !!bis,
@@ -1112,13 +1143,14 @@ function Studio({ product: baseProduct, initial, startPerson }: { product: Produ
               cuts={d.cuts}
               jersey={d.jersey}
               polo={d.polo}
+              jaket={d.jaket}
               onOptionsFailed={(shown) => {
                 const base = baseProduct.model3d!
                 history.amend((prev) => ({
                   ...prev,
                   sleeve: shown.sleeve,
                   layers: remapLayers(modelVariant(base, prev.sleeve), modelVariant(base, shown.sleeve), prev.layers),
-                  ...('polo' in shown ? { polo: { ...poloOf(base, prev.polo)!, ...shown.polo } } : { jersey: { ...jerseyOf(base, prev.jersey)!, ...shown.jersey } }),
+                  ...('jaket' in shown ? { jaket: shown.jaket } : 'polo' in shown ? { polo: { ...poloOf(base, prev.polo)!, ...shown.polo } } : { jersey: { ...jerseyOf(base, prev.jersey)!, ...shown.jersey } }),
                 }))
                 setBusy('Pilihan itu belum bisa dimuat. Periksa internetnya, lalu coba lagi.')
                 window.setTimeout(() => setBusy(null), 5000)

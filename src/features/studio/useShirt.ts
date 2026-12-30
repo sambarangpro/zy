@@ -6,14 +6,14 @@ import type { ViewSide } from '@/types'
 import { isPiece, type BackFlap, type ClothBis, type Design, type DesignLayer, type ShirtHem } from '@/lib/design'
 import { cm, modelVariant, type ItemId, type Model3DSpec, type SleeveId, type View3D, type Viewer3D } from '@/lib/model3d'
 import { shirtLook, shirtOf } from '@/lib/shirt'
-import { sameCuts } from './cutOps'
+import { cutsUnchanged } from './cutOps'
 import { near } from './pocketOps'
 import { snapshotModel } from './shirtOps'
 import type { finishVest } from './vestOps'
 import type { useHistory } from './useHistory'
 import { FITTED, lines, useViewerChange, type Outcome } from './useViewerChange'
 
-const unchanged = (now: Partial<Design>, d: Design) => near([now.shirt, now.pockets, now.cuts?.hasil], [d.shirt, d.pockets, d.cuts?.hasil]) && sameCuts(now.cuts, d.cuts)
+const unchanged = (now: Partial<Design>, d: Design) => near([now.shirt, now.pockets], [d.shirt, d.pockets]) && cutsUnchanged(now, d)
 
 export function useShirt({
   viewer,

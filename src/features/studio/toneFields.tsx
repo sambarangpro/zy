@@ -68,6 +68,7 @@ export function ToneFields({
   value: v,
   tilt = [-75, 75],
   leans = ['ke kiri', 'ke kanan'],
+  straight = 'tegak',
   at = (letak) => `${Math.round(letak)}%`,
   fresh = false,
   fresh3 = false,
@@ -82,6 +83,8 @@ export function ToneFields({
   tilt?: [number, number]
   /** Kata untuk miring negatif & positif. */
   leans?: [string, string]
+  /** Kata untuk kemiringan 0. */
+  straight?: string
   /** Tulisan letak sambungan. */
   at?: (letak: number) => string
   /** Sambungan pertama / ketiganya belum pernah diatur: pertama kali dipakai, bagiannya dibuat seimbang. */
@@ -131,7 +134,7 @@ export function ToneFields({
   }
   const isPreset = (p: Preset) =>
     p.at[0] === v.letak && p.at[1] === v.miring && (count < 3 || (p.at3![0] === three!.letak && p.at3![1] === three!.miring && !!p.strip === same(three!.warna, v.warna)))
-  const tiltText = (deg: number) => (!deg ? 'tegak' : Math.abs(deg) === 90 ? `mendatar, di ${deg > 0 ? 'bawah' : 'atas'}` : `${Math.abs(deg)}° ${leans[deg > 0 ? 1 : 0]}`)
+  const tiltText = (deg: number) => (!deg ? straight : Math.abs(deg) === 90 ? `mendatar, di ${deg > 0 ? 'bawah' : 'atas'}` : `${Math.abs(deg)}° ${leans[deg > 0 ? 1 : 0]}`)
 
   return (
     <div className="space-y-3">

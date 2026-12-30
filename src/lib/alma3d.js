@@ -669,7 +669,7 @@ uniform sampler2D uBayang;	// bayangan sentuh di kain sekitar saku (kanvas pola)
 #if defined( USE_COLOR ) || defined( USE_COLOR_ALPHA )
 	float aoV = vColor.r;
 #ifdef JAS_BADAN
-	aoV *= 1.0 - 0.62 * ( uBagian > 0.5 && uBagian < 1.5 ? 1.0 : 0.0 ) * texture2D( uBayang, vNormalMapUv ).r;      // bayangan sentuh di sekitar saku
+	aoV *= 1.0 - 0.4 * ( uBagian > 0.5 && uBagian < 1.5 ? 1.0 : 0.0 ) * texture2D( uBayang, vNormalMapUv ).r;      // bayangan sentuh di sekitar saku
 #endif
 	float kAO = mix( 1.0, aoV, uAOStrength );
 	reflectedLight.indirectDiffuse *= kAO;
@@ -696,7 +696,7 @@ export async function createAlma3D(container, options = {}) {
     colors: {},                          // { Badan: '#ffffff', Kerah: '#1f2a44', Kancing: '#f1efe9', ... }
     saku: null,                          // susunan saku awal (daftar seperti getSaku()); null = info.saku.bawaan, [] = tanpa saku
     bis: null,                           // { aktif, sakuAtas, sakuBawah, warna: '#c9c7c2', lebarCm: 0.5..2 } (lihat setBis; bawaan abu-abu muda)
-    weaveStrength: 0.5, aoStrength: 0.85,
+    weaveStrength: 0.5, aoStrength: 0.4,
     fabricGrain: 0.5,                    // 0..2: serat kain yang terlihat dari jarak biasa (belang halus & garis benang); 0 = polos
     labelLogo: 'auto',                   // logo di label: 'auto' = file dari alma.json (label.logo), false = label polos, atau URL gambar 5:6
     ...options,
@@ -794,7 +794,7 @@ export async function createAlma3D(container, options = {}) {
     uFxA: { value: fx.texA }, uFxB: { value: fx.texB }, uFxOn: { value: 0 }, uFxMm: { value: S * 10 },
     uDetailMap: { value: weaveN }, uDetailRepeat: { value: rep }, uDetailScale: { value: new THREE.Vector2(o.weaveStrength, -o.weaveStrength) },
     uInkFlatten: { value: 0.6 }, uInkRoughness: { value: 0.62 },
-    uAOStrength: { value: o.aoStrength }, uAODirect: { value: 0.3 }, uBounce: { value: 0.3 },
+    uAOStrength: { value: o.aoStrength }, uAODirect: { value: 0.15 }, uBounce: { value: 0.3 },
     uYokeF: { value: new THREE.Vector4(0, 0, 0, 0) }, uYokeB: { value: new THREE.Vector4(0, 0, 0, 0) },
     uYokeColF: { value: new THREE.Color(1, 1, 1) }, uYokeColB: { value: new THREE.Color(1, 1, 1) }, uYokeVMax: { value: (GJ.tinggi_pola_maks_cm || 0) / S },
     uSeamMap: { value: seamN }, uSeamRep: { value: new THREE.Vector2(GT ? S / GT.lebar_cm : 1, GT ? S / GT.tinggi_cm : 1) },

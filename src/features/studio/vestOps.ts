@@ -2,10 +2,11 @@
 // Pilihan rompi di penampil 3D ↔ desain. Penampil yang menentukan hasil sahnya (saku yang bergeser,
 // pita yang dinaikkan, celah yang tidak muat); hasilnya disalin ke desain lewat snapshotVest().
 // ==========================================================
-import type { DesignLayer, DesignPockets, DesignVest, VestTape } from '@/lib/design'
+import type { Design, DesignLayer, DesignVest, VestTape } from '@/lib/design'
 import { clipPola, cmToLayer, layerCm, type ItemId, type Model3DSpec, type Pola, type Viewer3D } from '@/lib/model3d'
 import { layerAspect } from '@/lib/design'
-import { applyPockets, carryLogos, startPocket, type PocketStart } from './pocketOps'
+import { applyCuts, snapshotCuts } from './cutOps'
+import { applyPockets, carryLogos, snapshotPockets, startPocket, type PocketStart } from './pocketOps'
 
 export const isTapeId = (id: ItemId | null): id is string => typeof id === 'string' && id.startsWith('p_')
 export const isVentId = (id: ItemId | null) => id === 'ventilasi'
@@ -39,24 +40,48 @@ export function snapshotVest(v: Viewer3D): DesignVest {
     },
     bis: { jenis: bis.jenis, letak: { leher: bis.letak.leher, lengan: bis.letak.lengan, bawah: bis.letak.bawah, saku: bis.letak.saku }, lebarCm: bis.lebarCm },
     pita: pita.map(
-      (t): VestTape => ({ id: t.id, bahan: t.bahan, arah: t.arah, sisi: t.sisi, lebarCm: t.lebarCm, warna: t.warna, tepi: { posisi: t.tepi.posisi, warna: t.tepi.warna, lebarCm: t.tepi.lebarCm }, panjangCm: t.panjangCm, tinggi: t.tinggi, x: t.x }),
+      (t): VestTape => ({
+        id: t.id,
+        bahan: t.bahan,
+        arah: t.arah,
+        sisi: t.sisi,
+        lebarCm: t.lebarCm,
+        warna: t.warna,
+        ...(t.warna2 && t.sambungan ? { warna2: t.warna2, sambungan: { letak: t.sambungan.letak, miring: t.sambungan.miring, cermin: t.sambungan.cermin } } : {}),
+        tepi: { posisi: t.tepi.posisi, warna: t.tepi.warna, lebarCm: t.tepi.lebarCm },
+        panjangCm: t.panjangCm,
+        tinggi: t.tinggi,
+        x: t.x,
+      }),
     ),
     hitung: { kancing: depan.jumlahKancing, lebarKerahCm: bis.lebarKerahCm, celahMasuk: vent.masuk, pita: sizes },
   }
 }
+
+/** Pilihan, saku & potongan warna yang sedang terpasang di penampil, siap digabung ke desain. */
+export const snapshotVestDesign = (v: Viewer3D, model: Model3DSpec): Pick<Design, 'vest' | 'pockets' | 'cuts'> => ({ vest: snapshotVest(v), pockets: snapshotPockets(v, model), cuts: snapshotCuts(v, model) })
 
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
 /** Pilihannya saja, tanpa hitungan penampil. */
 const choices = (v: DesignVest) => ({ ...v, hitung: undefined })
 export const vestApplied = (v: Viewer3D, model: Model3DSpec, vest?: DesignVest) => same(choices(snapshotVest(v)), choices(vest ?? model.vest!))
 
+/** Bagian desain yang menentukan bentuk rompinya (di luar warna & gambar). Garis jahitan ikut membagi potongan warna. */
+type VestDesign = Partial<Pick<Design, 'vest' | 'pockets' | 'cuts' | 'seams'>>
+
+/** Saku & potongan warna desain → penampil, tanpa memuat berkas. */
+export function applyPocketsAndCuts(v: Viewer3D, model: Model3DSpec, design: VestDesign) {
+  applyPockets(v, model, design.pockets)
+  applyCuts(v, model, design)
+}
+
 /**
- * Pilihan & saku desain → penampil (kosong = susunan awal). Kerah dan kupluk memuat berkas, jadi hasilnya ditunggu.
+ * Pilihan, saku & potongan warna desain → penampil (kosong = susunan awal). Kerah dan kupluk memuat berkas, jadi hasilnya ditunggu.
  * Saku dilepas dulu supaya belahan & celah punggung tidak terhalang susunan lama, lalu dipasang persis seperti tersimpan.
  */
-export async function applyVest(v: Viewer3D, model: Model3DSpec, saved?: DesignVest, pockets?: DesignPockets) {
-  const vest = saved ?? model.vest!
-  if (vestApplied(v, model, vest)) return applyPockets(v, model, pockets)
+export async function applyVest(v: Viewer3D, model: Model3DSpec, design: VestDesign) {
+  const vest = design.vest ?? model.vest!
+  if (vestApplied(v, model, vest)) return applyPocketsAndCuts(v, model, design)
   if (v.getKerah!() !== vest.kerah) await v.setKerah!(vest.kerah)
   if (vest.tinggiKerah !== null && v.getTinggiKerah!() !== vest.tinggiKerah) await v.setTinggiKerah!(vest.tinggiKerah)
   if ((v.getKupluk!()?.keadaan ?? null) !== vest.kupluk) await v.setKupluk!(vest.kupluk ? { keadaan: vest.kupluk } : null)
@@ -69,12 +94,14 @@ export async function applyVest(v: Viewer3D, model: Model3DSpec, saved?: DesignV
   if (!same(now.ventilasi, vest.ventilasi)) v.setVentilasi!(vest.ventilasi)
   if (!same(now.bis, vest.bis)) v.setBis!(vest.bis)
   if (!same(now.pita, vest.pita)) v.setPita!(vest.pita)
-  v.setSaku!((pockets ?? model.pockets!).list)
+  v.setSaku!((design.pockets ?? model.pockets!).list)
+  applyCuts(v, model, design)
 }
 
 /** Pilihan awal penampil, supaya kerah & kupluk desain ini langsung termuat (tidak memuat kerah bawaan dulu). */
-export function vestStart(model: Model3DSpec, saved?: DesignVest, pockets?: DesignPockets) {
-  const v = saved ?? model.vest!
+export function vestStart(model: Model3DSpec, { vest, pockets }: VestDesign = {}) {
+  const v = vest ?? model.vest!
+  // Potongan warna menyusul di applyCuts, sesudah garis jahitannya terpasang
   return {
     kain: v.kain,
     kerah: v.kerah,
@@ -94,8 +121,6 @@ export function vestStart(model: Model3DSpec, saved?: DesignVest, pockets?: Desi
 type Outline = [number, number][]
 interface CollarOutline {
   id: string
-  /** Hanya rompi: bentuk kain badan berbeda menurut kerahnya. */
-  garis_pola?: Partial<Record<Pola, Outline>>
   tertutup_kerah?: Partial<Record<Pola, Outline>>
 }
 const within = (P: Outline, x: number, y: number) => {
@@ -117,20 +142,19 @@ interface Box {
   aspect: number
   rot: number
 }
-/** Garis tepi pola kemeja, disimpan selama lengan & ujung bawahnya sama (freeSpot memakainya ratusan kali). */
+/** Garis tepi pola rompi & kemeja, disimpan selama kerah, lengan & ujung bawahnya sama (freeSpot memakainya ratusan kali). */
 const outlines = new WeakMap<Viewer3D, { key: string; value: Record<string, Outline> }>()
 function outlineOf(v: Viewer3D, pola: Pola) {
-  const key = JSON.stringify([v.getSleeve?.(), v.getUjungBawah?.()])
+  const key = JSON.stringify([v.getKerah?.(), v.getSleeve?.(), v.getUjungBawah?.()])
   let hit = outlines.get(v)
   if (hit?.key !== key) outlines.set(v, (hit = { key, value: v.getGarisPola!() }))
   return hit.value[pola]
 }
 /** Bagian kotak logo (0..1) yang di luar kain badan atau di balik daun kerah yang sedang terpasang. */
 function cutPart(v: Viewer3D, b: Box) {
-  const collar = (v.info as unknown as { kerah: { pilihan: CollarOutline[] } }).kerah.pilihan.find((k) => k.id === v.getKerah!())
-  // Kemeja: kainnya menurut lengan & ujung bawah yang sedang dipakai
-  const cloth = v.getGarisPola ? outlineOf(v, b.pola) : collar?.garis_pola?.[b.pola]
+  const cloth = v.getGarisPola && outlineOf(v, b.pola)
   if (!cloth) return 0
+  const collar = (v.info as unknown as { kerah: { pilihan: CollarOutline[] } }).kerah.pilihan.find((k) => k.id === v.getKerah!())
   const flap = collar?.tertutup_kerah?.[b.pola]
   const r = (b.rot * Math.PI) / 180
   const c = Math.cos(r)

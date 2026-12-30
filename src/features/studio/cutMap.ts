@@ -5,7 +5,7 @@
 // ==========================================================
 import { cutInfo, cutTexts } from '@/lib/cuts'
 import type { Design } from '@/lib/design'
-import { polaName, slotColors, YOKE_KEY, type CutPiece, type Model3DSpec, type Pola, type SeamSide, type Viewer3D } from '@/lib/model3d'
+import { polaName, seamSideOf, sidePolaOf, slotColors, YOKE_KEY, type CutPiece, type Model3DSpec, type Pola, type Viewer3D } from '@/lib/model3d'
 import { isArm } from '@/lib/pockets'
 import { cutPieces } from './cutOps'
 
@@ -48,8 +48,9 @@ export function drawCutMap(v: Viewer3D, model: Model3DSpec, design: Design): Cut
   const base = (pola: Pola) => (isArm(pola) ? (colors.sleeves ?? body) : body)
   /** Kain di atas garis jahitan badan: batas bawahnya & warnanya. */
   const yoke = (pola: Pola) => {
-    const seam = isArm(pola) ? null : v.getSeam?.(pola as SeamSide)
-    return seam?.on ? { y: seam.yCm, onVent: !!seam.menyatu, color: design.colors[YOKE_KEY[pola as SeamSide]] ?? body } : null
+    const side = seamSideOf(pola)
+    const seam = side && v.getSeam?.(side)
+    return seam?.on ? { y: seam.yCm, onVent: !!seam.menyatu, color: design.colors[YOKE_KEY[side!]] ?? body } : null
   }
   const colorOf = (r: CutPiece) => {
     const top = yoke(r.pola)
@@ -58,11 +59,14 @@ export function drawCutMap(v: Viewer3D, model: Model3DSpec, design: Design): Cut
   const pieces = cutPieces(v)
   const cuts = v.getGarisPotong!()
   const outlines = v.getGarisPola?.() ?? v.info.garis_pola!
-  // PDH melukis kain di atas garis jahitannya sendiri, karena batasnya bisa mengikuti tepi celah ventilasi
+  // Rompi & PDH melukis kain di atas garis jahitannya sendiri, karena batasnya bisa mengikuti tepi celah ventilasi
   const paintsYoke = pieces.some((r) => r.atas !== undefined)
 
   const used = new Set([...cuts, ...pieces].map((q) => q.pola))
-  const sheets = cutInfo(model).pola.filter((p) => used.has(p)).map((pola) => {
+  // Depan yang terbelah dua pola (rompi) berurutan seperti dilihat dari luar: kanan pemakai lebih dulu
+  const left = (p: Pola) => model.info.pola[p]!.rect_cm[0]
+  const order = cutInfo(model).pola.filter((p) => used.has(p)).sort((a, b) => (sidePolaOf(a) === sidePolaOf(b) ? left(a) - left(b) : 0))
+  const sheets = order.map((pola) => {
     const edge = outlines[pola]!
     const xs = edge.map((p) => p[0])
     const ys = edge.map((p) => p[1])
@@ -130,11 +134,16 @@ export function drawCutMap(v: Viewer3D, model: Model3DSpec, design: Design): Cut
       g.stroke()
       if (i && !(i % 2)) g.fillText(String(Math.abs(5 * i)), x + mm(0.3), row)
     })
+    // Angka ke bawah di garis tengah; rompi: garis tengahnya di luar kainnya, jadi di tepi depannya
+    const right = cx > x1 - 0.4
+    const column = right ? x1 - 0.4 - mm(0.5) : Math.max(cx, x0 + 0.4) + mm(0.3)
+    g.textAlign = right ? 'right' : 'left'
     grid(y0, y1, cy, (y, i) => {
       trace(g, [[x0, y], [x1, y]])
       g.stroke()
-      if (i > 0 && !(i % 2)) g.fillText(String(5 * i), cx + mm(0.3), y - mm(0.2))
+      if (i > 0 && !(i % 2)) g.fillText(String(5 * i), column, y - mm(0.2))
     })
+    g.textAlign = 'left'
 
     g.strokeStyle = INK
     g.lineJoin = 'round'

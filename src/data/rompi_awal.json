@@ -64,7 +64,10 @@
         "arah": "tetap",
         "warna": null,
         "lebar": null,
-        "tinggi": null
+        "tinggi": null,
+        "tinggiLuar": null,
+        "sambungan": null,
+        "ikutPotongan": true
       },
       {
         "jenis": "b_rits",
@@ -81,7 +84,10 @@
         "arah": "mendatar",
         "warna": null,
         "lebar": null,
-        "tinggi": null
+        "tinggi": null,
+        "tinggiLuar": null,
+        "sambungan": null,
+        "ikutPotongan": true
       },
       {
         "jenis": "b_bawah",
@@ -98,7 +104,10 @@
         "arah": "tetap",
         "warna": null,
         "lebar": null,
-        "tinggi": null
+        "tinggi": null,
+        "tinggiLuar": null,
+        "sambungan": null,
+        "ikutPotongan": true
       }
     ],
     "areas": [
@@ -195,15 +204,15 @@
     "place": {
       "1": {
         "inner": 4.5,
-        "bottom": 32
+        "bottom": 31.8
       },
       "2": {
         "inner": 3.7,
-        "bottom": 27
+        "bottom": 26.8
       },
       "3": {
         "inner": 3.2,
-        "bottom": 5.2
+        "bottom": 4.9
       }
     }
   }

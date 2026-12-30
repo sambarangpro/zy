@@ -1,7 +1,7 @@
-// Deklarasi tipe untuk rompi3d.js 1.5 (penampil rompi 3D: kain, kerah, saku, pita, ventilasi, kupluk; three.js).
+// Deklarasi tipe untuk rompi3d.js 1.6 (penampil rompi 3D: kain, kerah, saku, pita, ventilasi, kupluk, potongan warna; three.js).
 // Modulnya disalin apa adanya dari paket_3d_rompi; perbaikan dikerjakan di paketnya.
 // Fungsi penampilnya tercatat di Viewer3D (model3d.ts).
-import type { DesignVest, PocketEntry } from './design'
+import type { DesignCuts, DesignVest, PocketEntry } from './design'
 import type { Viewer3D } from './model3d'
 
 export const PARTS: string[]
@@ -24,6 +24,8 @@ export interface Rompi3DOptions extends Partial<Pick<DesignVest, 'kain' | 'kerah
   bis?: Partial<DesignVest['bis']> | null
   /** Susunan saku awal; null = bawaan rompi, [] = tanpa saku. */
   saku?: PocketEntry[] | null
+  /** Potongan warna awal; null = tanpa. */
+  potongan?: Pick<DesignCuts, 'garis' | 'warna'> | null
   colors?: Partial<Record<string, string>>
   labelLogo?: 'auto' | false | string
 }

@@ -21,6 +21,9 @@ export function sameCuts(a?: Plan, b?: Plan) {
   )
 }
 
+/** Potongan warna dan hitungannya sama dengan yang tersimpan. */
+export const cutsUnchanged = (now: Partial<Pick<Design, 'cuts'>>, d: Pick<Design, 'cuts'>) => sameCuts(now.cuts, d.cuts) && near(now.cuts?.hasil, d.cuts?.hasil)
+
 /** Potongan kain yang perlu didaftar: semua bidang di pola yang bergaris potong, dan yang diberi warna sendiri. */
 export function cutPieces(v: Viewer3D): CutPiece[] {
   const cut = new Set(v.getGarisPotong?.().map((g) => g.pola))

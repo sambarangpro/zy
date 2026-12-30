@@ -20,6 +20,9 @@
 //   await rompi.setTinggiKerah(3);              // kerah tinggi saja: 2 - 5 cm; sampai 3 cm (gaya Shanghai) ritsletingnya berhenti di lingkar leher; null = 5 cm
 //   rompi.setPartColor('Kerah', '#1f2a44');     // warna kerah sendiri; null = ikut warna badan lagi
 //   rompi.setKain('ripstop');                   // jenis kain untuk semua kain luar: 'drill' (bawaan) | 'ripstop' (kotak-kotak 0,5 cm); daftarnya di kainPilihan. Warna, sablon dan bordir tidak berubah
+//   rompi.ubahPita(p, { warna: '#1f2a44', warna2: '#c9a24b', sambungan: { letak: 70, miring: 45 } });      // bis kain dua warna, sambungannya miring; warna2: null = satu warna
+//   rompi.ubahSaku(id, { tinggi: 3, tinggiLuar: 2.4, warna: { saku2: '#c9a24b' }, sambungan: { saku: { letak: 60, miring: 40 } } });   // saku dua warna; saku bibir: tinggi sisi dalam & luarnya boleh berbeda, warnanya sampai tiga (saku3)
+//   rompi.setModePotong('gambar', { warna: '#24365c', cermin: true });    // potongan warna yang digambar sendiri langsung di rompi: 'gambar' | 'geser' | 'warnai' | null = selesai. rompi.getPotongan() / setPotongan(...) = simpan / muat
 //   rompi.clearDesign(); rompi.drawLayer(gambar, { x, y, w, pola: 'depan_kiri', technique: 'bordir', colors: [...] }); rompi.updateDesign();
 //
 // Kanvas desain memakai tata letak pola di rompi.json: 150×150 cm, x ke kanan, y ke bawah. Kiri/kanan = sisi pemakai.
@@ -397,16 +400,33 @@ function buatTenunKotak(kotak, n, seed = 20261223) {
   return { px, n, ubinMm: T, rata: [rb / N, ra / N] };
 }
 
+// pembaca kisi jarak & posisi ke garis (mm) untuk shader kain: peta = nama teksturnya, nama = akhiran fungsinya
+const BACA_KISI = (peta, nama) => `	// empat titik kisi dibaca lalu diinterpolasi sendiri (jarak ke garis lurus = linear, jadi garisnya tajam walau kisinya kasar)
+	bool petak${nama}( ivec2 i, vec2 f, float mm, out vec4 g, out vec2 ds ) {	// satu petak kisi (4 titik): benar bila keempatnya milik garis yang sama
+		vec2 a = texelFetch( ${peta}, i, 0 ).rg, b = texelFetch( ${peta}, i + ivec2( 1, 0 ), 0 ).rg, c = texelFetch( ${peta}, i + ivec2( 0, 1 ), 0 ).rg, d = texelFetch( ${peta}, i + ivec2( 1, 1 ), 0 ).rg;
+		vec2 lo = min( min( a, b ), min( c, d ) ), hi = max( max( a, b ), max( c, d ) ), t = hi - lo;
+		ds = vec2( mix( b.y - a.y, d.y - c.y, f.y ), mix( c.y - a.y, d.y - b.y, f.x ) ) / mm; g = vec4( mix( mix( a, b, f.x ), mix( c, d, f.x ), f.y ), vec2( mix( b.x - a.x, d.x - c.x, f.y ), mix( c.x - a.x, d.x - b.x, f.x ) ) / mm );
+		if ( hi.x > 40.0 ) { ds = vec2( 0.0 ); g = vec4( 99.0, 0.0, 0.0, 0.0 ); }	// di luar jangkauan garis
+		return hi.x > 40.0 || max( t.x, t.y ) <= 3.2 * mm;
+	}
+	vec4 garis${nama}( vec2 uv, out vec2 ds ) {	// hasil: x = jarak (mm), y = posisi (mm), zw = arah menjauhi garis (per mm); ds = arah sepanjang garis
+		vec2 sz = vec2( textureSize( ${peta}, 0 ) ), p = uv * sz - 0.5, f = fract( p ); ivec2 i = ivec2( floor( p ) ); float mm = uFxMmG / sz.x; vec4 g;
+		if ( petak${nama}( i, f, mm, g, ds ) ) return g;
+		vec4 h = vec4( 99.0, 0.0, 0.0, 0.0 ); vec2 dh = vec2( 0.0 ), dk; float dekatnya = 1e3;	// persilangan atau sudut: diteruskan dari petak utuh di sebelahnya, benang yang paling dekat yang dipakai
+		for ( int k = 0; k < 9; k ++ ) { ivec2 o = ivec2( k % 3, k / 3 ) - 1; if ( petak${nama}( i + o, f - vec2( o ), mm, g, dk ) && g.x < 40.0 ) { float t = g.y > 15000.0 ? min( abs( g.x ), abs( g.x - 6.2 ) ) : abs( g.x ); if ( t < dekatnya ) { dekatnya = t; h = g; dh = dk; } } }
+		ds = dh; return h;
+	}
+`;
 function patchShader(shader, u, defines) {
   Object.assign(shader.uniforms, u);
   shader.vertexShader = shader.vertexShader
-    .replace('#include <common>', '#include <common>\nvarying vec2 vJahit;\n#ifdef ROMPI_REKAT\n\tattribute vec4 rekat; varying vec4 vRekat;\n#endif')
-    .replace('#include <begin_vertex>', '#include <begin_vertex>\n#ifdef ROMPI_REKAT\n\tvRekat = rekat;\n#endif\n#ifdef USE_UV1\n\tvJahit = uv1;\n#else\n\tvJahit = vec2( 0.05, 0.0 );\n#endif');
+    .replace('#include <common>', '#include <common>\nvarying vec2 vJahit;\n#ifdef ROMPI_REKAT\n\tattribute vec4 rekat; varying vec4 vRekat;\n#ifdef ROMPI_POTONG\n\tattribute vec4 sambung; varying vec4 vSambung;\n#endif\n#endif')
+    .replace('#include <begin_vertex>', '#include <begin_vertex>\n#ifdef ROMPI_REKAT\n\tvRekat = rekat;\n#ifdef ROMPI_POTONG\n\tvSambung = sambung;\n#endif\n#endif\n#ifdef USE_UV1\n\tvJahit = uv1;\n#else\n\tvJahit = vec2( 0.05, 0.0 );\n#endif');
   shader.fragmentShader = shader.fragmentShader
     .replace('#include <common>', `#include <common>
 uniform sampler2D uDesign; uniform float uDesignOn; uniform float uFxMmG; uniform float uBagian;	// 1 = badan & tepi ventilasi, 0 = lidah bahu, kupluk, saku & tutup saku, -1 = kerah: satu shader untuk beberapa bagian
 uniform sampler2D uDetailMap; uniform float uDetailRepeat; uniform vec2 uDetailScale;
-#ifdef PDH_DETAIL
+#ifdef ROMPI_DETAIL
 	uniform float uKain; uniform vec2 uKainRata; uniform vec2 uKainGeser; vec4 kTenun = vec4( 0.5, 0.5, 1.0, 1.0 ); float kTutupKain = 0.0;	// uKain: 0 = drill, 1 = ripstop; uKainGeser: mm, tiap bagian dipotong dari tempat lain di kainnya
 	// kain ripstop: warna c dengan benang tebal (t.b) dan alur gelapnya (t.a); rata-ratanya tetap c. Seperti kain aslinya, garisnya tampak lebih terang di warna gelap & sedang (g = 1), lebih gelap di warna terang.
 	// jauh (0..1) = dilihat dari jarak biasa: garisnya diperkuat supaya kotaknya tetap terbaca, dan di warna gelap & sedang alurnya dilemahkan supaya tidak meniadakan benang di sebelahnya
@@ -439,25 +459,10 @@ uniform highp sampler2D uGaris; uniform sampler2D uBayang; 	// uGaris: rg = (jar
 	}
 #endif
 #if defined( ROMPI_GARIS ) || defined( ROMPI_SAKU )
-	// garis jahitan badan: empat titik kisi dibaca lalu diinterpolasi sendiri (jarak ke garis lurus = linear, jadi garisnya tajam walau kisinya kasar)
-	bool petakJahit( ivec2 i, vec2 f, float mm, out vec4 g, out vec2 ds ) {	// satu petak kisi (4 titik): benar bila keempatnya milik garis yang sama
-		vec2 a = texelFetch( uGaris, i, 0 ).rg, b = texelFetch( uGaris, i + ivec2( 1, 0 ), 0 ).rg, c = texelFetch( uGaris, i + ivec2( 0, 1 ), 0 ).rg, d = texelFetch( uGaris, i + ivec2( 1, 1 ), 0 ).rg;
-		vec2 lo = min( min( a, b ), min( c, d ) ), hi = max( max( a, b ), max( c, d ) ), t = hi - lo;
-		ds = vec2( mix( b.y - a.y, d.y - c.y, f.y ), mix( c.y - a.y, d.y - b.y, f.x ) ) / mm; g = vec4( mix( mix( a, b, f.x ), mix( c, d, f.x ), f.y ), vec2( mix( b.x - a.x, d.x - c.x, f.y ), mix( c.x - a.x, d.x - b.x, f.x ) ) / mm );
-		if ( hi.x > 40.0 ) { ds = vec2( 0.0 ); g = vec4( 99.0, 0.0, 0.0, 0.0 ); }	// di luar jangkauan garis
-		return hi.x > 40.0 || max( t.x, t.y ) <= 3.2 * mm;
-	}
-	vec4 garisJahit( vec2 uv, out vec2 ds ) {	// hasil: x = jarak (mm), y = posisi (mm), zw = arah menjauhi garis (per mm); ds = arah sepanjang garis
-		vec2 sz = vec2( textureSize( uGaris, 0 ) ), p = uv * sz - 0.5, f = fract( p ); ivec2 i = ivec2( floor( p ) ); float mm = uFxMmG / sz.x; vec4 g;
-		if ( petakJahit( i, f, mm, g, ds ) ) return g;
-		vec4 h = vec4( 99.0, 0.0, 0.0, 0.0 ); vec2 dh = vec2( 0.0 ), dk; float dekatnya = 1e3;	// persilangan atau sudut: diteruskan dari petak utuh di sebelahnya, benang yang paling dekat yang dipakai
-		for ( int k = 0; k < 9; k ++ ) { ivec2 o = ivec2( k % 3, k / 3 ) - 1; if ( petakJahit( i + o, f - vec2( o ), mm, g, dk ) && g.x < 40.0 ) { float t = g.y > 15000.0 ? min( abs( g.x ), abs( g.x - 6.2 ) ) : abs( g.x ); if ( t < dekatnya ) { dekatnya = t; h = g; dh = dk; } } }
-		ds = dh; return h;
-	}
-
+${BACA_KISI( 'uGaris', 'Jahit' )}
 #endif
 float kGrain = 0.0; vec2 kGrainN = vec2( 0.0 );
-#ifdef PDH_DESIGN
+#ifdef ROMPI_DESIGN
 	// teknik cetak (sablon / bordir). uFxA: rg = lereng relief, b = jarak ke tepi warna (0..8 mm). uFxB: r = arah benang, g = jenis, b = benih
 	uniform sampler2D uFxA; uniform sampler2D uFxB; uniform float uFxOn; uniform float uFxMm;
 	float fxK = 0.0, fxFlat = 0.0, fxRough = 0.6, fxSpec = 0.0, fxAniso = 0.0, fxThread = 0.0, fxAO = 0.0;
@@ -465,9 +470,34 @@ float kGrain = 0.0; vec2 kGrainN = vec2( 0.0 );
 	// acak tanpa sin(): sin() dari angka besar di GPU iPad/HP menghasilkan pola garis-garis (Hoskins, hash without sine)
 	float fxHash( float p ) { p = fract( p * 0.1031 ); p *= p + 33.33; p *= p + p; return fract( p ); }
 #endif
+#ifdef ROMPI_POTONG
+	#define ROMPI_BENANG 6
+#else
+	#define ROMPI_BENANG 3
+#endif
+#ifdef ROMPI_POTONG
+// potongan warna bebas & saku dua warna: hanya disusun kartu grafis bila dipakai (lihat aturShaderPot), jadi rompi polos tampil secepat sebelumnya dan tetap ringan di HP
+// uPotong: rg = (jarak, posisi) mm ke garis potong terdekat di kanvas pola; uPeta: nomor potongan; uWarnaPot: warna tiap nomor (a = 0: ikut warna bagiannya). uPotIkut: saku yang sewarna badan ikut potongan di baliknya
+uniform highp sampler2D uPotong; uniform sampler2D uPeta; uniform vec4 uWarnaPot[ 64 ]; uniform float uPotOn; uniform float uPotIkut;
+vec4 kPot = vec4( 99.0, 0.0, 0.0, 0.0 ); vec2 kPotDs = vec2( 0.0 ); vec4 kPotW = vec4( 0.0 );	// garis potong terdekat (jarak, posisi, arah menjauh), arah di sepanjangnya, warna potongan di titik ini (a = seberapa menutup)
+${BACA_KISI( 'uPotong', 'Potong' )}
+vec4 warnaPot( vec2 p ) { ivec2 s = textureSize( uPeta, 0 ); return uWarnaPot[ int( texelFetch( uPeta, clamp( ivec2( floor( p / uFxMm * vec2( s ) ) ), ivec2( 0 ), s - 1 ), 0 ).r * 255.0 + 0.5 ) & 63 ]; }	// p = mm di kanvas pola
+	// sambungan dua potongan kain: parit kecil tepat di garisnya, sisi + sedikit terangkat oleh kampuh di baliknya; dari jauh tinggal garis gelap halus
+	void sambungKain( float e, vec2 g, float fj, inout vec3 c ) {
+		float ae = abs( e ); if ( ae > 6.0 || length( g ) < 0.2 ) return; g = normalize( g );
+		float dekat = 1.0 - smoothstep( 0.45, 1.3, fj ), t = clamp( ( e - 3.6 ) / 2.3, 0.0, 1.0 ), kj = 1.0 - fxK;
+		float dh = 1.9 * e * exp( - e * e / 0.32 ) + ( e > 0.0 ? 0.24 * ( 2.2 * exp( - 2.2 * e ) * ( 1.0 - t * t * ( 3.0 - 2.0 * t ) ) - 6.0 * t * ( 1.0 - t ) / 2.3 ) : 0.0 );
+		fxN -= g * dh * dekat * kj;
+		c *= 1.0 - kj * ( 0.46 * exp( - e * e / 0.10 ) + 0.10 * exp( - e * e / 1.4 ) ) * dekat;
+		c *= 1.0 - kj * 0.26 * ( 1.0 - dekat ) * ( 1.0 - smoothstep( 0.35 + 0.4 * fj, 0.5 + 0.9 * fj, ae ) ) * clamp( 1.1 / ( 0.4 + fj ), 0.0, 1.0 );
+	}
+#ifdef ROMPI_SAKU
+	varying vec4 vSambung; uniform vec4 uWarna2; uniform vec4 uWarna3; float kW3 = 0.0;	// saku dua / tiga warna. vSambung: xy = mm dari garis sambungan warna kedua (+ = warna kedua), mm di sepanjangnya; zw = sama untuk warna ketiga, yang menumpang di atas keduanya (kW3 = seberapa menutup); uWarna2, uWarna3: warnanya (a = 1: dipakai)
+#endif
+#endif
 #ifdef ROMPI_ATAS
 	// uAtas: tiap 0,25 cm lebar pola: r = tinggi garis (cm kanvas; -999 = tidak dipakai), a = tambahan untuk kain ventilasi yang tepinya menjadi garis itu
-	uniform highp sampler2D uAtas; uniform vec3 uAtasF; uniform vec3 uAtasB; uniform float uAtasLeher; float kTop = 0.0; vec3 kTopCol = vec3( 1.0 );
+	uniform highp sampler2D uAtas; uniform vec3 uAtasF; uniform vec3 uAtasB; uniform float uAtasLeher; float kTop = 0.0; float kTopM = 0.0; vec3 kTopD = vec3( 0.0 ); vec3 kTopCol = vec3( 1.0 );
 #endif
 #ifdef ROMPI_REKAT
 	varying vec4 vRekat;	// jahitan perekat di tutup saku (mm): pusat di ubin, setengah lebar kotak, setengah tinggi + 64 x jarak kotak dari tengah tutup (per 0,25 mm)
@@ -494,15 +524,43 @@ float kGrain = 0.0; vec2 kGrainN = vec2( 0.0 );
 		#else
 			if ( vColor.a > 1.5 && vColor.a < 2.5 ) dq += a0.a;
 		#endif
-			kTop = smoothstep( - aw, aw, dq );
+			kTop = smoothstep( - aw, aw, dq ); kTopM = 1.0;
 		}
-		if ( uBagian < 0.5 ) kTop = 0.0;	// hanya badan & tepi ventilasi
-		kTopCol = pa.x > 63.0 || pa.y > 120.0 ? uAtasB : uAtasF; diffuseColor.rgb = mix( diffuseColor.rgb, kTopCol, kTop );
+		if ( uBagian < 0.5 ) { kTop = 0.0; kTopM = 0.0; }	// hanya badan & tepi ventilasi
+		kTopCol = pa.x > 63.0 || pa.y > 120.0 ? uAtasB : uAtasF; kTopD = diffuseColor.rgb; diffuseColor.rgb = mix( diffuseColor.rgb, kTopCol, kTop );
+	}
+#endif
+#if defined( USE_NORMALMAP ) && defined( ROMPI_POTONG )
+	{	// potongan warna: batasnya dihitung dari jarak ke garis potongnya, jadi tajam dari dekat dan halus dari jauh. Warna di kedua sisi dibaca 1,2 mm dari garisnya (petak petanya 1,5 mm)
+		vec2 pk = vNormalMapUv * ROMPI_UVK * uFxMm; float px = max( length( dFdx( pk ) ), length( dFdy( pk ) ) ), hp = clamp( 0.6 * px, 0.06, 3.0 );
+		if ( uPotOn * uPotIkut > 0.5 ) {
+			kPot = garisPotong( pk / uFxMm, kPotDs ); vec4 wa, wb; float k = 0.0;
+		#ifdef ROMPI_SAKU
+			float atasC = 1.0;
+		#else
+			float atasC = vColor.a > 1.5 && vColor.a < 2.5 ? 1.0 : 0.0;
+		#endif
+			if ( atasC > 0.5 && kPot.y < - 165000.0 && length( kPot.zw ) > 0.2 && kPot.x < 1.2 ) { pk += normalize( kPot.zw ) * ( 1.3 - kPot.x ); kPot.x = 99.0; }	// garis jahitan yang menyatu dengan ventilasi: kain yang terangkat & pinggirnya selalu milik sisi atas
+			if ( abs( kPot.x ) < 1.2 + hp && length( kPot.zw ) > 0.2 ) { vec2 g = normalize( kPot.zw ); wa = warnaPot( pk + g * ( - 1.2 - kPot.x ) ); wb = warnaPot( pk + g * ( 1.2 - kPot.x ) ); k = smoothstep( - hp, hp, kPot.x ); }
+			else { wa = warnaPot( pk ); wb = wa; }
+			float ta = wa.a * ( 1.0 - k ), tb = wb.a * k; kPotW = vec4( wa.rgb * ta + wb.rgb * tb, ta + tb );
+			vec3 dasarK = diffuseColor.rgb;
+		#ifdef ROMPI_ATAS
+			if ( kPot.y < - 95000.0 && abs( kPot.x ) < 1.2 + hp && wa.a + wb.a > 0.0 ) dasarK = wa.a > 0.5 ? mix( kTopD, kTopCol, kTopM ) : kTopD;	// tepat di garis jahitan badan: sisi yang tidak berwarna potongan memakai warna dasarnya sendiri
+		#endif
+			diffuseColor.rgb = dasarK * ( 1.0 - kPotW.a ) + kPotW.rgb * ROMPI_POT_K;
+		}
+	#ifdef ROMPI_SAKU
+		float hs = clamp( 0.7 * length( vec2( dFdx( vSambung.x ), dFdy( vSambung.x ) ) ), 0.06, 3.0 ), k2 = uWarna2.a * smoothstep( - hs, hs, vSambung.x );
+		kPotW = mix( kPotW, vec4( uWarna2.rgb, 1.0 ), k2 ); diffuseColor.rgb = mix( diffuseColor.rgb, uWarna2.rgb, k2 );
+		float hs3 = clamp( 0.7 * length( vec2( dFdx( vSambung.z ), dFdy( vSambung.z ) ) ), 0.06, 3.0 ); kW3 = uWarna3.a * smoothstep( - hs3, hs3, vSambung.z );
+		kPotW = mix( kPotW, vec4( uWarna3.rgb, 1.0 ), kW3 ); diffuseColor.rgb = mix( diffuseColor.rgb, uWarna3.rgb, kW3 );
+	#endif
 	}
 #endif
 #ifdef USE_NORMALMAP
 	{	// serat kain: belang halus + garis benang, pada dua skala supaya terlihat dari jauh maupun dekat
-		vec2 ku = vNormalMapUv * PDH_UVK;
+		vec2 ku = vNormalMapUv * ROMPI_UVK;
 		vec4 g1 = texture2D( uGrainMap, ku * uGrainRep.x );
 		vec4 g2 = texture2D( uGrainMap, ku * uGrainRep.y + vec2( 0.37, 0.61 ) );
 		diffuseColor.rgb = diffuseColor.rgb * ( 1.0 - uFiberFloor ) + uFiberFloor;      // serat kain memantulkan sedikit cahaya walau warnanya hitam
@@ -513,7 +571,7 @@ float kGrain = 0.0; vec2 kGrainN = vec2( 0.0 );
 		diffuseColor.rgb *= 1.0 + kGrain;
 	}
 #endif
-#if defined( PDH_DESIGN ) && defined( USE_NORMALMAP )
+#if defined( ROMPI_DESIGN ) && defined( USE_NORMALMAP )
 	vec4 dz = texture2D( uDesign, vNormalMapUv );
 	inkA = dz.a * DESAIN_ON;
 	{
@@ -597,15 +655,15 @@ float kGrain = 0.0; vec2 kGrainN = vec2( 0.0 );
 	diffuseColor.rgb = mix( diffuseColor.rgb, dz.rgb * ( 1.0 + 0.35 * kGrain * ( 1.0 - fxFlat * step( 0.001, fxK ) ) ), inkA );
 	diffuseColor.rgb *= 1.0 - 0.8 * fxAO;
 #endif
-#ifdef PDH_DETAIL
+#ifdef ROMPI_DETAIL
 	kTenun = texture2D( uDetailMap, ( vNormalMapUv + uKainGeser * uKain / uFxMmG ) * uDetailRepeat );
-	#ifdef PDH_DESIGN
+	#ifdef ROMPI_DESIGN
 		kTutupKain = max( uInkFlatten * inkA, fxFlat * fxK * ( 1.0 - 0.3 * uKain * ( 1.0 - fxThread ) ) );	// tertutup tinta atau benang; kotak ripstop masih membayang di balik sablon
 	#endif
 	vec2 kainMm = vNormalMapUv * uFxMmG; float kainPx = max( length( dFdx( kainMm ) ), length( dFdy( kainMm ) ) );	// mm per titik layar
 	diffuseColor.rgb += ( kotakKain( diffuseColor.rgb, kTenun, uKainRata, smoothstep( 0.3, 1.2, kainPx ) ) - diffuseColor.rgb ) * ( uKain * ( 1.0 - kTutupKain ) );
 #endif
-#if defined( PDH_DESIGN ) && defined( USE_NORMALMAP )
+#if defined( ROMPI_DESIGN ) && defined( USE_NORMALMAP )
 	{	// benang jahitan tindas: tiap setik 2,6 mm digambar tajam (tinggi, kemiringan, bayangan) dari jarak ke garis jahitan
 		vec2 pj = vNormalMapUv * uFxMm, jx = dFdx( pj ), jy = dFdy( pj );
 	#ifdef ROMPI_SAKU
@@ -622,17 +680,42 @@ float kGrain = 0.0; vec2 kGrainN = vec2( 0.0 );
 	#endif
 	#ifdef ROMPI_SAKU
 		vec2 dsG, gx = ge, gy = gs; { vec4 g = garisJahit( vJahit, dsG ); e = g.x; st = g.y; ge = gx * g.z + gy * g.w; gs = gx * dsG.x + gy * dsG.y; }      // arah garis: ubin -> pola
+	#ifdef ROMPI_POTONG
+		vec2 sbx = vec2( dFdx( vSambung.x ), dFdy( vSambung.x ) ), sby = vec2( dFdx( vSambung.y ), dFdy( vSambung.y ) ), gsb = vec2( jy.y * sbx.x - jx.y * sbx.y, jx.x * sbx.y - jy.x * sbx.x ) / jdet, gst = vec2( jy.y * sby.x - jx.y * sby.y, jx.x * sby.y - jy.x * sby.x ) / jdet;
+		vec2 scx = vec2( dFdx( vSambung.z ), dFdy( vSambung.z ) ), scy = vec2( dFdx( vSambung.w ), dFdy( vSambung.w ) ), gsc = vec2( jy.y * scx.x - jx.y * scx.y, jx.x * scx.y - jy.x * scx.x ) / jdet, gsd = vec2( jy.y * scy.x - jx.y * scy.y, jx.x * scy.y - jy.x * scy.x ) / jdet;
+	#endif
 	#endif
 		float fj = max( length( jx ), length( jy ) );      // mm per piksel layar
+	#ifdef ROMPI_POTONG
+		#ifdef ROMPI_CELAH
+		float kPolos = max( kJala, kBelah );
+		#else
+		float kPolos = 0.0;
+		#endif
+		if ( kPot.y > - 500.0 && kPolos < 0.5 ) sambungKain( kPot.x, kPot.zw, fj, diffuseColor.rgb );	// posisi di bawah -500: hanya batas warna, jahitannya sudah ada di kainnya
+		#ifdef ROMPI_SAKU
+		if ( uWarna2.a > 0.5 && kW3 < 0.5 ) sambungKain( vSambung.x, gsb, fj, diffuseColor.rgb );	// tertutup warna ketiga: sambungan di bawahnya tidak tampak
+		if ( uWarna3.a > 0.5 ) sambungKain( vSambung.z, gsc, fj, diffuseColor.rgb );
+		#endif
+	#endif
 	#ifdef ROMPI_REKAT
 		float ra = floor( vRekat.w / 64.0 ), rh = vRekat.w - 64.0 * ra; vec2 rb = vec2( vRekat.z, rh ), rp = jv - vRekat.xy; ra *= 0.25;      // perekat: setengah lebar & tinggi kotak, jarak kotak dari tengah tutup (0 = satu kotak)
 		float fs = ra > 0.0 && rp.x < 0.0 ? - 1.0 : 1.0; vec2 p2 = vec2( rp.x * fs - ra, rp.y ), sp = vec2( p2.x < 0.0 ? - 1.0 : 1.0, p2.y < 0.0 ? - 1.0 : 1.0 ), qk = abs( p2 ) - rb, rt = normalize( rb + 1e-4 ); gx *= fs;
-		for ( int ij = 0; ij < 3; ij ++ ) {	// garis jahitan tutup, lalu kotak dan silang jahitan perekat
+		for ( int ij = 0; ij < ROMPI_BENANG; ij ++ ) {	// garis jahitan tutup, kotak dan silang jahitan perekat; dengan potongan warna juga jahitan tindas garis potong yang menerus di saku, lalu kedua sambungan warnanya
+		#ifdef ROMPI_POTONG
+			if ( ij == 3 ) { if ( kPot.x > 40.0 || kPot.y < - 500.0 ) continue; e = kPot.x - 2.0; st = kPot.y; ge = kPot.zw; gs = kPotDs; }
+			else if ( ij == 4 ) { if ( uWarna2.a < 0.5 || kW3 > 0.5 ) continue; e = vSambung.x - 2.0; st = vSambung.y; ge = gsb; gs = gst; }
+			else if ( ij == 5 ) { if ( uWarna3.a < 0.5 ) break; e = vSambung.z - 2.0; st = vSambung.w; ge = gsc; gs = gsd; }
+			else
+		#endif
 			if ( ij > 0 ) {
-				if ( vRekat.z < 1.0 ) break; float a, p;
+				if ( vRekat.z < 1.0 ) continue; float a, p;
 				if ( ij == 1 ) { bool tegak = qk.x > qk.y; float L = 2.0 * ( tegak ? rb.y : rb.x ); e = tegak ? qk.x : qk.y; a = tegak ? p2.y + rb.y : p2.x + rb.x; ge = tegak ? sp.x * gx : sp.y * gy; gs = tegak ? gy : gx; p = L / floor( L / 3.3 + 0.5 ); st = a * 3.3 / p; if ( max( qk.x, qk.y ) > 6.0 ) e = 99.0; }
 				else { float L = length( rb ); e = abs( p2.y ) * rt.x - abs( p2.x ) * rt.y; a = dot( abs( p2 ), rt ); ge = sp.y * rt.x * gy - sp.x * rt.y * gx; gs = sp.x * rt.x * gx + sp.y * rt.y * gy; p = L / ( floor( L / 3.3 ) + 0.5 ); st = ( a / p + 0.5 ) * 3.3; if ( a > L + 0.2 ) e = 99.0; }
 			}
+	#elif defined( ROMPI_POTONG )
+		for ( int ij = 0; ij < 2; ij ++ ) {	// jahitan saku, kelim & kerah, lalu jahitan tindas garis potong (2 mm dari sambungannya)
+			if ( ij > 0 ) { if ( kPot.x > 40.0 || kPot.y < - 500.0 ) break; e = kPot.x - 2.0; st = kPot.y; ge = kPot.zw; gs = kPotDs; jenisG = 0.0; }
 	#else
 		{
 	#endif
@@ -686,7 +769,7 @@ float kGrain = 0.0; vec2 kGrainN = vec2( 0.0 );
 #endif
 #ifdef ROMPI_JALA
 	{	// furing jala: lubang kecil berselang-seling (jarak 2,1 mm); dari jauh melebur menjadi warna rata-rata
-		vec2 pm = vNormalMapUv * PDH_UVK * uFxMmG / 2.1; float fm = max( length( dFdx( pm ) ), length( dFdy( pm ) ) );
+		vec2 pm = vNormalMapUv * ROMPI_UVK * uFxMmG / 2.1; float fm = max( length( dFdx( pm ) ), length( dFdy( pm ) ) );
 		vec2 q1 = fract( pm ) - 0.5, q2 = fract( pm + 0.5 ) - 0.5; float dm = min( length( q1 ), length( q2 ) ), aa = clamp( fm, 0.05, 0.5 );
 		float lub = mix( 1.0 - smoothstep( 0.23 - aa * 0.5, 0.23 + aa * 0.5, dm ), 0.33, smoothstep( 0.20, 0.45, fm ) );
 		diffuseColor.rgb *= 1.0 - 0.62 * lub;
@@ -695,7 +778,7 @@ float kGrain = 0.0; vec2 kGrainN = vec2( 0.0 );
     .replace('#include <color_fragment>', '')
     .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
 	roughnessFactor = mix( roughnessFactor, uInkRoughness, inkA );
-#ifdef PDH_DESIGN
+#ifdef ROMPI_DESIGN
 	roughnessFactor = mix( roughnessFactor, fxRough, fxK );
 #endif`)
     .replace('#include <normal_fragment_maps>', `
@@ -705,12 +788,12 @@ float kGrain = 0.0; vec2 kGrainN = vec2( 0.0 );
 	#ifdef ROMPI_CELAH
 		mapN.xy *= 1.0 - max( max( kJala, kBelah ), uBagian > 0.5 ? step( 3.5, vColor.a ) : 0.0 );
 	#endif
-	#ifdef PDH_DETAIL
+	#ifdef ROMPI_DETAIL
 		vec3 kn = kTenun.xyz * 2.0 - 1.0; kn.z = mix( kn.z, sqrt( max( 1.0 - dot( kn.xy, kn.xy ), 0.05 ) ), uKain );
 		kn.xy *= uDetailScale * ( 1.0 - kTutupKain );
 		mapN = normalize( vec3( mapN.xy + kn.xy, mapN.z * kn.z ) );
 	#endif
-	#ifdef PDH_DESIGN
+	#ifdef ROMPI_DESIGN
 		mapN.xy += kGrainN * ( 1.0 - 0.6 * inkA ) * ( 1.0 - fxFlat * fxK );
 		mapN = normalize( vec3( mapN.xy + fxN * mapN.z, mapN.z ) );
 	#else
@@ -723,17 +806,20 @@ float kGrain = 0.0; vec2 kGrainN = vec2( 0.0 );
 	#ifdef ROMPI_ATAS
 		material.sheenColor = mix( material.sheenColor, ( kTopCol * 0.45 + 0.55 ) * 0.22, kTop );
 	#endif
+	#ifdef ROMPI_POTONG
+		material.sheenColor = material.sheenColor * ( 1.0 - kPotW.a ) + ( kPotW.rgb * 0.45 + 0.55 * kPotW.a ) * 0.22 * ROMPI_POT_S;
+	#endif
 	material.sheenColor *= ( 1.0 - 0.8 * inkA );
-	#ifdef PDH_DESIGN
+	#ifdef ROMPI_DESIGN
 		material.sheenColor = mix( material.sheenColor, diffuseColor.rgb * 0.5 + 0.045, fxThread * fxK );      // benang: kilap lembut selebar permukaan (seperti satin), mengikuti warna benang
 	#endif
 #endif
-#ifdef PDH_DESIGN
+#ifdef ROMPI_DESIGN
 	material.specularColor = mix( material.specularColor, vec3( mix( 0.045, 0.028, fxThread ) ), fxSpec * fxK );
 	material.specularF90 = mix( material.specularF90, 1.0 - 0.9 * fxThread, fxSpec * fxK );      // benang tidak memantul seperti cermin di sudut miring (itu yang membuatnya tampak plastik)
 #endif`)
     .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
-#if defined( PDH_DESIGN ) && defined( USE_NORMALMAP_TANGENTSPACE ) && NUM_DIR_LIGHTS > 0
+#if defined( ROMPI_DESIGN ) && defined( USE_NORMALMAP_TANGENTSPACE ) && NUM_DIR_LIGHTS > 0
 	if ( fxAniso * fxK > 0.001 ) {	// kilap benang: memanjang melintang arah benang, jadi tiap arah benang berkilau berbeda
 		vec3 fxT = normalize( tbn[ 0 ] * fxDir.x + tbn[ 1 ] * fxDir.y ), fxV = normalize( vViewPosition );
 		for ( int i = 0; i < NUM_DIR_LIGHTS; i ++ ) {
@@ -753,13 +839,13 @@ float kGrain = 0.0; vec2 kGrainN = vec2( 0.0 );
 	float kRongga = 0.0, aoV = vColor.r;
 #if defined( ROMPI_GARIS ) && defined( USE_COLOR_ALPHA )
 	{	// bayangan sentuh di sekitar saku
-		float byS = texture2D( uBayang, vNormalMapUv ).r; if ( vColor.a < 3.5 && uBagian > - 0.5 ) aoV *= 1.0 - 0.62 * byS;	// vColor.a = 4: kain tambahan di depan, bayangannya jatuh di kain di bawahnya
+		float byS = texture2D( uBayang, vNormalMapUv ).r; if ( vColor.a < 3.5 && uBagian > - 0.5 ) aoV *= 1.0 - 0.4 * byS;	// vColor.a = 4: kain tambahan di depan, bayangannya jatuh di kain di bawahnya
 	#ifdef ROMPI_CELAH
 		if ( uCelah.x > 0.5 && vColor.a < 1.5 && sCelah.z > 0.0 && sCelah.x < 0.0 && sCelah.y > 0.0 ) aoV *= 1.0 - 0.5 * smoothstep( 0.0, 1.5, sCelah.z ) * exp( ( uCelah.x > 2.5 ? - sCelah.y : sCelah.x ) / 0.35 );	// bayangan sentuh di tepi celah
 	#endif
 	}
 #endif
-#ifndef PDH_DESIGN
+#ifndef ROMPI_DESIGN
 	kRongga = smoothstep( 0.26, 0.2, aoV );      // rongga saku: gelap penuh, juga dari cahaya langsung
 #endif
 	float kAO = mix( 1.0, aoV, mix( uAOStrength, 1.0, kRongga ) ), kDir = mix( uAODirect, 1.0, kRongga );
@@ -784,6 +870,7 @@ export async function createRompi3D(container, options = {}) {
     saku: null,                          // susunan saku awal (daftar seperti getSaku()); null = info.saku.bawaan
     seams: null,                         // garis jahitan mendatar awal: { depan: { on, heightCm, color }, belakang: {..} }
     pita: null, bis: null, lidahBahu: false, belahan: false, ventilasi: null,
+    potongan: null,                      // potongan warna awal, bentuknya sama dengan setPotongan(...)
     kupluk: null,                        // kupluk awal: bentuknya sama dengan setKupluk(...); null = tanpa kupluk
     depan: null,                         // bagian depan awal: bentuknya sama dengan setDepan(...); null = ritsleting tanpa kain penutup         // awal: bentuknya sama dengan setPita([...]), setBis(...), setLidahBahu(...), setVentilasi(...)
     dracoDecoderPath: 'https://www.gstatic.com/draco/versioned/decoders/1.5.7/',
@@ -793,7 +880,7 @@ export async function createRompi3D(container, options = {}) {
     pan: true,                           // kanvas bisa digeser (klik kanan/Shift + seret, dua jari di HP, atau setDragMode('geser'))
     bingkai: 0.6,                        // jarak pandang bawaan: 0.6 = rompi memenuhi kanvas, 0.76 = ada ruang untuk tombol di atas & bawah kanvas (layar HP)
     colors: {},                          // { Badan: '#b5a888', TutupSaku: '#1f2a44', Kancing: '#17181a', ... }; bagian yang tidak disebut ikut warna Badan
-    weaveStrength: 0.5, aoStrength: 0.85,
+    weaveStrength: 0.5, aoStrength: 0.4,
     fabricGrain: 0.5,                    // 0..2: serat kain yang terlihat dari jarak biasa (belang halus & garis benang); 0 = polos
     labelLogo: 'auto',                   // logo di label: 'auto' = file dari rompi.json (label.logo), false = label polos, atau URL gambar 5:6
     ...options,
@@ -894,11 +981,17 @@ export async function createRompi3D(container, options = {}) {
     uDetailMap: { value: weaveN }, uDetailRepeat: { value: rep }, uDetailScale: { value: new THREE.Vector2(o.weaveStrength, -o.weaveStrength) },
     uKain: { value: 0 }, uKainRata: { value: new THREE.Vector2() },      // jenis kain, lihat setKain
     uInkFlatten: { value: 0.6 }, uInkRoughness: { value: 0.62 },
-    uAOStrength: { value: o.aoStrength }, uAODirect: { value: 0.3 }, uBounce: { value: 0.3 },
+    uAOStrength: { value: o.aoStrength }, uAODirect: { value: 0.15 }, uBounce: { value: 0.3 },
     uAtas: { value: null }, uAtasF: { value: new THREE.Color(1, 1, 1) }, uAtasB: { value: new THREE.Color(1, 1, 1) }, uAtasLeher: { value: 0 },      // garis jahitan mendatar
     uRefNight: { value: 0 },      // cahaya malam: dibaca bahan pita & reflektif
+    uPotong: { value: new THREE.DataTexture(new Float32Array([99, 0]), 1, 1, THREE.RGFormat, THREE.FloatType) }, uPeta: { value: new THREE.DataTexture(new Uint8Array(1), 1, 1, THREE.RedFormat, THREE.UnsignedByteType) },      // potongan warna, lihat bangunPotong
+    uWarnaPot: { value: Array.from({ length: 64 }, () => new THREE.Vector4(1, 1, 1, 0)) }, uPotOn: { value: 0 },
     uGaris: { value: null }, uFxMmG: { value: S * 10 }, uBayang: { value: null }, uTutup: { value: null }, uCelah: { value: new THREE.Vector4() }, uCelah2: { value: new THREE.Vector4( 1, 1, 1, 1 ) }, uCelahWarna: { value: new THREE.Color(info.ventilasi.warna) }, uBelah: { value: new THREE.Vector4() },
   };
+
+  for (const t of [shared.uPotong.value, shared.uPeta.value]) { t.minFilter = t.magFilter = THREE.NearestFilter; t.colorSpace = THREE.NoColorSpace; t.needsUpdate = true; }
+  // potongan warna bebas: keadaannya. Mesinnya ada di bawah ("potongan warna"); siap = mesinnya sudah boleh dipanggil
+  const NPOT = 64, potong = { siap: false, garis: [], warna: new Array(NPOT).fill(null), milik: new Array(NPOT).fill(null), peta: null, petaTex: null, kisi: null, kurva: [], sidik: {}, nomorPola: {}, rinciPola: {}, petak: new Map(), nomor: 0, rinci: null, asal: null, tunggu: null, sigTetap: null, diam: false };
 
   // garis jahitan (cm di bidang 150 x 150) -> kisi jarak & posisi (mm) untuk shader: benang digambar tajam di semua jarak pandang
   const GN = 1024;
@@ -930,6 +1023,18 @@ export async function createRompi3D(container, options = {}) {
   const bayangKanvas = document.createElement('canvas'); bayangKanvas.width = bayangKanvas.height = 512;
   const bayangTex = new THREE.CanvasTexture(bayangKanvas); bayangTex.flipY = false; bayangTex.colorSpace = THREE.NoColorSpace; shared.uBayang.value = bayangTex;
 
+  // Shader kain ada dua: polos, dan lengkap (ROMPI_POTONG: potongan warna & saku dua / tiga warna). Yang polos disusun lebih dulu supaya rompinya cepat tampil; yang lengkap menyusul di latar dan baru dipakai selama ada potongannya.
+  // tetap = sudah dipakai sejak awal (pilihan awalnya berpotongan): yang polos tidak pernah disusun
+  const kainSemua = new Set(), duaWarna = (L) => (Array.isArray(L) ? L : []).some((e) => e?.warna?.saku2 || e?.warna?.saku3 || e?.warna?.tutup2), potAwal = !!(o.potongan?.garis?.length || o.potongan?.warna?.length || duaWarna(o.saku)), shaderPot = { aktif: potAwal, siap: potAwal, tetap: potAwal, janji: potAwal ? Promise.resolve(true) : null, contoh: [], buang: false };
+  function siapkanShaderPot() {                // resolve true = shader lengkapnya sudah siap dipakai tanpa jeda
+    if (shaderPot.janji) return shaderPot.janji; const g = new THREE.Group(); for (const m of [mats.Badan.luar, mats.Saku.luar]) { const c = m.clone(); Object.assign(c, { onBeforeCompile: m.onBeforeCompile, customProgramCacheKey: m.customProgramCacheKey, defines: { ...m.defines, ROMPI_POTONG: '' } }); shaderPot.contoh.push(c); g.add(new THREE.Mesh(contoh, c)); }
+    renderer.compile(g, camera, scene); return (shaderPot.janji = new Promise((ya) => { const cek = () => { if (shaderPot.buang) return ya(false); if (shaderPot.contoh.some((c) => renderer.properties.get(c).currentProgram?.isReady() === false)) return void setTimeout(cek, 30); shaderPot.siap = true; aturShaderPot(); ya(true); }; cek(); }));
+  }
+  function aturShaderPot(paksa = false) {      // dipanggil tiap potongan atau warna sakunya berubah. paksa = tidak menunggu penyusunan di latar (untuk foto)
+    const perlu = shared.uPotOn.value > 0 || duaWarna(daftar); if (perlu === shaderPot.aktif || (!perlu && shaderPot.tetap)) return; if (perlu && !shaderPot.siap && !paksa) { siapkanShaderPot(); return; }
+    shaderPot.aktif = perlu; for (const m of kainSemua) { if (perlu) m.defines.ROMPI_POTONG = ''; else delete m.defines.ROMPI_POTONG; m.needsUpdate = true; } requestRender();
+  }
+
   // --- material per bagian ---
   // --- jenis kain: 'drill' (bawaan) atau 'ripstop' (kotak-kotak), untuk semua kain luar: badan, saku, tutup saku, kerah, lidah bahu, kupluk, kain penutup dan bis kain ---
   // Warna, desain dan bordir tidak berubah. Anyaman kotaknya dibuat di sini saat pertama dipakai (tidak ada berkas tambahan) dan shadernya sama, jadi menggantinya langsung jadi.
@@ -957,14 +1062,16 @@ export async function createRompi3D(container, options = {}) {
     });
     if (!outer) m.normalScale.set(0.6, -0.6);
     m.name = `${part}_${side}`;
-    const defines = outer ? { PDH_DESIGN: '', PDH_DETAIL: '', PDH_UVK: '1.0' } : { PDH_UVK: (1 / rep).toFixed(8) };   // normal map sisi dalam diulang: kembalikan UV ke skala atlas
+    const defines = outer ? { ROMPI_DESIGN: '', ROMPI_DETAIL: '', ROMPI_UVK: '1.0' } : { ROMPI_UVK: (1 / rep).toFixed(8) };   // normal map sisi dalam diulang: kembalikan UV ke skala atlas
     defines.USE_UV1 = '';                                    // TEXCOORD_1 (uv1) = garis jahitan saku & tutup
     const saku = part === 'Saku' || part === 'TutupSaku' || part === 'Ventilasi';
     if (outer) Object.assign(defines, saku ? { ROMPI_SAKU: '', ROMPI_REKAT: '', ROMPI_ATAS: '' } : { ROMPI_CELAH: '', ROMPI_GARIS: '', ROMPI_ATAS: '' });      // hanya dua shader kain luar: lebih sedikit yang disusun kartu grafis. CELAH = ventilasi & belahan, GARIS = jahitan badan + bayangan sentuh saku, SAKU = jahitan dari ubin pustaka saku, REKAT = jahitan kotak bersilang (perekat), ATAS = kain di atas garis jahitan mendatar
     if (part === 'Furing') defines.ROMPI_JALA = '';
     const bagian = part === 'Badan' || part === 'Ventilasi' ? 1 : part === 'Kerah' ? -1 : 0;      // uBagian di shader
+    Object.assign(defines, { ROMPI_POT_K: outer ? '1.0' : '0.88', ROMPI_POT_S: outer ? '1.0' : '0.8' });      // warna & kilap potongan: sisi dalam sedikit lebih gelap
+    Object.assign(m.userData, { uPotIkut: { value: bagian > 0 ? 1 : 0 }, uWarna2: { value: new THREE.Vector4(1, 1, 1, 0) }, uWarna3: { value: new THREE.Vector4(1, 1, 1, 0) } }); if (outer) { if (shaderPot.aktif) m.defines.ROMPI_POTONG = ''; kainSemua.add(m); m.addEventListener('dispose', () => kainSemua.delete(m)); }
     Object.assign(m.defines, defines);                       // sejak awal di bahannya: kalau baru ditambahkan saat disusun, three.js mengira shadernya berubah dan menyusunnya dua kali
-    m.onBeforeCompile = (sh) => { patchShader(sh, shared, defines); sh.uniforms.uBagian = { value: bagian }; sh.uniforms.uKainGeser = { value: new THREE.Vector2(...(GESER_KAIN[part] || [0, 0])) }; if (part === 'KuplukPita') Object.assign(sh.uniforms, { uKain: { value: 0 }, uDetailMap: { value: weaveN }, uDetailRepeat: { value: rep } }); if (saku) sh.uniforms.uGaris = { value: garisSaku.tex }; };
+    m.onBeforeCompile = (sh) => { patchShader(sh, shared, defines); sh.uniforms.uBagian = { value: bagian }; sh.uniforms.uKainGeser = { value: new THREE.Vector2(...(GESER_KAIN[part] || [0, 0])) }; if (part === 'KuplukPita') Object.assign(sh.uniforms, { uKain: { value: 0 }, uDetailMap: { value: weaveN }, uDetailRepeat: { value: rep } }); sh.uniforms.uPotIkut = m.userData.uPotIkut; if (saku) { sh.uniforms.uGaris = { value: garisSaku.tex }; sh.uniforms.uWarna2 = m.userData.uWarna2; sh.uniforms.uWarna3 = m.userData.uWarna3; } };
     m.customProgramCacheKey = () => `rompi-${saku ? 'saku' : outer ? 'luar' : 'dalam'}`;
     return m;
   }
@@ -988,8 +1095,8 @@ export async function createRompi3D(container, options = {}) {
 
   // --- pemanasan: shader disusun di kartu grafis mulai sekarang, bersamaan dengan pengunduhan dan pembukaan model ---
   // Jala kosong ini hanya contoh susunan datanya (sama dengan model), tidak pernah digambar.
-  const contoh = new THREE.BufferGeometry(), pemanas = new THREE.Group(); let tPita = 0;
-  for (const [n, k] of [['position', 3], ['normal', 3], ['uv', 2], ['uv1', 2], ['color', 4], ['rekat', 4]]) contoh.setAttribute(n, new THREE.BufferAttribute(new Float32Array(3 * k), k));
+  const contoh = new THREE.BufferGeometry(), pemanas = new THREE.Group(); let tPita = 0, tPot = 0;
+  for (const [n, k] of [['position', 3], ['normal', 3], ['uv', 2], ['uv1', 2], ['color', 4], ['rekat', 4], ['sambung', 4]]) contoh.setAttribute(n, new THREE.BufferAttribute(new Float32Array(3 * k), k));
   const contohLabel = new THREE.MeshStandardMaterial({ side: THREE.DoubleSide, map: new THREE.Texture() }); contohLabel.map.colorSpace = THREE.SRGBColorSpace;
   for (const m of [mats.Badan.luar, mats.Saku.luar, mats.Furing.luar, mats.Ritsleting.luar, mats.Kepala.luar, btnMat, contohLabel]) pemanas.add(new THREE.Mesh(contoh, m));
   const susun = tunda(renderer.compileAsync(pemanas, camera, scene));
@@ -1007,18 +1114,69 @@ export async function createRompi3D(container, options = {}) {
   const meshes = [];
   let isi = null;
   // --- saku: bentuk datar dari pustaka (saku.glb) ditekuk mengikuti permukaan badan, jadi bisa diletakkan di mana saja ---
-  // Satu entri = { id, jenis, ukuran, lebar, tinggi, sudut, tutup, kunci, arah, lipit, warna, pola, x, y (pusat saku, cm kanvas), pasangan (true = juga di sisi seberang, dicerminkan) }.
+  // Satu entri = { id, jenis, ukuran, lebar, tinggi, tinggiLuar, sudut, tutup, kunci, arah, lipit, warna, pola, x, y (pusat saku, cm kanvas), pasangan (true = juga di sisi seberang, dicerminkan) }.
   // sudut = 'bulat' | 'miring' | 'siku' (berlaku untuk badan saku dan tutupnya sekaligus); tutup = 'ada' | 'tanpa'; lebar & tinggi (cm) = null berarti ukuran normal jenis itu.
+  // tinggiLuar (cm) = tinggi sisi luar bila dibedakan dari sisi dalamnya (tinggi), jadi tepi atasnya miring; null = sama tinggi. Hanya jenis ber-sisi_beda (saku bibir).
   // kunci (pengunci tutup) = 'kancing' | 'perekat' (dari luar hanya tampak jahitan kotak bersilang) | 'besi' (kancing besi) | 'tanpa'; arah (saku ritsleting saja) = 'mendatar' | 'tegak' (kepala ritsleting di atas).
-  // warna = null (ikut warna umum dari setPartColor) atau { saku, tutup, kancing, besi, ritsleting }: warna khusus saku ini; yang tidak diisi ikut warna umum.
+  // warna = null (ikut warna umum dari setPartColor) atau { saku, saku2, saku3, tutup, tutup2, kancing, besi, ritsleting }: warna khusus saku ini; yang tidak diisi ikut warna umum. saku2 / tutup2 = warna kedua: bagian itu disambung dari dua warna. saku3 = warna ketiga, hanya jenis yang warna_maks-nya 3 (saku bibir); warna ketiga menumpang di atas keduanya.
+  // sambungan = null (bawaan) atau { saku, saku3, tutup }, masing-masing { letak, miring }: sambungan warna kedua badan saku, warna ketiganya, dan warna kedua tutupnya. letak = 0..100 % dari sisi dalam ke sisi luar, miring = -90..90 derajat (0 = tegak, 90 / -90 = mendatar dengan warna tambahannya di bawah / di atas, + = condong ke luar di atas). Di saku pasangannya tercermin sendiri.
+  // ikutPotongan = true (bawaan): saku yang sewarna badan dipotong menurut potongan warna badan di baliknya, jadi motifnya menerus; false = saku memakai warnanya sendiri saja.
   const JENIS = info.saku.jenis, jenisSaku = (id) => JENIS.find((j) => j.id === id), SELA = info.saku.sela_cm ?? 0.3;
   const daftar = [], wujud = new Map(), lembaran = new Map(), grupSaku = new THREE.Group(); let nomorSaku = 0;
   const LAWAN = { depan_kiri: 'depan_kanan', depan_kanan: 'depan_kiri', belakang: 'belakang' }, tengahPola = (p) => info.pola[p].garis_tengah_x_cm;
-  const WARNA_SAKU = ['saku', 'tutup', 'kancing', 'besi', 'ritsleting'], KUNCI_WARNA = { Saku: 'saku', TutupSaku: 'tutup', Kancing: 'kancing', Ritsleting: 'ritsleting', Gigi: 'ritsleting' }, bahanSaku = new Map();
+  const KAIN_SAKU = ['Saku', 'TutupSaku'];
+  const WARNA_SAKU = ['saku', 'saku2', 'saku3', 'tutup', 'tutup2', 'kancing', 'besi', 'ritsleting'], KUNCI_WARNA = { Saku: 'saku', TutupSaku: 'tutup', Kancing: 'kancing', Ritsleting: 'ritsleting', Gigi: 'ritsleting' }, bahanSaku = new Map();
   function bahanUntuk(e, part) {              // bahan bersama, atau salinan berwarna sendiri untuk saku ini
-    const k = KUNCI_WARNA[part] || (part === 'Kepala' && jenisSaku(e.jenis).kunci.length ? 'besi' : null), hex = k && e.warna?.[k]; if (!hex) return mats[part].luar;
-    const nama = `${e.id}:${part}`; let m = bahanSaku.get(nama); if (!m) { m = buatBahan(part); bahanSaku.set(nama, m); } m.userData.dipakai = true;
+    const k = KUNCI_WARNA[part] || (part === 'Kepala' && jenisSaku(e.jenis).kunci.length ? 'besi' : null), kain_ = KAIN_SAKU.includes(part), hex2 = kain_ && e.warna?.[k + '2'], hex3 = kain_ && e.warna?.[k + '3']; let hex = k && e.warna?.[k]; if (!hex && !hex2 && !hex3 && !(kain_ && !e.ikutPotongan)) return mats[part].luar;
+    const nama = `${e.id}:${part}`; let m = bahanSaku.get(nama); if (!m) { m = buatBahan(part); bahanSaku.set(nama, m); } m.userData.dipakai = true; m.userData.umum = !hex; m.userData.ikut = kain_ && !hex && e.ikutPotongan; if (kain_) m.userData.uPotIkut.value = m.userData.ikut ? mats[part].luar.userData.uPotIkut.value : 0; hex ||= colors[part] || '#ffffff';      // umum: warna pertamanya ikut warna umum, jadi motif potongan badan juga bisa menerus di situ
+    if (kain_) for (const [n, h] of [['uWarna2', hex2], ['uWarna3', hex3]]) { const w = m.userData[n].value; if (h) { _warna.set(h); w.set(_warna.r, _warna.g, _warna.b, 1); } else w.w = 0; }
     if (m.userData.hex !== hex) { m.userData.hex = hex; warnaiBahan(part, m, hex); } return m;
+  }
+  const _warna = new THREE.Color();
+  // sambungan warna: letak tiap titik saku terhadap garis sambungnya (mm), di bidang datar sakunya: u + = ke arah luar badan di kedua sisi. Kuncinya: saku & tutup = warna kedua, saku3 = warna ketiga
+  const SAMBUNG = { saku: { letak: 60, miring: 40 }, saku3: { letak: 80, miring: 40 }, tutup: { letak: 60, miring: 40 } }, rapikanSambung = (s, maks = 2) => { const h = {}; for (const [k, b] of Object.entries(SAMBUNG)) { const v = s?.[k]; if (v && (k !== 'saku3' || maks > 2)) h[k] = { letak: v.letak == null || !Number.isFinite(+v.letak) ? b.letak : jepit(+v.letak, 0, 100), miring: v.miring == null || !Number.isFinite(+v.miring) ? b.miring : jepit(+v.miring, -90, 90) }; } return Object.keys(h).length ? h : null; };
+  function tepiBagian(e, R, part) {          // garis luar datar bagian itu: segi banyak cembung (m)
+    const kunci = `${part}|${e.tutup}|${e.arah}|${e.lipit}`, C = (R.tepi ??= new Map()); let P = C.get(kunci); if (P) return P; P = [];
+    for (const [n, s] of jenisSaku(e.jenis).bagian) { const B = syarat(e, s) && lembaran.get(n); if (!B || B.part !== part || pustaka.kaku[n] || !B.desain) continue; const { lok } = lembarRegang(n, R); for (let i = 0; i < lok.length; i += 2) P.push([lok[i], lok[i + 1]]); }
+    if (P.length < 3) return []; P = lambung(P); C.set(kunci, P); return P;
+  }
+  function garisSambung(e, R, part, ke3 = false) {      // garis sambung satu bagian: arah menuju warna kedua / ketiga (nu, nv) dan jaraknya dari pusat saku (m)
+    const k = part === 'TutupSaku' ? 'tutup' : ke3 ? 'saku3' : 'saku', { letak, miring } = { ...SAMBUNG[k], ...e.sambungan?.[k] }, a = (miring * Math.PI) / 180, nu = Math.cos(a), nv = -Math.sin(a), T = tepiBagian(e, R, part), U = T.map((p) => p[0]), V = T.map((p) => p[1]), p = [Math.min(...U), Math.max(...U)].flatMap((u) => [Math.min(...V), Math.max(...V)].map((v) => u * nu + v * nv)), lo = Math.min(...p), hi = Math.max(...p);
+    return { nu, nv, d: lo + ((hi - lo) * letak) / 100 };
+  }
+  // potongan kain satu bagian menurut sambungan warnanya (bidang datar saku, m): L = [{ kunci, tepi }], G = garis sambungannya. Warna ketiga menumpang di atas dua lainnya
+  function belahBagian(e, R, part) {
+    const k = part === 'TutupSaku' ? 'tutup' : 'saku', L = [], G = {}; let sisa = tepiBagian(e, R, part); if (!sisa.length) return { L, G };
+    for (const n of ['3', '2']) if (e.warna?.[k + n] && sisa.length) {
+      const { nu, nv, d } = garisSambung(e, R, part, n === '3'), sisi = (s) => { const Q = [], f = (p) => s * (p[0] * nu + p[1] * nv - d); sisa.forEach((a, i) => { const b = sisa[(i + 1) % sisa.length], fa = f(a), fb = f(b); if (fa >= 0) Q.push(a); if (fa * fb < 0) { const t = fa / (fa - fb); Q.push([a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]); } }); return Q.length > 2 ? Q : []; }, A = sisi(1), B = sisi(-1);
+      if (A.length && B.length) G[n === '3' ? 'saku3' : k] = A.filter((p) => Math.abs(p[0] * nu + p[1] * nv - d) < 1e-7).slice(0, 2); if (A.length) L.unshift({ kunci: k + n, tepi: A }); sisa = B;
+    }
+    if (sisa.length) L.unshift({ kunci: k, tepi: sisa }); return { L, G };
+  }
+  // ujung sambungan diukur seperti memakai penggaris: { tepi: 'atas' | 'bawah', cm: jarak mendatar dari sisi dalam } atau { tepi: 'dalam' | 'luar', cm: tinggi dari tepi bawah }
+  function ukurSambung(T, P) {
+    const u0 = Math.min(...T.map((p) => p[0])), v0 = Math.min(...T.map((p) => p[1])), c = [0, 1].map((i) => T.reduce((a, p) => a + p[i], 0) / T.length), urut = ['bawah', 'dalam', 'luar', 'atas'];
+    return P.map(([u, v]) => {
+      let dekat = 1e9, tepi = ''; T.forEach((a, i) => { const b = T[(i + 1) % T.length], x = b[0] - a[0], y = b[1] - a[1], q = x * x + y * y; if (q < 1e-10) return; const s = jepit(((u - a[0]) * x + (v - a[1]) * y) / q, 0, 1), d = Math.hypot(a[0] + s * x - u, a[1] + s * y - v); if (d < dekat - 1e-7) { dekat = d; const f = y * (0.5 * (a[0] + b[0]) - c[0]) - x * (0.5 * (a[1] + b[1]) - c[1]) > 0 ? 1 : -1; tepi = Math.abs(x) >= Math.abs(y) ? (-x * f > 0 ? 'atas' : 'bawah') : y * f > 0 ? 'luar' : 'dalam'; } });
+      return { tepi, cm: Math.round((tepi === 'atas' || tepi === 'bawah' ? u - u0 : v - v0) * 1000) / 10 };
+    }).sort((a, b) => urut.indexOf(a.tepi) - urut.indexOf(b.tepi));
+  }
+  // sambungan & potongan kain saku yang berwarna lebih dari satu, di kanvas (cm); lebarCm & tinggiCm = ukuran terluar potongannya, tanpa kampuh; ukur = letak kedua ujung tiap sambungan
+  function sambunganKanvas(e, l) {
+    const h = { sambungan: {}, ukur: {}, potongan: [] }, R = regang(e), K = (P) => P.map(([u, v]) => [l.X(u, v), l.Y(u, v)]), rentang = (P, i) => Math.round((Math.max(...P.map((p) => p[i])) - Math.min(...P.map((p) => p[i]))) * 1000) / 10;
+    for (const [k, part] of [['saku', 'Saku'], ['tutup', 'TutupSaku']]) { if (!e.warna?.[k + '2'] && !e.warna?.[k + '3']) continue; const { L, G } = belahBagian(e, R, part); for (const [n, P] of Object.entries(G)) if (P.length > 1) { h.sambungan[n] = K(P); h.ukur[n] = ukurSambung(tepiBagian(e, R, part), P); } for (const q of L) h.potongan.push({ kunci: q.kunci, warna: e.warna[q.kunci] || colors[part], poly: K(q.tepi), lebarCm: rentang(q.tepi, 0), tinggiCm: rentang(q.tepi, 1) }); } return h;
+  }
+  function aturSambung() {
+    for (const w of wujud.values()) for (const m of w.jala) {
+      const d = m.userData, A = m.geometry.attributes.sambung; if (!A) continue; const e = daftar.find((q) => q.id === d.saku); const kw = KUNCI_WARNA[d.part], G = [e?.warna?.[kw + '2'] && garisSambung(e, d.regang, d.part), e?.warna?.[kw + '3'] && garisSambung(e, d.regang, d.part, true)]; if (!G[0] && !G[1]) continue;
+      const sg = [d.regang.kunci, ...G.map((g) => (g ? `${g.nu},${g.nv},${g.d}` : ''))].join('|'); if (d.sigSambung === sg) continue; d.sigSambung = sg; const { lok } = lembarRegang(m.name, d.regang);
+      G.forEach((g, q) => { if (g) for (let i = 0, j = 2 * q; i < lok.length; i += 2, j += 4) { A.array[j] = (lok[i] * g.nu + lok[i + 1] * g.nv - g.d) * 1000; A.array[j + 1] = (lok[i + 1] * g.nu - lok[i] * g.nv) * 1000 + 500; } }); A.needsUpdate = true;
+    }
+  }
+  // saku yang sewarna badan ikut potongan warna di baliknya; dipanggil tiap warna umumnya berubah
+  function warnaSakuUmum() {
+    for (const p of KAIN_SAKU) mats[p].luar.userData.uPotIkut.value = (colors[p] || '').toLowerCase() === (colors.Badan || '').toLowerCase() ? 1 : 0;
+    for (const [n, m] of bahanSaku) if (m.userData.umum) { const p = n.split(':').pop(), hex = colors[p]; if (m.userData.ikut) m.userData.uPotIkut.value = mats[p].luar.userData.uPotIkut.value; if (hex && m.userData.hex !== hex) { m.userData.hex = hex; warnaiBahan(p, m, hex); } }
   }
   const tampil = (m) => { for (let c = m; c && c !== model; c = c.parent) if (!c.visible) return false; return true; };
 
@@ -1051,7 +1209,7 @@ export async function createRompi3D(container, options = {}) {
   const ramp = (t) => (t <= 0 ? 0 : t >= 1 ? 1 : t < LANDAI ? (t * t * RL) / (2 * LANDAI) : t > 1 - LANDAI ? 1 - ((1 - t) * (1 - t) * RL) / (2 * LANDAI) : (t - LANDAI / 2) * RL);
   const lereng = (t) => (t <= 0 || t >= 1 ? 0 : t < LANDAI ? (t * RL) / LANDAI : t > 1 - LANDAI ? ((1 - t) * RL) / LANDAI : RL);
   const keadaan = (e) => (e.tutup === 'tanpa' ? 'tanpa' : 'bertutup'), ukuranNormal = (e) => jenisSaku(e.jenis).ukuran[e.ukuran];
-  const ukuranPakai = (e) => { const n = ukuranNormal(e); return [e.lebar ?? n.lebar_cm, e.tinggi ?? n.tinggi_cm]; };
+  const ukuranPakai = (e) => { const n = ukuranNormal(e); return [e.lebar ?? n.lebar_cm, e.tinggi ?? n.tinggi_cm, e.tinggiLuar ?? null]; };      // yang ketiga: tinggi sisi luar bila dibedakan
   function lambung(P) {                       // segi banyak cembung terluar
     const Q = P.map((p) => [...p]).sort((a, b) => a[0] - b[0] || a[1] - b[1]), H = [], c = (o_, a, b) => (a[0] - o_[0]) * (b[1] - o_[1]) - (a[1] - o_[1]) * (b[0] - o_[0]);
     for (const q of [Q, [...Q].reverse()]) { const h = []; for (const p of q) { while (h.length > 1 && c(h[h.length - 2], h[h.length - 1], p) <= 0) h.pop(); h.push(p); } H.push(...h.slice(0, -1)); }
@@ -1059,14 +1217,19 @@ export async function createRompi3D(container, options = {}) {
   }
   const regangan = new Map();
   function regang(e) {
-    const j = jenisSaku(e.jenis), [W, H] = ukuranPakai(e), kd = keadaan(e), kunci = [j.id, W, H, kd, e.sudut].join('|'); let R = regangan.get(kunci); if (R) return R;
+    const j = jenisSaku(e.jenis), [W, Hd, HL] = ukuranPakai(e), H = HL == null ? Hd : (Hd + HL) / 2, serong = HL == null ? 0 : (HL - Hd) / W, kd = keadaan(e), kunci = [j.id, W, Hd, HL, kd, e.sudut].join('|'); let R = regangan.get(kunci); if (R) return R;
     const { x: zx = [], y: zb, y0, t: zt, h: h0, naik = 0.5, m } = j.lentur, [W0, H0, T0] = j.dasar, a = (W - W0) / 2, dH = H - H0, zy = kd === 'tanpa' && y0 ? y0 : zb;
     const dT = zt && kd !== 'tanpa' ? jepit(0.286 * dH, -0.8 * (zt[1] - zt[0]), 0.35 * T0) : 0, dB = zy ? dH - dT : 0, g = h0 == null ? 1 : jepit(Math.min(W / W0, H / H0), 0.45, 1.2), hb = (h0 ?? 0) / 100;
     const fx = (x) => { const q = Math.abs(x); let d = 0; for (const [p, r, w] of zx) d += w * ramp((q - p) / (r - p)); return x + Math.sign(x) * a * d; }, gx = (x) => { const q = Math.abs(x); let d = 0; for (const [p, r, w] of zx) d += (w * lereng((q - p) / (r - p))) / (r - p); return Math.max(1, 1 + a * d); };      // bagian yang dipadatkan: arah cahaya tetap, supaya kerutnya tidak menajam
-    const fy = (y) => y - (1 - naik) * dH + (zy ? dB * ramp((y - zy[0]) / (zy[1] - zy[0])) : 0) + (dT ? dT * ramp((y - zt[0]) / (zt[1] - zt[0])) : 0), gy = (y) => Math.max(1, 1 + (zy ? (dB * lereng((y - zy[0]) / (zy[1] - zy[0]))) / (zy[1] - zy[0]) : 0) + (dT ? (dT * lereng((y - zt[0]) / (zt[1] - zt[0]))) / (zt[1] - zt[0]) : 0));
+    const fy = (y, X = 0) => y - (1 - naik) * dH + (zy ? (dB + serong * X) * ramp((y - zy[0]) / (zy[1] - zy[0])) : 0) + (dT ? dT * ramp((y - zt[0]) / (zt[1] - zt[0])) : 0), gy = (y, X = 0) => Math.max(1, 1 + (zy ? ((dB + serong * X) * lereng((y - zy[0]) / (zy[1] - zy[0]))) / (zy[1] - zy[0]) : 0) + (dT ? (dT * lereng((y - zt[0]) / (zt[1] - zt[0]))) / (zt[1] - zt[0]) : 0));
     const putar = m ? (u, v) => [m[0] * u + m[1] * v, m[2] * u + m[3] * v] : (u, v) => [u, v];      // cerminan: kebalikannya dirinya sendiri
-    const titik = (u, v) => { const [x, y] = putar(u, v); return putar(fx(x), fy(y)); }, P = (L) => L.map(([u, v]) => titik(u, v)), jh = Array.isArray(j.jahit) ? j.jahit : j.jahit?.[e.sudut] || [];
-    R = { kunci, W, H, T: kd === 'tanpa' || !T0 ? 0 : T0 + dT, tetap: Math.abs(a) < 1e-6 && Math.abs(dH) < 1e-6, buka: a, g, titik, putar, gx, gy, fh: (h) => (h > hb && g !== 1 ? hb + (h - hb) * g : h), dh: (h) => (h > hb ? g : 1), bentuk: P(j.bentuk[kd]), jahit: jh.map(P), area: j.area?.[kd] ? P(j.area[kd]) : null, lembar: new Map() };
+    // mulut saku yang membuka (lentur.mulut = setengah lebar, setengah tinggi, bukaan; cm): bentuk aslinya diganti bentuk yang sama pada tinggi barunya -> [tambahan tinggi di atas kain (m), kemiringan asli x & y, kemiringan baru x & y]
+    const mu = j.lentur.mulut, mulut = !mu || (Math.abs(dH) < 1e-6 && !serong) ? null : (x, y, X, Y) => {
+      const [w, h, b] = mu, e_ = 1 - Math.min(1, Math.abs(x / w)) ** 3, e1 = (-3 * x * Math.abs(x)) / w ** 3, t = jepit((y + h) / (2 * h), 0, 1), h1 = 2 * h + dB + serong * X, T = jepit((Y + h + (1 - naik) * dH) / h1, 0, 1), g1 = jepit(h1 / (2 * h), 0.5, 1.15), p0 = t ** 1.6, p1 = T ** 1.6, q1 = 1.6 * T ** 0.6;
+      return [(b * e_ * (g1 * p1 - p0)) / 100, b * e1 * p0, (b * e_ * 1.6 * t ** 0.6) / (2 * h), b * ((g1 > 0.5 && g1 < 1.15 ? (serong / (2 * h)) * e_ * p1 : 0) + (g1 * e1 * p1) / gx(x) - (g1 * e_ * q1 * T * serong) / h1), (g1 * b * e_ * q1) / h1];
+    };
+    const titik = (u, v) => { const [x, y] = putar(u, v), X = fx(x); return putar(X, fy(y, X)); }, P = (L) => L.map(([u, v]) => titik(u, v)), jh = Array.isArray(j.jahit) ? j.jahit : j.jahit?.[e.sudut] || [];
+    R = { kunci, W, H: Hd, HL, mulut, serong: (y) => (serong && zy ? serong * ramp((y - zy[0]) / (zy[1] - zy[0])) : 0), T: kd === 'tanpa' || !T0 ? 0 : T0 + dT, tetap: Math.abs(a) < 1e-6 && Math.abs(dH) < 1e-6 && !serong, buka: a, g, titik, putar, gx, gy, fh: (h) => (h > hb && g !== 1 ? hb + (h - hb) * g : h), dh: (h) => (h > hb ? g : 1), bentuk: P(j.bentuk[kd]), jahit: jh.map(P), area: j.area?.[kd] ? P(j.area[kd]) : null, lembar: new Map() };
     R.ruang = R.jahit.length ? lambung([...R.bentuk, ...R.jahit.flat()]) : R.bentuk; if (regangan.size > 60) regangan.delete(regangan.keys().next().value); regangan.set(kunci, R); return R;
   }
   function lembarRegang(nama, R) {            // lembar pustaka pada ukuran R
@@ -1080,7 +1243,8 @@ export async function createRompi3D(container, options = {}) {
     } else for (let i = 0; i < n; i++) {
       const u = B.pos[3 * i] * 100, v = B.pos[3 * i + 1] * 100, h = B.pos[3 * i + 2], p = R.titik(u, v), l = R.titik(B.lok[2 * i] * 100, B.lok[2 * i + 1] * 100), [x, y] = R.putar(u, v), a = R.dh(h);
       pos[3 * i] = p[0] / 100; pos[3 * i + 1] = p[1] / 100; pos[3 * i + 2] = R.fh(h); lok[2 * i] = l[0] / 100; lok[2 * i + 1] = l[1] / 100;
-      const [nx, ny] = R.putar(nrm[3 * i], nrm[3 * i + 1]), q = R.putar((nx * a) / R.gx(x), (ny * a) / R.gy(y)), k = 1 / (Math.hypot(q[0], q[1], nrm[3 * i + 2]) || 1); nrm[3 * i] = q[0] * k; nrm[3 * i + 1] = q[1] * k; nrm[3 * i + 2] *= k;
+      const [X, Y] = R.putar(p[0], p[1]), nz = nrm[3 * i + 2], [z1, ax, ay, bx, by] = R.mulut && !nama.endsWith('-celah') ? R.mulut(x, y, X, Y) : [0, 0, 0, 0, 0]; pos[3 * i + 2] += z1;
+      const [nx, ny] = R.putar(nrm[3 * i], nrm[3 * i + 1]), ry = ((ny + ay * nz) * a) / R.gy(y, X), q = R.putar(((nx + ax * nz) * a) / R.gx(x) - R.serong(y) * ry - bx * nz, ry - by * nz), k = 1 / (Math.hypot(q[0], q[1], nrm[3 * i + 2]) || 1); nrm[3 * i] = q[0] * k; nrm[3 * i + 1] = q[1] * k; nrm[3 * i + 2] *= k;
     }
     Q = { ...B, pos, nrm, lok, st: null }; R.lembar.set(nama, Q); return Q;
   }
@@ -1171,9 +1335,10 @@ export async function createRompi3D(container, options = {}) {
     if (!j.tutup.length) e.tutup = 'tetap'; else if (!j.tutup.includes(e.tutup)) e.tutup = j.tutup_bawaan;
     if (!j.kunci.length) e.kunci = 'tetap'; else if (!j.kunci.includes(e.kunci)) e.kunci = j.kunci_bawaan;
     if (!j.arah.length) e.arah = 'tetap'; else if (!j.arah.includes(e.arah)) e.arah = j.arah[0];
-    const w = Object.entries(e.warna || {}).filter(([k, v]) => WARNA_SAKU.includes(k) && v); e.warna = w.length ? Object.fromEntries(w) : null;
+    const w = Object.entries(e.warna || {}).filter(([k, v]) => WARNA_SAKU.includes(k) && v && (k !== 'saku3' || j.warna_maks > 2)); e.warna = w.length ? Object.fromEntries(w) : null;
     for (const [k, n] of [['lebar', 'lebar_cm'], ['tinggi', 'tinggi_cm']]) { const b = j.batas[k], v = Number(e[k]), v1 = e[k] == null || !b || !Number.isFinite(v) ? null : Math.round(jepit(v, b[0], b[1]) * 10) / 10; e[k] = v1 == null || Math.abs(v1 - j.ukuran[e.ukuran][n]) < 0.049 ? null : v1; }
-    e.lipit = j.lipit ? e.lipit !== false : false; e.pasangan = e.pasangan !== false; return e;
+    { const b = j.sisi_beda ? j.batas.tinggi : null, v = Number(e.tinggiLuar); e.tinggiLuar = e.tinggiLuar == null || !b || !Number.isFinite(v) ? null : Math.round(jepit(v, b[0], b[1]) * 10) / 10; }
+    e.lipit = j.lipit ? e.lipit !== false : false; e.pasangan = e.pasangan !== false; e.sambungan = rapikanSambung(e.sambungan, j.warna_maks); e.ikutPotongan = e.ikutPotongan !== false; return e;
   }
   function muatPustaka(root) {
     const V = new THREE.Vector3(); root.updateMatrixWorld(true);
@@ -1181,6 +1346,7 @@ export async function createRompi3D(container, options = {}) {
       if (!c.isMesh) return; const g = c.geometry, n = g.attributes.position.count, A = (a, k) => { const o_ = new Float32Array(n * k), t = g.attributes[a], f = ['getX', 'getY', 'getZ', 'getW']; for (let i = 0; i < n; i++) for (let e = 0; e < k; e++) o_[i * k + e] = t[f[e]](i); return o_; };
       const pos = A('position', 3); if (c.matrixWorld.determinant() !== 1 || c.matrixWorld.elements[12]) for (let i = 0; i < n; i++) { V.fromArray(pos, 3 * i).applyMatrix4(c.matrixWorld).toArray(pos, 3 * i); }
       const nama = c.name || c.parent.name, ub = pustaka.lembar[nama]; if (ub === undefined) { console.warn('rompi3d: lembar saku tidak dikenal', nama); return; }
+      if (nama === 'bibir-celah') for (let i = 0; i < n; i++) pos[3 * i + 2] += 0.0003;      // mulut saku: di atas kain badan yang cembung
       const uv = A('uv', 2), lok = new Float32Array(n * 2); for (let i = 0; i < n; i++) { lok[2 * i] = (uv[2 * i] - 0.5) * 1.5; lok[2 * i + 1] = (0.5 - uv[2 * i + 1]) * 1.5; }
       const idx = Uint32Array.from(g.index.array), bal = idx.slice(); for (let i = 0; i < bal.length; i += 3) { const t = bal[i]; bal[i] = bal[i + 1]; bal[i + 1] = t; }
       const warna = A('color', 4); lembaran.set(nama, { n, pos, nrm: A('normal', 3), warna, lok, ubin: ub, idx: new THREE.BufferAttribute(idx, 1), bal: new THREE.BufferAttribute(bal, 1), part: (c.material.name || '').split('_')[0], desain: warna[1] > 0.5 });
@@ -1234,7 +1400,7 @@ export async function createRompi3D(container, options = {}) {
   }
   let sigUbin = '';
   function aturUbin(semua) {
-    const U = [], ada = new Set(); for (const e of daftar) { const R = regang(e); for (const [n, s] of jenisSaku(e.jenis).bagian) { const u = pustaka.lembar[n], k = `${e.id}:${u}`; if (u == null || !syarat(e, s) || ada.has(k)) continue; ada.add(k); const [x0, x1, y0, y1] = pustaka.ubin[u].kotak, p = R.titik(x0, y0), q = R.titik(x1, y1), S0 = [Math.min(p[0], q[0]), Math.min(p[1], q[1])]; U.push({ k, u, R, S0, w: Math.abs(q[0] - p[0]) + 1.5, h: Math.abs(q[1] - p[1]) + 1.5 }); } }
+    const U = [], ada = new Set(); for (const e of daftar) { const R = regang(e); for (const [n, s] of jenisSaku(e.jenis).bagian) { const u = pustaka.lembar[n], k = `${e.id}:${u}`; if (u == null || !syarat(e, s) || ada.has(k)) continue; ada.add(k); const [x0, x1, y0, y1] = pustaka.ubin[u].kotak, P = [[x0, y0], [x1, y0], [x1, y1], [x0, y1]].map(([a, b]) => R.titik(a, b)), X = P.map((p) => p[0]), Y = P.map((p) => p[1]), S0 = [Math.min(...X), Math.min(...Y)]; U.push({ k, u, R, S0, w: Math.max(...X) - S0[0] + 1.5, h: Math.max(...Y) - S0[1] + 1.5 }); } }
     const sig = U.map((t) => t.k + t.R.kunci).join(';');
     if (sig !== sigUbin || semua) {
       sigUbin = sig; const T = new Map(); let x = 0, y = 2.5, b = 0; garisSaku.D.fill(99); garisSaku.best.fill(1e9); U.sort((p, q) => q.h - p.h);
@@ -1259,7 +1425,7 @@ export async function createRompi3D(container, options = {}) {
         for (const n of lbr) {
           const B = lembaran.get(n); if (!B) { console.warn('rompi3d: lembar saku tidak ada', n); continue; }
           const g = new THREE.BufferGeometry(), C = B.warna.slice(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(B.n * 3), 3)); g.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(B.n * 3), 3)); g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(B.n * 2), 2));
-          g.setAttribute('uv1', new THREE.BufferAttribute(new Float32Array(B.n * 2), 2)); g.setAttribute('color', new THREE.BufferAttribute(C, 4)); g.setIndex(l.cermin ? B.bal : B.idx); if (B.part !== 'Bis') g.setAttribute('rekat', new THREE.BufferAttribute(new Float32Array(B.n * 4), 4));
+          g.setAttribute('uv1', new THREE.BufferAttribute(new Float32Array(B.n * 2), 2)); g.setAttribute('color', new THREE.BufferAttribute(C, 4)); g.setIndex(l.cermin ? B.bal : B.idx); if (B.part !== 'Bis') { g.setAttribute('rekat', new THREE.BufferAttribute(new Float32Array(B.n * 4), 4)); g.setAttribute('sambung', new THREE.BufferAttribute(new Float32Array(B.n * 4), 4)); }
           const m = new THREE.Mesh(g, mats[B.part].luar); m.name = n; m.castShadow = m.receiveShadow = shadows; Object.assign(m.userData, { part: B.part, outer: B.desain, saku: e.id, cermin: !!q, ubin: B.ubin, regang: R }); w.jala.push(m); grupSaku.add(m); meshes.push(m);
         }
       }
@@ -1268,7 +1434,7 @@ export async function createRompi3D(container, options = {}) {
     });
     for (const [k, w] of wujud) if (!pakai.has(k)) { lepasWujud(w); wujud.delete(k); kotor.push(k); }
     for (const [k, m] of bahanSaku) if (!m.userData.dipakai) { m.dispose(); bahanSaku.delete(k); }
-    aturUbin(semua);
+    aturUbin(semua); aturSambung(); aturShaderPot();
     // jahitan kantong yang tembus ke badan (saku ritsleting, bobok, miring)
     const gr = garisDepan().concat(garisCelah(), garisMendatar(), garisBelahan(), letakBaru.flatMap(([e, l]) => regang(e).jahit.map((j) => j.flatMap(([u, v]) => [l.X(u / 100, v / 100), l.Y(u / 100, v / 100)])))), sg = kunciDepan() + (LD ? kerah.id + getTinggiKerah() : '') + sigCelah + sigPundak + JSON.stringify(gr.map((g) => [...g.slice(0, 6), g[g.length >> 2 << 1], g[(g.length >> 2 << 1) + 1], ...g.slice(-2)].map((v) => +v.toFixed(2))));
     if (sg !== sigGaris || semua) { sigGaris = sg; garisBadan.D.set(garisAsal.D); garisBadan.best.set(garisAsal.best); const td = tapakDepan(); if (td) { kosongkanGaris(td.kiri); if (td.kanan) kosongkanGaris(td.kanan); } for (const g of gr) tambahGaris(garisBadan, g); garisBadan.tex.needsUpdate = true; }
@@ -1284,7 +1450,7 @@ export async function createRompi3D(container, options = {}) {
   // saku yang menutupi titik badan ini: kursor di celah lipit saku mengenai badan di baliknya, tetapi tetap dihitung mengenai sakunya
   function sakuDi(pola, x, y) { for (const e of daftar) { const L = sisiSisi(e); for (let q = 0; q < L.length; q++) { if (L[q].pola !== pola) continue; const P = tapak(e, L[q]); let t = 0; for (let i = 0; i < P.length; i++) { const [a, b] = P[i], [c, d] = P[(i + 1) % P.length]; t += Math.sign((c - a) * (y - b) - (d - b) * (x - a)); } if (Math.abs(t) === P.length) return { id: e.id, cermin: !!q }; } } return null; }
   const letakSemua = () => daftar.flatMap((e) => sisiSisi(e).map((l) => [e, l]));
-  const salin = (e) => ({ ...e, warna: e.warna && { ...e.warna } }), getSaku = () => daftar.map(salin);
+  const salin = (e) => ({ ...e, warna: e.warna && { ...e.warna }, sambungan: e.sambungan && Object.fromEntries(Object.entries(e.sambungan).map(([k, v]) => [k, { ...v }])) }), getSaku = () => daftar.map(salin);
   // seluruh susunan sekaligus; null = susunan awal rompi
   function setSaku(list) { daftar.length = 0; for (const e of list || info.saku.bawaan) daftar.push(rapikan({ ...e, id: e.id ?? ++nomorSaku })); nomorSaku = Math.max(nomorSaku, 0, ...daftar.map((e) => +e.id || 0)); asalBis.clear(); if (!list) sesuaikanSaku(); terapkanSaku(); return getSaku(); }
   // tanpa x, y: dicarikan tempat kosong (dada, tengah, bawah, punggung). Kembali id, atau null bila tidak ada tempat
@@ -1294,18 +1460,19 @@ export async function createRompi3D(container, options = {}) {
     for (const jauh of [1.6, 6]) for (const t of info.saku.tempat) for (const u of opt.ukuran ? [opt.ukuran] : [undefined, 'kecil']) { const h = coba(rapikan({ ...opt, id, pola: t.pola, x: t.x, y: t.y, ukuran: u }), jauh); if (h != null) return h; }
     return null;
   }
-  // ganti jenis / sudut / tutup / kunci / arah / ukuran / lebar / tinggi / lipit / warna / sisi ('kiri' | 'kanan' | 'keduanya'). lebar: null, tinggi: null = kembali ke ukuran normal. warna: { saku: '#..' } menambah, { saku: null } atau null = ikut warna umum lagi.
+  // ganti jenis / sudut / tutup / kunci / arah / ukuran / lebar / tinggi / tinggiLuar / lipit / warna / sambungan / ikutPotongan / sisi ('kiri' | 'kanan' | 'keduanya'). lebar: null, tinggi: null = kembali ke ukuran normal; tinggiLuar: null = kedua sisinya sama tinggi lagi. warna: { saku: '#..' } menambah, { saku: null } atau null = ikut warna umum lagi.
+  // sambungan: { saku: { letak, miring } } menambah juga; warna kedua dilepas dengan warna: { saku2: null }, warna ketiga dengan { saku3: null }.
   // Bila tidak muat di tempatnya, digeser ke tempat sah terdekat; lebar & tinggi berhenti di ukuran terbesar yang masih muat. false = tidak ada tempat (tidak diubah)
   function ubahSaku(id, opt = {}) {
-    const e = daftar.find((d) => d.id === id); if (!e) return false; const { sisi, ...lain } = opt, b = { ...e, ...lain, id }, ganti = opt.jenis && opt.jenis !== e.jenis; if (opt.warna) b.warna = { ...e.warna, ...opt.warna };
-    if (ganti) { if (!opt.tutup) b.tutup = null; if (!opt.kunci) b.kunci = null; if (!opt.sudut) b.sudut = null; } if (ganti || opt.ukuran) { b.lebar = opt.lebar ?? null; b.tinggi = opt.tinggi ?? null; }
+    const e = daftar.find((d) => d.id === id); if (!e) return false; const { sisi, ...lain } = opt, b = { ...e, ...lain, id }, ganti = opt.jenis && opt.jenis !== e.jenis; if (opt.warna) b.warna = { ...e.warna, ...opt.warna }; if (opt.sambungan) b.sambungan = Object.fromEntries(Object.keys(SAMBUNG).filter((k) => e.sambungan?.[k] || opt.sambungan[k]).map((k) => [k, { ...e.sambungan?.[k], ...opt.sambungan[k] }]));
+    if (ganti) { if (!opt.tutup) b.tutup = null; if (!opt.kunci) b.kunci = null; if (!opt.sudut) b.sudut = null; } if (ganti || opt.ukuran) { b.lebar = opt.lebar ?? null; b.tinggi = opt.tinggi ?? null; b.tinggiLuar = opt.tinggiLuar ?? null; }
     if (sisi === 'keduanya') b.pasangan = true;
     else if (sisi) { const s = kiriKanan(b), t = tengahPola('belakang'); b.pasangan = false; if (s === 'tengah') b.x = t + (sisi === 'kanan' ? 12 : -12); else if (s !== sisi) Object.assign(b, seberang(b)); }
-    rapikan(b); if (Object.keys(opt).every((k) => k === 'warna' || k === 'kunci')) { Object.assign(e, b); terapkanSaku(); return true; }      // letaknya tidak berubah
-    const bebas = !ganti && !sisi && !opt.ukuran && (opt.lebar != null || opt.tinggi != null), ketat = bebas && adaBis() && denganBis(() => sah(e, tapakLain(e)));
+    rapikan(b); if (Object.keys(opt).every((k) => ['warna', 'kunci', 'sambungan', 'ikutPotongan'].includes(k))) { Object.assign(e, b); terapkanSaku(); return true; }      // letaknya tidak berubah
+    const bebas = !ganti && !sisi && !opt.ukuran && (opt.lebar != null || opt.tinggi != null || opt.tinggiLuar != null), ketat = bebas && adaBis() && denganBis(() => sah(e, tapakLain(e)));
     if (bebas) {                               // penggeser ukuran: tumbuh sampai mentok
       let p = cariTempat(b, 2.5, ketat);
-      if (!p) { const [w0, h0] = ukuranPakai(e), [w1, h1] = ukuranPakai(b); let lo = 0, hi = 1, baik = null; for (let q = 0; q < 6; q++) { const t = 0.5 * (lo + hi), c = rapikan({ ...b, lebar: w0 + (w1 - w0) * t, tinggi: h0 + (h1 - h0) * t }), z = cariTempat(c, 2.5, ketat); if (z) { baik = [c, z]; lo = t; } else hi = t; } if (!baik) return false; Object.assign(b, baik[0]); p = baik[1]; }
+      if (!p) { const [w0, h0, l0] = ukuranPakai(e), [w1, h1, l1] = ukuranPakai(b); let lo = 0, hi = 1, baik = null; for (let q = 0; q < 6; q++) { const t = 0.5 * (lo + hi), c = rapikan({ ...b, lebar: w0 + (w1 - w0) * t, tinggi: h0 + (h1 - h0) * t, tinggiLuar: l1 == null ? null : (l0 ?? h0) + (l1 - (l0 ?? h0)) * t }), z = cariTempat(c, 2.5, ketat); if (z) { baik = [c, z]; lo = t; } else hi = t; } if (!baik) return false; Object.assign(b, baik[0]); p = baik[1]; }
       Object.assign(e, b, p); terapkanSaku(); return true;
     }
     let p = cariTempat(b, 14); if (!p && opt.arah && b.arah !== 'tetap') { const [w0] = ukuranPakai(b), m = Math.max(10, jenisSaku(b.jenis).batas.lebar[0]); for (let w = Math.floor(w0) - 1; !p && w >= m; w--) { const c = rapikan({ ...b, lebar: w }); p = cariTempat(c, 14); if (p) Object.assign(b, c); } }      // arah ritsleting diganti: dipendekkan bila tidak ada ruang sepanjang itu
@@ -1313,9 +1480,10 @@ export async function createRompi3D(container, options = {}) {
     Object.assign(e, b, p); terapkanSaku(); return true;
   }
   // ukuran yang dipakai (cm): tinggi termasuk tutup; tampak = tinggi badan saku yang terlihat bila tanpa tutup; batas = [terkecil, terbesar] atau null bila tidak bisa diatur
+  // sisiBeda = tinggi kedua sisinya boleh dibedakan; tinggiLuar = tinggi sisi luarnya (null = sama); sisiLuar = di mana sisi luar saku ini bila sakunya dilihat dari depan: 'kiri' | 'kanan'
   function ukuranSaku(id) {
     const e = daftar.find((d) => d.id === id); if (!e) return null; const j = jenisSaku(e.jenis), n = ukuranNormal(e), R = regang(e), kurang = e.tutup === 'tanpa' ? j.tanpa_kurang || 0 : 0;
-    return { lebar: R.W, tinggi: R.H, tampak: Math.round((R.H - kurang) * 10) / 10, kurang, tutup: Math.round(R.T * 10) / 10, normal: { lebar: n.lebar_cm, tinggi: n.tinggi_cm }, khusus: e.lebar != null || e.tinggi != null, batas: j.batas };
+    return { lebar: R.W, tinggi: R.H, tampak: Math.round((R.H - kurang) * 10) / 10, kurang, tutup: Math.round(R.T * 10) / 10, normal: { lebar: n.lebar_cm, tinggi: n.tinggi_cm }, khusus: e.lebar != null || e.tinggi != null || (e.tinggiLuar != null && e.tinggiLuar !== n.tinggi_cm), batas: j.batas, tinggiLuar: e.tinggiLuar, sisiBeda: !!j.sisi_beda, sisiLuar: letakkan(e).cermin ? 'kiri' : 'kanan' };
   }
   // pindahkan pusat saku; { cermin: true } = x, y milik sisi pasangannya. Kembali letak yang dipakai (tempat sah terdekat) atau null
   function geserSaku(id, { pola, x, y, cermin = false }) {
@@ -1326,7 +1494,7 @@ export async function createRompi3D(container, options = {}) {
   }
   function hapusSaku(id) { if (id === 'ventilasi') return setVentilasi({ jenis: 'tanpa' }); if (cariPita(id)) return hapusPita(id); const i = daftar.findIndex((d) => d.id === id); if (i < 0) return false; daftar.splice(i, 1); terapkanSaku(); return true; }
   // letak tiap sisi di kanvas: pusat, sudut (derajat, searah jarum jam di kanvas), tapak (cm)
-  function letakSaku(id) { if (id === 'ventilasi') return letakCelah(); if (id === 'belahan') return letakBelahan(); if (id === 'depan') return letakDepan(); if (id === 'kupluk') return letakKupluk(); if (cariPita(id)) return letakPita(id); const e = daftar.find((d) => d.id === id); return e ? sisiSisi(e).map((l, q) => ({ pola: l.pola, x: l.x, y: l.y, sudut: (-l.dasar * 180) / Math.PI, cermin: !!q, tapak: tapak(e, l), ruang: ruang(e, l) })) : []; }
+  function letakSaku(id) { if (id === 'ventilasi') return letakCelah(); if (id === 'belahan') return letakBelahan(); if (id === 'depan') return letakDepan(); if (id === 'kupluk') return letakKupluk(); if (cariPita(id)) return letakPita(id); const e = daftar.find((d) => d.id === id); return e ? sisiSisi(e).map((l, q) => ({ pola: l.pola, x: l.x, y: l.y, sudut: (-l.dasar * 180) / Math.PI, cermin: !!q, tapak: tapak(e, l), ruang: ruang(e, l), ...sambunganKanvas(e, l) })) : []; }      // sambungan: { saku: [[x, y], [x, y]], saku3: …, tutup: … } = garis sambungan warnanya; ukur: { saku: [{ tepi, cm }, { tepi, cm }], … } = kedua ujungnya untuk penjahit; potongan: [{ kunci, warna, poly, lebarCm, tinggiCm }] = kain bagian yang berwarna lebih dari satu
   const kiriKanan = (l) => (l.pola === 'depan_kiri' ? 'kiri' : l.pola === 'depan_kanan' ? 'kanan' : l.x > tengahPola('belakang') + 1 ? 'kanan' : l.x < tengahPola('belakang') - 1 ? 'kiri' : 'tengah');
   // area cetak yang sedang tersedia: badan saku yang tampil + area badan yang tidak tertutup saku
   function getAreaCetak() {
@@ -1405,14 +1573,14 @@ export async function createRompi3D(container, options = {}) {
   const getBis = () => ({ ...bis, letak: { ...bis.letak }, lebarKerahCm: Math.min(bis.lebarCm, ...(jalurTinggi?.jalur.map((j) => j.lebar_maks_cm ?? 9) || [])) });      // lebarKerahCm = lebar di kerah tinggi yang direndahkan
   // bahan pita (nilon tenun bergaris melintang / kain reflektif / nilon bergaris reflektif / bis kain twill seperti badan rompi, dilipat dan dijahit di kedua sisi). pt = entri pita melintang, null = reflektif di tepi & tutup saku
   function matBis(pt = null) {
-    const [eb, et] = pt ? tepiPita(pt) : [0, 0], uJenis = { value: pt ? { reflektif: 1, garis: 2, kain: 3 }[pt.bahan] || 0 : 1 }, uTepi = { value: new THREE.Vector2(eb * 10, et * 10) }, uNeon = { value: new THREE.Color(pt ? warnaTepi(pt.tepi.warna) : '#ff5a14') };
+    const [eb, et] = pt ? tepiPita(pt) : [0, 0], uJenis = { value: pt ? { reflektif: 1, garis: 2, kain: 3 }[pt.bahan] || 0 : 1 }, uTepi = { value: new THREE.Vector2(eb * 10, et * 10) }, uNeon = { value: new THREE.Color(pt ? warnaTepi(pt.tepi.warna) : '#ff5a14') }, w2 = pt?.bahan === 'kain' && pt.warna2 ? new THREE.Color(pt.warna2) : null, uDua = { value: w2 ? new THREE.Vector4(w2.r, w2.g, w2.b, 1) : new THREE.Vector4(1, 1, 1, 0) };
     const m = new THREE.MeshStandardMaterial({ color: pt ? pt.warna : '#26272a', roughness: pt?.bahan === 'kain' ? 0.94 : 0.62, metalness: 0, vertexColors: true, side: THREE.DoubleSide }); m.name = pt ? 'Pita_Luar' : 'Bis_Luar'; if (pt) m.defines = { ...(m.defines || {}), ROMPI_PITA: '', USE_UV: '' };
     m.onBeforeCompile = (sh) => {
-      Object.assign(sh.uniforms, { uBisJenis: uJenis, uTepi, uNeon, uTutup: shared.uTutup, uRefNight: shared.uRefNight, uGrainMap: shared.uGrainMap, uGrainRep: shared.uGrainRep, uGrain: shared.uGrain, uFiberFloor: shared.uFiberFloor, uKain: shared.uKain, uKainRata: shared.uKainRata, uDetailMap: shared.uDetailMap, uDetailRepeat: shared.uDetailRepeat });
+      Object.assign(sh.uniforms, { uDua, uBisJenis: uJenis, uTepi, uNeon, uTutup: shared.uTutup, uRefNight: shared.uRefNight, uGrainMap: shared.uGrainMap, uGrainRep: shared.uGrainRep, uGrain: shared.uGrain, uFiberFloor: shared.uFiberFloor, uKain: shared.uKain, uKainRata: shared.uKainRata, uDetailMap: shared.uDetailMap, uDetailRepeat: shared.uDetailRepeat });
       sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec2 uv1;\nvarying vec2 vPita;\n#ifdef ROMPI_PITA\nvarying vec2 vPola;\n#endif').replace('#include <begin_vertex>', '#include <begin_vertex>\n\tvPita = uv1;\n#ifdef ROMPI_PITA\n\tvPola = uv;\n#endif');
       sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
 #ifdef ROMPI_PITA
-varying vec2 vPola; uniform sampler2D uTutup;	// uTutup: daerah yang tertutup saku
+varying vec2 vPola; uniform sampler2D uTutup; uniform vec4 uDua;	// uTutup: daerah yang tertutup saku; uDua: warna kedua bis kain (a = 1: dipakai). vColor.b = mm dari sambungan dua warnanya, + = warna kedua
 uniform sampler2D uGrainMap; uniform vec2 uGrainRep; uniform float uGrain; uniform float uFiberFloor;
 uniform float uKain; uniform vec2 uKainRata; uniform sampler2D uDetailMap; uniform float uDetailRepeat; vec4 kTenun = vec4( 0.5, 0.5, 0.0, 0.0 );	// uKain = 1: bis kain dari ripstop
 	// kain ripstop: warna c dengan benang tebal (t.b) dan alur gelapnya (t.a); rata-ratanya tetap c. Seperti kain aslinya, garisnya tampak lebih terang di warna gelap & sedang (g = 1), lebih gelap di warna terang.
@@ -1447,7 +1615,9 @@ float tinggiP( vec2 q, float W, float kr ) {	// tinggi (mm): rusuk tenun melinta
         .replace('#include <color_fragment>', `float pW = vColor.g * 50.0, pfj = max( length( dFdx( vPita ) ), length( dFdy( vPita ) ) ), pDekat = 1.0 - smoothstep( 0.30, 0.75, pfj ), pfw = max( fwidth( vPita.y ), 0.05 );	// turunan layar selalu dihitung di luar if (GPU iPad)
 #ifdef ROMPI_PITA
 	kTenun = texture2D( uDetailMap, ( vPita + vec2( 0.0, 1.4 ) ) * ( uDetailRepeat / 1500.0 ) );
+	vec2 pJd = vec2( dFdx( vColor.b ), dFdy( vColor.b ) ); float pJs = clamp( 0.7 * length( pJd ), 0.05, 3.0 ), pJ = abs( vColor.b );
 	if ( texture2D( uTutup, vPola ).r > 0.5 ) discard;	// tertutup saku
+	diffuseColor.rgb = mix( diffuseColor.rgb, uDua.rgb, uDua.a * smoothstep( - pJs, pJs, vColor.b ) );
 #endif
 	{
 		kRef = refDi( vPita.y, pW, pfw ); kNeon = uBisJenis > 0.5 && uBisJenis < 1.5 ? 1.0 - kRef : 0.0; float rs = 0.5 + 0.5 * cos( 6.2831853 * vPita.x / 1.2 ), d = benangP( vPita, pW ), bn = ( 1.0 - smoothstep( 0.30, 0.40 + 0.5 * pfj, d ) ) * pDekat;
@@ -1465,6 +1635,9 @@ float tinggiP( vec2 q, float W, float kr ) {	// tinggi (mm): rusuk tenun melinta
 		diffuseColor.rgb = mix( diffuseColor.rgb, mix( diffuseColor.rgb, vec3( dot( diffuseColor.rgb, vec3( 0.3333 ) ) ), uBisJenis > 2.5 ? 0.12 : 0.3 ) * mix( uBisJenis > 2.5 ? 1.35 : 1.7, 0.8, smoothstep( 0.02, 0.5, diffuseColor.g ) ) + 0.012, bn );
 		diffuseColor.rgb *= 1.0 - 0.28 * ( 1.0 - smoothstep( 0.35, 0.85, d ) ) * ( 1.0 - bn ) * pDekat;
 		diffuseColor.rgb *= mix( 1.0, vColor.r, 0.75 );
+#ifdef ROMPI_PITA
+		diffuseColor.rgb *= 1.0 - uDua.a * ( 1.0 - ( 1.0 - ( 0.46 * exp( - pJ * pJ / 0.10 ) + 0.10 * exp( - pJ * pJ / 1.4 ) ) * pDekat ) * ( 1.0 - 0.26 * ( 1.0 - pDekat ) * ( 1.0 - smoothstep( 0.35 + 0.4 * pfj, 0.5 + 0.9 * pfj, pJ ) ) * clamp( 1.1 / ( 0.4 + pfj ), 0.0, 1.0 ) ) );	// parit sambungan dua warna
+#endif
 	}`)
         .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n\troughnessFactor = mix( mix( 0.92, roughnessFactor, pDekat ), 0.5, kRef );      // dari jauh rusuk tenunnya melebur: kilapnya menyebar')
         .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
@@ -1475,7 +1648,11 @@ float tinggiP( vec2 q, float W, float kr ) {	// tinggi (mm): rusuk tenun melinta
 		if ( uBisJenis > 2.5 ) { vec2 kt = kTenun.xy * 2.0 - 1.0; gr += vec2( - kt.x, kt.y ) * ( 0.5 * uKain / sqrt( max( 1.0 - dot( kt, kt ), 0.05 ) ) ); }	// anyaman ripstop
 #endif
 		vec3 sx = pSx, sy = pSy, r1 = cross( sy, normal ), r2 = cross( normal, sx ); float dt = dot( sx, r1 ) * faceDirection;
-		vec2 dh = vec2( dot( gr, pVx ), dot( gr, pVy ) ); normal = normalize( abs( dt ) * normal - sign( dt ) * ( dh.x * r1 + dh.y * r2 ) );
+		vec2 dh = vec2( dot( gr, pVx ), dot( gr, pVy ) );
+#ifdef ROMPI_PITA
+		dh += pJd * ( uDua.a * 1.9 * vColor.b * exp( - pJ * pJ / 0.32 ) * pDekat );
+#endif
+		normal = normalize( abs( dt ) * normal - sign( dt ) * ( dh.x * r1 + dh.y * r2 ) );
 	}`)
         .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
 	reflectedLight.directDiffuse += kRef * vec3( 0.93, 0.95, 0.98 ) * pow( saturate( dot( normal, normalize( vViewPosition ) ) ), 3.0 ) * mix( 0.1, 2.6, uRefNight );
@@ -1946,7 +2123,8 @@ float tinggiP( vec2 q, float W, float kr ) {	// tinggi (mm): rusuk tenun melinta
     for (let y = E.yh + 1; y > y0; y -= 0.5) if (e0(y) < -0.2) A.push([E.XR(e0(y) + 0.12, y), y]); if (A.length) isi_([...A, [E.XR(-0.1, A[A.length - 1][1]), A[A.length - 1][1]], [E.XR(-0.1, E.yh + 1), E.yh + 1]]); x.shadowBlur = 0.25 * k * 2; x.shadowColor = x.fillStyle = 'rgb(95,0,0)'; isi_([[E.XL(s1 - 0.1, y0), y0], [E.XL(s1 - 0.1, E.yh + 1), E.yh + 1], [E.XL(0.4, E.yh + 1), E.yh + 1], [E.XL(0.4, y0), y0]]); x.globalCompositeOperation = 'source-over';
   }
   function terapkanDepan() {
-    bangunDepan(); rapikanSemuaPita(); if (daftar.length) sesuaikanSakuKerah(); bangunCelah(); terapkanSaku(); gambarBayang(letakSemua()); bangunBis(true); bangunPita(true); if (fx.relief.length) updateDesign(); else requestRender();
+    const rancang = potong.siap && potong.peta ? rancangAsal() : null; potong.diam = true;
+    bangunDepan(); rapikanSemuaPita(); if (daftar.length) sesuaikanSakuKerah(); bangunCelah(); terapkanSaku(); gambarBayang(letakSemua()); bangunBis(true); bangunPita(true); potong.diam = false; polaBerubah(rancang); segarkanTanda(); if (fx.relief.length) updateDesign(); else requestRender();
   }
   // Semua kunci boleh sebagian: { tutup: 'ritsleting' | 'kancing', kancing: 'kancing' | 'besi', penutup: true | false, warna: { kancing: hex | null, besi: hex | null } | null }
   function setDepan(opt = {}) {
@@ -2395,7 +2573,7 @@ float tinggiP( vec2 q, float W, float kr ) {	// tinggi (mm): rusuk tenun melinta
   function aturPundak(C) {
     const sig = JSON.stringify([kerah.id, kunciDepan(), ...Object.values(seams).map((s) => s.on && s.heightCm), seams.belakang.on && C && [C.k, C.y0, C.D, C.W]]); if (sig === sigPundak) return; const dulu = pundak.depan || pundak.belakang; sigPundak = sig; pundak = ukurGaris(C); if (!dulu && !pundak.depan && !pundak.belakang) return;
     for (const sisi in GP) { const h = pundak[sisi]; for (const pn of GP[sisi].pola) { const r = rectPola(pn); for (let i = Math.floor((r[0] - (LD && pn === 'depan_kiri' ? 0 : 1)) / DX); i <= Math.ceil((r[0] + r[2] + 1) / DX); i++) { const x = (i + 0.5) * DX; dataAtas[4 * i] = h ? h.Y(pn, x) : -999; dataAtas[4 * i + 3] = h?.menyatu && Math.abs(x - C.cx) < C.W + 1 ? 20 : 0; } } }
-    texAtas.needsUpdate = true; shared.uAtasLeher.value = pundak.belakang ? 1 : 0;
+    texAtas.needsUpdate = true; shared.uAtasLeher.value = pundak.belakang ? 1 : 0; if (potong.siap && !potong.diam) jahitanBerubah();      // garis jahitan badan ikut membatasi potongan warna
   }
   const atasDi = (x, y) => { const i = 4 * jepit(Math.floor(x / DX), 0, NX - 1); return y < 120 && dataAtas[i] > -900 && y < dataAtas[i] ? (x > 63 ? 'BadanAtasBelakang' : 'BadanAtasDepan') : null; };      // titik kanvas (cm) di atas garis?
   const sisiGaris = (sisi) => ({ punggung: 'belakang', depan_kiri: 'depan', depan_kanan: 'depan' })[sisi] || sisi, warnaAtas = () => Object.values(seams).find((s) => s.on && s.color)?.color;
@@ -2417,6 +2595,7 @@ float tinggiP( vec2 q, float W, float kr ) {	// tinggi (mm): rusuk tenun melinta
     if (IKUT_BADAN.includes(part)) { if (hex) sendiri.add(part); else { sendiri.delete(part); hex = (IKUT_ATAS.includes(part) && warnaAtas()) || colors.Badan; } }
     warnai(part, hex);
     if (part === 'Badan') for (const p of IKUT_BADAN) if (!sendiri.has(p)) warnai(p, hex);
+    if (part === 'Badan' || KAIN_SAKU.includes(part)) warnaSakuUmum();
   }
   // satu bahan: dipakai bersama atau salinan milik satu saku (lihat bahanUntuk)
   const buatBahan = (part) => (FABRIC_PARTS.includes(part) ? makeMat(part, 'Luar') : part === 'Ritsleting' || part === 'Gigi' ? matRits(`${part}_Luar`, mats[part].luar.roughness) : mats[part].luar.clone());
@@ -2447,9 +2626,10 @@ float tinggiP( vec2 q, float W, float kr ) {	// tinggi (mm): rusuk tenun melinta
     const k = KERAH.find((x) => x.id === id); if (!k) return false; if (k === kerah) return true;
     const giliran = ++gantiKe, [g, n, img, pm, tp] = await Promise.all([muatGlb(k), loadTex(k.jahitan_normal), loadImg(k.masker_pola), muatPermukaan(k), muatTepi(k), kunciTinggi(k) && muatTinggi(k), kupluk.on && muatKupluk(k)]);
     if (kunciTinggi(k)) await muatTinggi(k); if (kupluk.on) await muatKupluk(k); if (giliran !== gantiKe) return false;                                      // sudah ada pilihan yang lebih baru
+    const rancang = potong.siap && potong.peta ? rancangAsal() : null; potong.diam = true;      // potongan warna dipasang lagi di pola kerah yang baru
     kerah = k; pasang(g.scene); permukaan = pm; tepi = tp; maskImg = img; const lama = stitchN; stitchN = n;
     for (const m of [...Object.values(mats).map((q) => q.luar), ...bahanSaku.values()]) if (m.normalMap === lama) m.normalMap = n;
-    lama.dispose(); siapkanGarisBadan(k); pasangTinggi(); bangunLidah(); bangunKupluk(); bangunDepan(); bangunBelahan(); rapikanSemuaPita(); sesuaikanSakuKerah(); bangunCelah(true); terapkanSaku(true); bangunBis(true); bangunPita(true); return true;
+    lama.dispose(); siapkanGarisBadan(k); pasangTinggi(); bangunLidah(); bangunKupluk(); bangunDepan(); bangunBelahan(); rapikanSemuaPita(); sesuaikanSakuKerah(); bangunCelah(true); terapkanSaku(true); bangunBis(true); bangunPita(true); potong.diam = false; polaBerubah(rancang); segarkanTanda(); return true;
   }
   const getKerah = () => kerah.id;
   function aturLabel(t) {
@@ -2682,32 +2862,34 @@ float tinggiP( vec2 q, float W, float kr ) {	// tinggi (mm): rusuk tenun melinta
     const hit = ray.intersectObjects(meshes.filter((m) => tampil(m) && !(badan && m.userData.saku != null)), false)[0];
     if (!hit || !hit.uv || (hit.object.userData.saku == null && (!hit.object.userData.outer || hit.object.userData.part !== 'Badan'))) return null;
     const xCm = hit.uv.x * S, yCm = hit.uv.y * S;
-    const vent = hit.object.userData.saku == null && !badan ? ventDi(xCm, yCm) : null; if (vent) return { u: hit.uv.x, v: hit.uv.y, xCm, yCm, part: 'Ventilasi', colorPart: 'Badan', pola: panelAt(xCm, yCm), point: hit.point, ...vent };      // tepi celah ventilasi
+    const vent = hit.object.userData.saku == null && !badan ? ventDi(xCm, yCm) : null; if (vent) return { u: hit.uv.x, v: hit.uv.y, xCm, yCm, part: 'Ventilasi', colorPart: 'Badan', pola: panelAt(xCm, yCm), point: hit.point, potongan: potonganDi(xCm, yCm), ...vent };      // tepi celah ventilasi
     const pola = panelAt(xCm, yCm), celahSaku = !badan && hit.object.userData.saku == null ? sakuDi(pola, xCm, yCm) : null, part = celahSaku ? 'Saku' : hit.object.userData.part;
-    return { u: hit.uv.x, v: hit.uv.y, xCm, yCm, part, colorPart: (part === 'Badan' && atasDi(xCm, yCm)) || part, pola, point: hit.point, saku: hit.object.userData.saku ?? celahSaku?.id ?? null, cermin: !!(celahSaku || hit.object.userData).cermin };      // colorPart: bagian warna di titik itu (badan atas bila di atas garis jahitan)
+    return { u: hit.uv.x, v: hit.uv.y, xCm, yCm, part, colorPart: (part === 'Badan' && atasDi(xCm, yCm)) || part, pola, point: hit.point, saku: hit.object.userData.saku ?? celahSaku?.id ?? null, cermin: !!(celahSaku || hit.object.userData).cermin, potongan: hit.object.userData.saku != null && !hit.object.material.userData.uPotIkut?.value ? null : potonganDi(xCm, yCm) };      // colorPart: bagian warna di titik itu (badan atas bila di atas garis jahitan); potongan: nomor potongan warna (null = belum ada garis potong)
   }
   function screenshot({ scale = 2, type = 'image/png' } = {}) {
+    const bertanda = tanda.visible; tanda.visible = false; aturShaderPot(true);      // garis bantu alat potong tidak ikut difoto
     const w = container.clientWidth, h = container.clientHeight, pr = renderer.getPixelRatio();
     renderer.setPixelRatio(Math.min(4, pr * scale)); renderer.setSize(w, h, false);
     syncLights(); renderer.render(scene, camera);
     const data = renderer.domElement.toDataURL(type);
-    renderer.setPixelRatio(pr); renderer.setSize(w, h, false); requestRender();
+    renderer.setPixelRatio(pr); renderer.setSize(w, h, false); tanda.visible = bertanda; requestRender();
     return data;
   }
   function dispose() {
     goyang?.lepas(); goyang = null;
-    clearTimeout(tPita); for (const q of pemanas.children) q.material.dispose();
+    clearTimeout(tPita); clearTimeout(tPot); for (const q of pemanas.children) q.material.dispose(); cancelAnimationFrame(alat.rangka); shaderPot.buang = true; for (const c of shaderPot.contoh) c.dispose(); for (const [n, f] of PENDENGAR) container.removeEventListener(n, f, true); tanda.geometry.dispose(); matTanda.dispose(); klik.rt?.dispose(); for (const m of bahanKlik) m.dispose();
     renderer.setAnimationLoop(null); ro.disconnect(); controls.dispose();
     scene.traverse((c) => { if (c.isMesh) c.geometry.dispose(); });
     for (const m of Object.values(mats)) { m.luar.dispose(); m.dalam?.dispose(); } for (const m of bahanSaku.values()) m.dispose();
-    [stitchN, texAtas, weaveN, weaveInN, garisBadan.tex, garisSaku.tex, bayangTex, grainTex, designTex, fx.texA, fx.texB, labelTex, scene.environment, ...[...tenunKotak.values()].map((t) => t.tex)].forEach((t) => t?.dispose());
+    [stitchN, texAtas, weaveN, weaveInN, shared.uPotong.value, shared.uPeta.value, garisBadan.tex, garisSaku.tex, bayangTex, grainTex, designTex, fx.texA, fx.texB, labelTex, scene.environment, ...[...tenunKotak.values()].map((t) => t.tex)].forEach((t) => t?.dispose());
     labelMesh?.material.dispose(); btnHole.dispose(); mkSkin.dispose(); mkSteel.dispose();
     pmrem.dispose(); renderer.dispose(); renderer.domElement.remove();
   }
 
   // --- pita: pita kain sungguhan (3D) yang dijahit melintang di badan sebelum saku, jadi lewat di bawah saku ---
   // Satu entri = { id 'p_..', bahan: 'nilon' | 'garis' (nilon bergaris reflektif) | 'reflektif' | 'kain' (bis kain), arah: 'mendatar' | 'tegak' (reflektif & kain), tinggi (mendatar: cm dari ujung bawah rompi ke tengah pita),
-  //   x (tegak: cm dari garis tengah ke tengah pita di bahu, boleh sampai tepi bahu; selalu sepasang kiri & kanan), panjangCm (tegak: dari atas ke bawah, null = sampai ujung bawah), sisi: 'keduanya' | 'depan' | 'belakang', lebarCm, warna (nilon & kain), tepi: { posisi, warna, lebarCm } (reflektif) }
+  //   x (tegak: cm dari garis tengah ke tengah pita di bahu, boleh sampai tepi bahu; selalu sepasang kiri & kanan), panjangCm (tegak: dari atas ke bawah, null = sampai ujung bawah), sisi: 'keduanya' | 'depan' | 'belakang', lebarCm, warna (nilon & kain),
+  //   warna2 (bis kain saja: warna kedua, tanpa itu satu warna) & sambungan: { letak (mendatar: 0..100 % dari kiri ke kanan gambar badan depan; tegak: 0..100 % dari bawah ke atas), miring (-75..75 derajat, 0 = tegak lurus bisnya, + = condong seperti "/"), cermin (mendatar: tercermin di kiri & kanan) }, tepi: { posisi, warna, lebarCm } (reflektif) }
   const PITA = info.pita, daftarPita = [], wujudPita = new Map(), grupPita = new THREE.Group(); grupPita.name = 'Pita'; model.add(grupPita); let nomorPita = 0, acuan = null, sigPita = '[]';
   const TEBAL_PITA = { nilon: 0.0012, garis: 0.0012, reflektif: 0.0008, kain: 0.0011 }, warnaTepi = (id) => (REFLECTIVE.edgeColors.find((c) => c.id === id) || REFLECTIVE.edgeColors[0]).hex;
   const PANEL_PITA = { keduanya: ['depan_kanan', 'depan_kiri', 'belakang'], depan: ['depan_kanan', 'depan_kiri'], belakang: ['belakang'] };
@@ -2745,6 +2927,7 @@ float tinggiP( vec2 q, float W, float kr ) {	// tinggi (mm): rusuk tenun melinta
   function rapikanPita(b) {
     if (!(b.bahan in PITA.bahan)) b.bahan = 'nilon'; if (!PITA.bahan[b.bahan].arah.includes(b.arah)) b.arah = PITA.bahan[b.bahan].arah[0]; if (!(b.sisi in PANEL_PITA)) b.sisi = 'keduanya';
     const [w0, w1] = PITA.bahan[b.bahan].lebar_cm; b.lebarCm = Math.round(jepit(+b.lebarCm || PITA.bahan[b.bahan].lebar_bawaan, w0, w1) * 4) / 4; b.warna = b.warna || PITA.bahan[b.bahan].warna || PITA.warna; b.tepi = { posisi: 'tanpa', warna: 'oranye', lebarCm: 1, ...(b.tepi || {}) }; if (!REFLECTIVE.edgeColors.some((c) => c.id === b.tepi.warna)) b.tepi.warna = 'oranye';
+    if (b.bahan === 'kain' && b.warna2) { const q = b.sambungan || {}, v = (n, asal) => (q[n] == null || !Number.isFinite(+q[n]) ? asal : +q[n]); b.sambungan = { letak: jepit(v('letak', 70), 0, 100), miring: jepit(v('miring', 45), -75, 75), cermin: !!q.cermin }; } else { delete b.warna2; delete b.sambungan; }
     const g = batasPita(b), a = ukurAcuan(); if (b.arah === 'tegak') { const w = mauX.get(b), x = Number.isFinite(+(b.x ?? 14)) ? +(b.x ?? 14) : 14, mau = w && w.x === b.x ? w.mau : x > g.letak[1] - 0.05 ? Infinity : x; b.x = jepit(mau, ...g.letak); mauX.set(b, { x: b.x, mau }); b.panjangCm = b.panjangCm == null || +b.panjangCm >= g.panjang[1] ? null : Math.max(g.panjang[0], +b.panjangCm); b.tinggi = null; } else { b.tinggi = jepit(+(b.tinggi ?? a.dada), ...g.letak); b.x = b.panjangCm = null; }
     return b;
   }
@@ -2825,7 +3008,13 @@ float tinggiP( vec2 q, float W, float kr ) {	// tinggi (mm): rusuk tenun melinta
   }
   // ujung pita tepat di tepi bebas kain tambahan depan yang tidak ditutup reflektif? kembali tebal kain di situ (m), 0 = bukan
   const lipatDi = (pn, [x, y]) => (LD && pn === 'depan_kiri' && !bisDi('leher') && y > LD.yAtas && Math.abs(x - LD.E.XL(LD.e0(y), y)) < 0.25 ? LD.atas(LD.e0(y), y) : 0);
+  // cm dari sambungan dua warna bis b (+ = warna kedua) di titik x, y panel pn; p = letak di sepanjangnya, d = cm dari tengah bis ke arah atas / luar, g = [awal, akhir] bisnya di panel itu. Kembali fungsi yang hasilnya mm, atau null bila satu warna
+  function sambungPita(b) {
+    const q = b.warna2 && b.sambungan; if (!q) return null; const tn = Math.tan((q.miring * Math.PI) / 180), cs = Math.cos((q.miring * Math.PI) / 180) * 10, a0 = ((q.letak - 50) / 50) * info.pola.depan_kiri.rect_cm[2];
+    return b.arah === 'tegak' ? (pn, x, y, p, d, g) => (g[1] - p - (q.letak / 100) * (g[1] - g[0]) - tn * d) * cs : (pn, x, y, p, d) => { const a = pn === 'belakang' ? tengahPola(pn) - x : sDi(pn, [x, y]); return ((q.cermin ? Math.abs(a) : a) - a0 - tn * d) * cs; };
+  }
   function bangunSatuPita(b, no) {
+    const duaDi = sambungPita(b);
     const { geser, lapis } = hindariCelah(b), H = lebarPita(b), tg = b.arah === 'tegak', T = tg ? (b.bahan === 'kain' ? 0.0007 : 0.0005) : TEBAL_PITA[b.bahan] + no * 0.00012, M = matBis(b), G = { jejak: [], mesh: [], geser }, k = new Float64Array(13);
     const prof = [[-H / 2 - 0.03, 0.03], [-H / 2, 0.55], [-H / 2 + 0.03, 0.88], [-H / 2 + 0.09, 1]], ni = Math.max(2, Math.ceil((H - 0.18) / 0.32)); for (let i = 1; i < ni; i++) prof.push([-H / 2 + 0.09 + ((H - 0.18) * i) / ni, 1]); prof.push([H / 2 - 0.09, 1], [H / 2 - 0.03, 0.88], [H / 2, 0.55], [H / 2 + 0.03, 0.03]);
     const jejak_ = new Map(), jejakDi = (pn, sg) => { const q = pn + sg; if (!jejak_.has(q)) jejak_.set(q, jejakPita(b, pn, sg, geser)); return jejak_.get(q); }, las = {}, temu = new Map(); if (tg && b.sisi === 'keduanya') for (const pn of PANEL_PITA.depan) { const sg = sisiPola(pn); las[sg] = sambungBahu(jejakDi(pn, sg), jejakDi('belakang', sg)); }
@@ -2846,7 +3035,7 @@ float tinggiP( vec2 q, float W, float kr ) {	// tinggi (mm): rusuk tenun melinta
             const p = di(i) - (lipat ? [0.09, 0.09, 0.14][i] || 0 : 0), dA = lipat ? 9 : (p - pa), dB = (pb - p), w_ = bahu ? halus(1 - dA / 3) : 0, t_ = J.titik(p, d_), x = t_[0] + gx * w_, y = t_[1] + gy * w_, q = r * nk + i, lf = kainPita(pn, x, y, k, lapis); let f = R[r].f; if (bahu && !i) { for (let e = 0; e < 6; e++) k[e] = bahu[e]; const c = `${sg}|${Math.round(d_ * 1e4)}`; if (!temu.has(c)) temu.set(c, []); temu.get(c).push([G.mesh.length, q, bahu.slice(3)]); }
             if (kA === 'selip') f *= 0.12 + 0.88 * halus((dA - 0.15) / 0.45); else if (kA === 'kerah') f *= 0.32 + 0.68 * halus((dA - 0.04) / 0.4); else if (kA !== 'sambung' && !(ua && kA === 'celah')) f *= 0.05 + 0.95 * Math.min(1, dA / 0.12); if (kB === 'selip') f *= 0.12 + 0.88 * halus((dB - 0.15) / 0.45); else if (kB === 'kerah') f *= 0.32 + 0.68 * halus((dB - 0.04) / 0.4); else if (kB !== 'sambung' && !(ub && kB === 'celah')) f *= 0.05 + 0.95 * Math.min(1, dB / 0.12);
             for (const e of ['leher', 'lengan', 'bawah']) { const w = bisDi(e); if (w && (dA < w + 3 || dB < w + 3)) f *= 0.3 + 0.7 * halus((jarakKe(pn, x, y, e) - w + 0.05) / 0.2); }      // terselip di bawah bis tepi
-            const h = lf + Math.max(0.00004, T * f) - (lipat && i < 2 ? lipat * [1.05, 0.5][i] : 0); for (let e = 0; e < 3; e++) P[3 * q + e] = k[e] + k[3 + e] * h; U[2 * q] = x / S; U[2 * q + 1] = y / S; U1[2 * q] = J.sepanjang(p, d_) * 10; U1[2 * q + 1] = (d_ + H / 2) * 10; W.set([k[6], H / 5, 0, 1], 4 * q); if (r === nr >> 1 && i === nk >> 1) cek = [q, k[3], k[4], k[5]];
+            const h = lf + Math.max(0.00004, T * f) - (lipat && i < 2 ? lipat * [1.05, 0.5][i] : 0); for (let e = 0; e < 3; e++) P[3 * q + e] = k[e] + k[3 + e] * h; U[2 * q] = x / S; U[2 * q + 1] = y / S; U1[2 * q] = J.sepanjang(p, d_) * 10; U1[2 * q + 1] = (d_ + H / 2) * 10; W.set([k[6], H / 5, duaDi ? duaDi(pn, x, y, p, d_, g0) : 0, 1], 4 * q); if (r === nr >> 1 && i === nk >> 1) cek = [q, k[3], k[4], k[5]];
           }
         }
         for (let r = 0; r < nr - 1; r++) for (let i = 0; i < nk - 1; i++) { const a = r * nk + i, c = a + nk; idx.push(a, a + 1, c, c, a + 1, c + 1); }
@@ -2892,7 +3081,7 @@ float tinggiP( vec2 q, float W, float kr ) {	// tinggi (mm): rusuk tenun melinta
     if (b.arah === 'tegak' && opt.x == null) b.x = [14, 8, 17.5, 11, 5].find((t) => !daftarPita.some((q) => q.arah === 'tegak' && Math.abs(q.x - t) < (lebarPita(q) + H) / 2 + 0.5)) ?? 14;
     daftarPita.push(rapikanPita(b)); bangunPita(); return b.id;
   }
-  function ubahPita(id, opt = {}) { const b = cariPita(id); if (!b) return false; Object.assign(b, opt, { id, tepi: { ...b.tepi, ...(opt.tepi || {}) } }); rapikanPita(b); bangunPita(); return true; }
+  function ubahPita(id, opt = {}) { const b = cariPita(id); if (!b) return false; Object.assign(b, opt, { id, tepi: { ...b.tepi, ...(opt.tepi || {}) }, sambungan: { ...b.sambungan, ...(opt.sambungan || {}) } }); rapikanPita(b); bangunPita(); return true; }
   function hapusPita(id) { const i = daftarPita.findIndex((b) => b.id === id); if (i < 0) return false; daftarPita.splice(i, 1); bangunPita(); return true; }
   // ukuran untuk panel & penjahit: rentang letak, lebar seluruhnya, geser = berapa cm pita dipindah supaya tidak menutup bukaan ventilasi, naik = berapa cm pita dinaikkan supaya tidak menimpa reflektif di ujung bawah.
   // Pita tegak: tepiBahu = tepat di tepi bahu, bawah = cm dari garis tengah di dada ke bawah (lebih kecil dari x bila pitanya menyusuri lubang lengan), masuk = berapa cm digeser masuk karena reflektif lubang lengan
@@ -2909,16 +3098,594 @@ float tinggiP( vec2 q, float W, float kr ) {	// tinggi (mm): rusuk tenun melinta
     malam = !!on; shared.uRefNight.value = malam ? 1 : 0; key.intensity = terangAsli.key * (malam ? 0.06 : 1); rim.intensity = terangAsli.rim * (malam ? 0.05 : 1); scene.environmentIntensity = terangAsli.env * (malam ? 0.12 : 1); requestRender();
   }
 
+  // --- potongan warna: badan rompi dibagi garis potong bebas; tiap bidang di antaranya satu potongan kain dengan warna sendiri ---
+  // Satu garis = { id, pola, titik: [[x, y] | [x, y, 1] (1 = sudut tajam)] (cm kanvas), tertutup, cermin (juga di sisi seberang), terus (true | false | 'otomatis': diteruskan ke sisi badan di baliknya),
+  //   jahit: 'tindas' (sambungan + jahitan tindas) | 'tanpa' (hanya batas warna, untuk tepi yang sudah punya jahitan) }.
+  // Dari situ disusun "kurva" yang benar-benar dipakai: dihaluskan lewat titik-titiknya, ujungnya disambung sendiri sampai tepi kain atau sampai garis lain, dicerminkan, dan diteruskan ke punggung.
+  // Kurvanya ditulis ke dua peta seluas kanvas pola: uPotong = jarak & posisi (mm) ke garis terdekat, jadi batas warnanya tajam di semua jarak pandang; uPeta = nomor potongan.
+  const ATUR_POTONG = info.potongan || {}, POLA_POTONG = ['depan_kanan', 'depan_kiri', 'belakang'], MAKS_GARIS = ATUR_POTONG.maks_garis || 16, KP = GN / S;      // KP = petak peta per cm
+  const jauh2 = (a, b) => Math.hypot(b[0] - a[0], b[1] - a[1]), sudutPola = (p) => p === 'belakang', seberangPola = (p) => LAWAN[p];
+  // Rompi: dua panel depan yang bertemu di ritsleting, dan satu panel belakang. s = cm dari garis tengah badan: depan kiri s > 0, depan kanan s < 0. Garis tengah depan mengikuti tepi kainnya (0,6 cm di luarnya),
+  // jadi kedua panel bertemu tepat di s = 0. Kain tambahan di depan (lidah kancing, kain penutup) adalah terusan panel kiri sampai s < 0.
+  let tepiDp = null; function tepiDepan() { if (tepiDp?.kerah === kerah.id) return tepiDp; const E = ukurTepiDepan(), d = new Float32Array(400); for (let i = 0; i < 400; i++) d[i] = E.d(i / 5); return (tepiDp = { kerah: kerah.id, E, d }); }
+  const xTengah = (p, y) => { if (p === 'belakang') return tengahPola(p); const { d } = tepiDepan(), f = jepit(y * 5, 0, 398.99), i = Math.floor(f), t = d[i] + (d[i + 1] - d[i]) * (f - i); return p === 'depan_kiri' ? DCK + t - DT : DCN - t + DT; }, sDi = (p, q) => q[0] - xTengah(p, q[1]);
+
+  // garis halus lewat semua titik (Catmull-Rom sentripetal: tidak melilit), dipecah di titik bersudut. Garis tertutup: titik pertama diulang di akhir
+  function lengkung(P, tertutup = false, langkah = 0.25) {
+    P = P.filter((p, i) => !i || jauh2(p, P[i - 1]) > 0.02); if (tertutup && P.length > 2 && jauh2(P[0], P.at(-1)) < 0.02) P = P.slice(0, -1); const n = P.length; if (n < 3) tertutup = false; if (n < 2) return P.map((p) => [p[0], p[1]]);
+    const di = (i) => (tertutup ? P[((i % n) + n) % n] : P[i]), akar = (u, v) => Math.sqrt(jauh2(u, v)) || 1e-3, H = [];
+    for (let i = 0; i < (tertutup ? n : n - 1); i++) {
+      const b = di(i), c = di(i + 1), a = (tertutup || i > 0) && !b[2] ? di(i - 1) : null, d = (tertutup || i < n - 2) && !c[2] ? di(i + 2) : null, t = akar(b, c), K = [];
+      for (const e of [0, 1]) {
+        const bc = c[e] - b[e]; let u = null, v = null; if (a) { const q = akar(a, b); u = t * ((b[e] - a[e]) / q - (c[e] - a[e]) / (q + t) + bc / t); } if (d) { const q = akar(c, d); v = t * (bc / t - (d[e] - b[e]) / (t + q) + (d[e] - c[e]) / q); }
+        if (u === null && v === null) u = v = bc; else if (u === null) u = 1.5 * bc - 0.5 * v; else if (v === null) v = 1.5 * bc - 0.5 * u; K.push([b[e], bc, u, v]);      // ujung bebas: lengkungnya melandai lurus
+      }
+      const N = Math.max(2, Math.ceil((jauh2(b, c) * 1.1) / langkah)); for (let k = 0; k < N; k++) { const s = k / N, s2 = s * s, s3 = s2 * s; H.push(K.map(([p, q, u, v]) => p + q * (3 * s2 - 2 * s3) + u * (s3 - 2 * s2 + s) + v * (s3 - s2))); }
+    }
+    H.push(tertutup ? [...H[0]] : [P[n - 1][0], P[n - 1][1]]); return H;
+  }
+  const panjangKe = (K) => { const s = new Float64Array(K.length); for (let i = 1; i < K.length; i++) s[i] = s[i - 1] + jauh2(K[i - 1], K[i]); return s; };
+  function titikDi(K, s, t) { let i = 1; while (i < K.length - 1 && s[i] < t) i++; const f = jepit((t - s[i - 1]) / (s[i] - s[i - 1] || 1), 0, 1); return [K[i - 1][0] + (K[i][0] - K[i - 1][0]) * f, K[i - 1][1] + (K[i][1] - K[i - 1][1]) * f]; }
+  function antara(K, s, a, b) { const H = [titikDi(K, s, a)]; for (let i = 0; i < K.length; i++) if (s[i] > a + 1e-3 && s[i] < b - 1e-3) H.push(K[i]); H.push(titikDi(K, s, b)); return H; }      // bagian kurva dari a sampai b (cm di sepanjangnya)
+  function didalamPoli(P, x, y) { let d = false; for (let i = 0, j = P.length - 1; i < P.length; j = i++) { const [a, b] = P[i], [c, e] = P[j]; if (b > y !== e > y && x < ((c - a) * (y - b)) / (e - b) + a) d = !d; } return d; }
+  function tembus(P, x, y, dx, dy, tutup = true) { let m = Infinity; for (let i = tutup ? 0 : 1, j = tutup ? P.length - 1 : 0; i < P.length; j = i++) { const ax = P[j][0] - x, ay = P[j][1] - y, bx = P[i][0] - P[j][0], by = P[i][1] - P[j][1], q = dx * by - dy * bx; if (Math.abs(q) < 1e-9) continue; const t = (ax * by - ay * bx) / q, u = (ax * dy - ay * dx) / q; if (t > 1e-4 && u >= 0 && u <= 1 && t < m) m = t; } return m; }      // jarak sinar ke garis luar pola
+  function irisPoli(P, y) { const X = []; for (let i = 0, m = P.length - 1; i < P.length; m = i++) { const [a, b] = P[i], [c, d] = P[m]; if (b > y !== d > y) X.push(((c - a) * (y - b)) / (d - b) + a); } return X.sort((a, b) => a - b); }      // x tempat garis datar y memotong garis luar pola
+  function tepiDekat(P, x, y) { let m = { d: 1e9, x, y }; for (let i = 0, j = P.length - 1; i < P.length; j = i++) { const [a, b] = P[j], ux = P[i][0] - a, uy = P[i][1] - b, t = jepit(((x - a) * ux + (y - b) * uy) / (ux * ux + uy * uy || 1), 0, 1), X = a + ux * t, Y = b + uy * t, d = Math.hypot(X - x, Y - y); if (d < m.d) m = { d, x: X, y: Y }; } return m; }
+  const luarPola = (p) => kerah.garis_pola[p];      // garis luar kain yang sedang tampil, termasuk kain tambahan di depan
+  // garis luar untuk menghitung garis potong: tepi depannya diteruskan 3 cm melewati garis tengah, jadi garisnya sama saja dengan ritsleting, kancing, maupun kain penutup
+  const luarGaris_ = new Map();
+  function luarGaris(p) {
+    if (p === 'belakang') return luarPola(p); const kc = `${kerah.id}|${p}`; let P = luarGaris_.get(kc); if (P) return P; const { E } = tepiDepan(), sisa = (q) => ((q % E.n) + E.n) % E.n, kiri = [[xTengah('depan_kiri', E.yh) - 3, E.yh], [xTengah('depan_kiri', E.yu) - 3, E.yu]];
+    for (let q = E.iu, i = 0; i <= E.n; i++, q += E.ar) { kiri.push(E.at(q)); if (sisa(q) === sisa(E.i0)) break; } P = p === 'depan_kiri' ? kiri : kiri.map(([x, y]) => [DCK + DCN - x, y]); luarGaris_.set(kc, P); return P;
+  }
+  // arah kurva di ujungnya (ke luar), dirata-ratakan sepanjang 1,5 cm
+  function arahUjung(K, awal) { const n = K.length, p = awal ? K[0] : K[n - 1]; let q = p; for (let i = 1; i < n; i++) { q = awal ? K[i] : K[n - 1 - i]; if (jauh2(p, q) > 1.5) break; } const l = jauh2(p, q) || 1; return [(p[0] - q[0]) / l, (p[1] - q[1]) / l]; }
+
+  // kurva di antara tepi kain: bagian di luar pola dibuang, ujung yang belum sampai diteruskan searah garisnya sampai tepi. tengah = garis bercermin: ujungnya yang menuju garis tengah badan berhenti tepat di situ, bertemu kembarannya
+  function sampaiTepi(K, pola, tengah = false, kunci = [false, false], lain = []) {
+    const P = luarGaris(pola); if (K.length < 2) return null;
+    let i0 = 0, i1 = K.length - 1; const luar = ([x, y]) => !didalamPoli(P, x, y); while (i0 <= i1 && luar(K[i0])) i0++; while (i1 > i0 && luar(K[i1])) i1--; if (i1 - i0 < 1) return null;
+    let H = K.slice(i0, i1 + 1).map((p) => [p[0], p[1]]); const temu = [false, false], gambar = [0, 0];
+    for (const awal of [true, false]) {
+      const e = awal ? 0 : 1; if (kunci[e]) { temu[e] = true; continue; }
+      const p = awal ? H[0] : H.at(-1), [dx, dy] = arahUjung(H, awal), t = tembus(P, p[0], p[1], dx, dy), d = tepiDekat(P, p[0], p[1]), dekat_ = Math.min(t, ...lain.map((k) => (k.pola === pola ? tembus(k.K, p[0], p[1], dx, dy, false) : Infinity))); let ke = [p[0] + dx * (t + 0.4), p[1] + dy * (t + 0.4)], L = t;
+      if (!(dekat_ < 2.5 * d.d + 1)) { const l = d.d || 1; ke = [d.x + ((d.x - p[0]) / l) * 0.4, d.y + ((d.y - p[1]) / l) * 0.4]; L = d.d; }      // hampir sejajar dengan tepinya: langsung ke tepi terdekat
+      if (tengah) {
+        const c = xTengah(pola, p[1]), q = (c - p[0]) / (ke[0] - p[0] || 1e-9), dekat = Math.abs(c - p[0]); if (dekat < 1e-6) { ke = [c, p[1]]; temu[e] = true; } else if (q >= 0 && q <= 1) { const y = p[1] + (ke[1] - p[1]) * q; ke = [xTengah(pola, y), y]; temu[e] = true; }
+        else if (dekat < 2.5 && dekat < L && (pola === 'belakang' || dx * Math.sign(c - p[0]) > 0.35)) { ke = [c, p[1]]; temu[e] = true; } if (temu[e]) L = jauh2(p, ke);
+      }
+      gambar[e] = jauh2(p, ke); if (gambar[e] < 1e-6) continue; if (awal) H.unshift(ke); else H.push(ke);
+    }
+    return { K: H, temu, gambar };      // temu: ujungnya bertemu kembaran di garis tengah; gambar: cm yang ditambahkan di tiap ujung sampai tepi
+  }
+  // garis bercermin: hanya satu sisi garis tengah yang dipakai (yang paling panjang), dipotong tepat di garis tengah
+  function separuh(K, pola) {
+    const s = K.map((p) => sDi(pola, p)); let kiri = 0, kanan = 0; for (let i = 1; i < K.length; i++) { const l = jauh2(K[i - 1], K[i]); if (s[i] + s[i - 1] < 0) kiri += l; else kanan += l; }
+    const sg = kanan >= kiri ? 1 : -1, runtun = []; let r = null; for (let i = 0; i < K.length; i++) {
+      const ada = sg * s[i] >= -1e-6, lalu = i ? sg * s[i - 1] >= -1e-6 : ada, potongDi = () => { const t = s[i - 1] / (s[i - 1] - s[i]), y = K[i - 1][1] + (K[i][1] - K[i - 1][1]) * t; return [xTengah(pola, y), y]; };
+      if (ada && !lalu) r = { K: [potongDi()], kunci: [true, false] }; else if (ada && !r) r = { K: [], kunci: [false, false] }; if (ada) r.K.push(K[i]); else if (lalu && r) { r.K.push(potongDi()); r.kunci[1] = true; runtun.push(r); r = null; }
+    }
+    if (r) runtun.push(r); return runtun.sort((a, b) => panjangKe(b.K).at(-1) - panjangKe(a.K).at(-1))[0];
+  }
+  // garis yang hampir mendatar di garis tengah depan (K mulai dari situ) dilandaikan 3 cm terakhir, supaya kedua sisinya menyambung halus; yang menukik tetap bersudut (bentuk V)
+  function lunakTengah(K, pola) {
+    const s = (p) => Math.abs(sDi(pola, p)), i = K.findIndex((p) => s(p) >= 3), j = Math.max(0, i - 3), m = i > 0 ? (K[i][1] - K[j][1]) / (s(K[i]) - s(K[j]) || 1e9) : 9; if (i <= 0 || Math.abs(m) >= 0.47) return K;
+    const y1 = K[i][1], R = s(K[i]), sg = Math.sign(sDi(pola, K[i])), T = []; for (let q = 0; q < 14; q++) { const x = (R * q) / 14, y = y1 - (m * (R * R - x * x)) / (2 * R); T.push([xTengah(pola, y) + sg * x, y]); } return [...T, ...K.slice(i)];
+  }
+  // dua belahan yang bertemu di garis tengah disatukan; yang hampir mendatar di situ dihaluskan, yang menukik tetap bersudut (bentuk V)
+  function satukan(K, c) {
+    const B = K.map(([x, y]) => [2 * c - x, y]).reverse(), H = [...B, ...K.slice(1)], n = B.length - 1, r = 3, i = K.findIndex((p) => Math.abs(p[0] - c) >= r), m = i > 0 ? (K[i][1] - K[Math.max(0, i - 3)][1]) / (Math.abs(K[i][0] - c) - Math.abs(K[Math.max(0, i - 3)][0] - c) || 1e9) : 9;
+    if (i > 0 && Math.abs(m) < 0.47) { const y1 = K[i][1], R = Math.abs(K[i][0] - c), T = []; for (let x = -R; x <= R + 1e-6; x += R / 14) T.push([c + Math.sign(K[i][0] - c) * x, y1 - (m * (R * R - x * x)) / (2 * R)]); return [...H.slice(0, n - i), ...T, ...H.slice(n + i + 1)]; } return H;
+  }
+  // sisi + kurva (tempat jahitan tindas): ke atas untuk garis yang melintang, ke arah tengah untuk yang tegak, ke dalam untuk bentuk tertutup. true = arah kurvanya perlu dibalik
+  function perluBalik(K, pola, tertutup) {
+    let a = 0; const c = tengahPola(pola); if (tertutup) { for (let i = 1; i < K.length; i++) a += K[i - 1][0] * K[i][1] - K[i][0] * K[i - 1][1]; return a > 0; }
+    for (let i = 1; i < K.length; i++) { const dx = K[i][0] - K[i - 1][0], dy = K[i][1] - K[i - 1][1]; a += dx + 0.5 * dy * Math.sign(c - (K[i][0] + K[i - 1][0]) / 2); } return a < 0;
+  }
+  // depan <-> belakang: titik yang bertemu di jahitan sisi (tinggi kedua pola berselisih paling banyak 2 mm, sudah dihitung di sini); kiri <-> kanan: cermin
+  const seberangBadan = (p, x) => (p !== 'belakang' ? 'belakang' : x < tengahPola('belakang') ? 'depan_kiri' : 'depan_kanan');
+  const baliknya = (dari, [x, y, t], ke = seberangBadan(dari, x)) => { const c = tengahPola('belakang'); let q; if (ke === 'belakang') q = [c - sDi(dari, [x, y]) * 0.988, y * 0.989 + 0.612]; else { const v = (y - 0.612) / 0.989; q = [xTengah(ke, v) + (c - x) / 0.988, v]; } if (t) q.push(t); return q; };
+  const cerminkan = (dari, [x, y, t]) => { const q = [tengahPola(dari) + tengahPola(LAWAN[dari]) - x, y]; if (t) q.push(t); return q; };
+  const cerminLokal = (pola, [x, y, t]) => { const q = [2 * xTengah(pola, y) - x, y]; if (t) q.push(t); return q; };      // tetap di panel yang sama: untuk kain tambahan di depan
+  const KETIAK = 38.5, SISI = 25.2, LENGAN = 19.5;      // cm: y ketiak di pola; jarak dari garis tengah yang sudah dihitung jahitan sisi; ... yang sudah dihitung lubang lengan
+
+  // semua wujud satu garis: aslinya, cerminnya, dan terusannya di sisi badan yang lain. ke / dari: titik garis asli <-> titik wujudnya (untuk pegangan yang bisa ditarik)
+  function wujudGaris(g, lain = []) {
+    const H = [], K0 = lengkung(g.titik, g.tertutup); if (K0.length < 2) return H; const sama = { ke: (p) => p, dari: (p) => p }, B = 'belakang', KR = 'depan_kiri', KN = 'depan_kanan', cB = tengahPola(B);
+    const masuk = (K, pola, opt) => { if (!K.some(([x, y]) => didalamPoli(luarPola(pola), x, y))) return; let arah = 1; if (perluBalik(K, pola, opt.tertutup)) { arah = -1; K = [...K].reverse(); opt = { ...opt, gambar: [opt.gambar[1], opt.gambar[0]] }; } H.push({ g, pola, K, s: panjangKe(K), arah, ...opt }); };      // arah: 1 = searah garis yang digambar, -1 = berlawanan
+    const punggung = (K, peta, turunan) => {     // panel belakang: garis (dan cerminnya) di satu pola
+      const lawan = turunan ? 'terus-cermin' : 'cermin', cm_ = { ke: (p) => cerminkan(B, peta.ke(p)), dari: (p) => peta.dari(cerminkan(B, p)) }, t2 = { tertutup: true, gambar: [0, 0] };
+      if (g.tertutup) { masuk(K, B, { ...t2, turunan, ...peta }); if (g.cermin) masuk(K.map((p) => cerminkan(B, p)), B, { ...t2, turunan: lawan, ...cm_ }); return null; }
+      const r = g.cermin ? separuh(K, B) : { K, kunci: [false, false] }, q = r && r.K.length > 1 ? sampaiTepi(r.K, B, g.cermin, r.kunci, lain) : null; if (!q) return null;
+      if (q.temu[0] && q.temu[1]) masuk([...q.K, ...q.K.map(([x, y]) => [2 * cB - x, y]).reverse().slice(1)], B, { ...t2, turunan, ...peta, lawan: cm_ });      // kedua ujungnya di garis tengah: bentuk tertutup yang setangkup
+      else if (q.temu[0] || q.temu[1]) { const A = q.temu[0] ? q.K : [...q.K].reverse(), t = q.temu[0] ? q.gambar[1] : q.gambar[0]; masuk(satukan(A, cB), B, { gambar: [t, t], turunan, ...peta, lawan: cm_ }); }
+      else { masuk(q.K, B, { gambar: q.gambar, turunan, ...peta }); if (g.cermin) masuk(q.K.map((p) => cerminkan(B, p)), B, { gambar: q.gambar, turunan: lawan, ...cm_ }); }
+      return q;
+    };
+    const dada = (K, pola, peta, turunan) => {      // panel depan. Garis bercermin selalu dihitung di panel kiri (s > 0), lalu dipasang di kedua panel dan, bila ada, di kain tambahannya
+      const lawan = turunan ? 'terus-cermin' : 'cermin', t2 = { tertutup: true, gambar: [0, 0] };
+      if (!g.cermin) { if (g.tertutup) { masuk(K, pola, { ...t2, turunan, ...peta }); return null; } const q = sampaiTepi(K, pola, false, [false, false], lain); if (!q) return null; masuk(q.K, pola, { gambar: q.gambar, turunan, ...peta }); return { ...q, pola, peta }; }
+      const r = g.tertutup ? { K, kunci: [false, false] } : separuh(K, pola); if (!r || r.K.length < 2) return null; const dariKanan = pola === KN, diLidah = !dariKanan && r.K.reduce((a, p) => a + sDi(KR, p), 0) < 0;
+      const ubah = dariKanan ? (p) => cerminkan(KN, p) : diLidah ? (p) => cerminLokal(KR, p) : (p) => p, balik = dariKanan ? (p) => cerminkan(KR, p) : ubah, U = r.K.map(ubah), nama = dariKanan ? [lawan, turunan] : [turunan, lawan];
+      const kiri = { ke: (p) => ubah(peta.ke(p)), dari: (p) => peta.dari(balik(p)) }, kanan = { ke: (p) => cerminkan(KR, kiri.ke(p)), dari: (p) => kiri.dari(cerminkan(KN, p)) }, lokal = { ke: (p) => cerminLokal(KR, kiri.ke(p)), dari: (p) => kiri.dari(cerminLokal(KR, p)) };
+      if (g.tertutup) { masuk(U, KR, { ...t2, turunan: nama[0], ...kiri }); masuk(U.map((p) => cerminkan(KR, p)), KN, { ...t2, turunan: nama[1], ...kanan }); if (LD) masuk(U.map((p) => cerminLokal(KR, p)), KR, { ...t2, turunan: lawan, ...lokal }); return null; }
+      const q = sampaiTepi(U, KR, true, r.kunci, lain); if (!q) return null; let A = q.K; if (q.temu[0]) A = lunakTengah(A, KR); if (q.temu[1]) A = lunakTengah([...A].reverse(), KR).reverse(); let Kk = A, ekor = false; const gb = [...q.gambar];
+      if (LD) {                                // bayangan cerminnya di kain tambahan depan: menyambung bila garisnya sampai di garis tengah, selain itu garis tersendiri
+        const L = 0.6 - LD.s0, n = A.length, M = (i) => cerminLokal(KR, A[i]), dekat = A.map((p) => sDi(KR, p) <= L); let a = 0, b = n;
+        if (q.temu[0]) { while (a < n && dekat[a]) a++; const T = []; for (let i = a - 1; i > 0; i--) T.push(M(i)); if (T.length) { gb[0] += panjangKe([...T, A[0]]).at(-1); Kk = [...T, ...Kk]; ekor = true; } }
+        if (q.temu[1] && a < n) { while (b > a && dekat[b - 1]) b--; const T = []; for (let i = n - 2; i >= b; i--) T.push(M(i)); if (T.length) { gb[1] += panjangKe([A[n - 1], ...T]).at(-1); Kk = [...Kk, ...T]; ekor = true; } }
+        for (let i = a; i < b; i++) if (dekat[i]) { const T = [], m = i; for (; i < b && dekat[i]; i++) T.push(M(i)); if (T.length > 2) masuk(T, KR, { gambar: [m ? 0 : q.gambar[0], i < n ? 0 : q.gambar[1]], turunan: lawan, ...lokal }); }
+      }
+      masuk(Kk, KR, { gambar: gb, turunan: nama[0], ...kiri, ...(ekor ? { lawan: lokal } : {}) }); masuk(A.map((p) => cerminkan(KR, p)), KN, { gambar: q.gambar, turunan: nama[1], ...kanan }); return { ...q, pola: KR, peta: kiri };
+    };
+    const terusan = (q, sisi) => q.K.filter((_, i) => (i > 0 || sisi[0]) && (i < q.K.length - 1 || sisi[1]));      // tanpa titik sambungannya sendiri, kecuali yang di jahitan sisi
+    if (g.pola !== B) {
+      const q = dada(K0, g.pola, sama, null); if (!q || g.tertutup || g.terus === false) return H; const sg = q.pola === KR ? 1 : -1, U = [q.K[0], q.K.at(-1)], s = U.map((p) => sg * sDi(q.pola, p)), diTengah = s.map((v, e) => q.temu[e] || v < 0.7), sisi = s.map((v, e) => !diTengah[e] && v > SISI && U[e][1] > KETIAK), luar = diTengah[0] ? 1 : 0;
+      const melintang = diTengah[0] !== diTengah[1] && s[luar] > LENGAN && U[luar][1] > 9; if (g.terus !== true && ((!g.cermin && diTengah.some(Boolean)) || !(melintang || sisi.some(Boolean)))) return H;      // garis di satu sisi saja yang berujung di ritsleting: punggungnya tidak ikut, karena di sana tidak ada tempatnya berhenti
+      const S0 = terusan(q, sisi); if (S0.length > 1) punggung(S0.map((p) => baliknya(q.pola, p, B)), { ke: (p) => baliknya(q.pola, q.peta.ke(p), B), dari: (p) => q.peta.dari(baliknya(B, p, q.pola)) }, 'terus'); return H;
+    }
+    const q = punggung(K0, sama, null); if (!q || g.tertutup || g.terus === false) return H; const U = [q.K[0], q.K.at(-1)], jauh = U.map((p, e) => !q.temu[e] && Math.abs(p[0] - cB) > LENGAN && p[1] > 9), sisi = U.map((p, e) => !q.temu[e] && Math.abs(p[0] - cB) > SISI && p[1] > KETIAK);
+    const melintang = q.temu[0] !== q.temu[1] ? jauh[q.temu[0] ? 1 : 0] : jauh[0] && jauh[1] && (U[0][0] - cB) * (U[1][0] - cB) < 0; if (g.terus !== true && !melintang && !sisi.some(Boolean)) return H;
+    for (const [ke, sg] of [[KR, -1], [KN, 1]]) {      // sisi kiri pemakai di x < garis tengah punggung. Garis tanpa cermin yang melintang dibagi dua di garis tengah, satu untuk tiap panel depan
+      if (!g.cermin && g.terus !== true && !melintang && !U.some((p, e) => sisi[e] && sg * (p[0] - cB) > 0)) continue; const R = setengah(terusan(q, sisi), cB, sg); if (!R || panjangKe(R).at(-1) < 1) continue; const peta = { ke: (p) => baliknya(B, p, ke), dari: (p) => baliknya(ke, p, B) }; dada(R.map(peta.ke), ke, peta, 'terus');
+    }
+    return H;
+  }
+  function setengah(K, c, sg) {               // bagian kurva terpanjang di satu sisi garis tegak x = c
+    const R = []; let r = null; for (let i = 0; i < K.length; i++) { const ada = sg * (K[i][0] - c) >= 0, silang = () => { const t = (c - K[i - 1][0]) / (K[i][0] - K[i - 1][0]); return [c, K[i - 1][1] + (K[i][1] - K[i - 1][1]) * t]; }; if (ada && !r) r = i ? [silang()] : []; if (ada) r.push(K[i]); else if (r) { r.push(silang()); R.push(r); r = null; } }
+    if (r) R.push(r); return R.filter((q) => q.length > 1).sort((a, b) => panjangKe(b).at(-1) - panjangKe(a).at(-1))[0] || null;
+  }
+  // garis yang digambar (belum disambung ke tepi) di semua tempatnya: tempat ujung garis lain bisa berhenti
+  function goresGaris(g) {
+    const K = lengkung(g.titik, g.tertutup, 0.6), L = K.length < 2 ? [] : [{ g, pola: g.pola, K }], c = tengahPola('belakang'); if (g.cermin) for (const k of [...L]) L.push({ g, pola: seberangPola(k.pola), K: k.K.map((p) => cerminkan(k.pola, p)) });
+    if (g.terus !== false) for (const k of [...L]) if (k.pola !== 'belakang') L.push({ g, pola: 'belakang', K: k.K.map((p) => baliknya(k.pola, p, 'belakang')) }); else for (const [ke, sg] of [['depan_kiri', -1], ['depan_kanan', 1]]) { const R = setengah(k.K, c, sg); if (R) L.push({ g, pola: ke, K: R.map((p) => baliknya('belakang', p, ke)) }); }
+    return L;
+  }
+  // garis jahitan badan yang dinyalakan (dada, punggung) ikut membatasi potongan; yang menyatu dengan tepi ventilasi mengikuti tepi kain yang terangkat
+  function jahitanTetap(pola) {
+    const h = pundak[pola === 'belakang' ? 'belakang' : 'depan'], [x, , w] = rectPola(pola), X = []; if (!h) return []; for (let i = -1; i <= 2 * w + 1; i++) X.push(x + i / 2); if (h.menyatu) for (let i = -40; i <= 40; i++) X.push(C_.cx + (i / 40) * C_.W);
+    const K = X.sort((a, b) => a - b).filter((v, i) => !i || v - X[i - 1] > 1e-3).map((v) => [v, h.Y(pola, v)]); K.menyatu = !!h.menyatu; return [K];
+  }
+  const garisDi = (K, x) => { let i = 1; while (i < K.length - 1 && K[i][0] < x) i++; const [a, b] = K[i - 1], [c, d] = K[i]; return b + (d - b) * jepit((x - a) / (c - a || 1), 0, 1); };
+  const yTetap = (pola, x) => { const T = jahitanTetap(pola)[0]; return T ? garisDi(T, x) : null; }, bawahTetap = (pola) => { const T = jahitanTetap(pola)[0]; return T ? Math.max(...T.map((p) => p[1])) : null; };      // tinggi garis itu di kolom x; titik terbawahnya
+  // ujung garis yang lewat lebih dari 4 mm di luar kain dibuang (di tepi ritsleting & di balik kain penutup)
+  function pasUjung(k) {
+    const P = luarPola(k.pola), F = k.F, n = F.length; let a = 0, b = n - 1; while (a < b && !didalamPoli(P, F[a][0], F[a][1])) a++; while (b > a && !didalamPoli(P, F[b][0], F[b][1])) b--; if (b - a < 1) return;
+    let l = 0; while (a > 0 && l < 0.4) { l += jauh2(F[a], F[a - 1]); a--; } l = 0; while (b < n - 1 && l < 0.4) { l += jauh2(F[b], F[b + 1]); b++; } if (!a && b === n - 1) return; const s = panjangKe(F); k.a += s[a]; k.b -= s[n - 1] - s[b]; k.F = F.slice(a, b + 1);
+  }
+  // ujung garis yang bertemu garis lain berhenti di situ (sambungan T): yang kelewatan sampai 2,5 cm dipotong, yang belum sampai diteruskan
+  function sambungUjung(L) {
+    const LEWAT = 2.5, silang = (k, awal, O, so, a, b, tetap_ = false) => {      // titik potong k dengan O di dekat ujungnya: jarak dari ujung yang digambar (negatif = di bagian yang ditambahkan)
+      const n = k.K.length, T = k.s[n - 1], g = k.gambar[awal ? 0 : 1], hasil = [];
+      for (let i = 0; i < n - 1; i++) {
+        const j = awal ? i : n - 2 - i, p = k.K[j], q = k.K[j + 1], dari = awal ? k.s[j] : T - k.s[j + 1]; if (dari > g + 3.5) break;
+        const x0 = Math.min(p[0], q[0]), x1 = Math.max(p[0], q[0]), y0 = Math.min(p[1], q[1]), y1 = Math.max(p[1], q[1]);
+        for (let m = 0; m < O.length - 1; m++) {
+          const u = O[m], v = O[m + 1]; if (Math.max(u[0], v[0]) < x0 || Math.min(u[0], v[0]) > x1 || Math.max(u[1], v[1]) < y0 || Math.min(u[1], v[1]) > y1) continue;
+          const dx = q[0] - p[0], dy = q[1] - p[1], ex = v[0] - u[0], ey = v[1] - u[1], d = dx * ey - dy * ex; if (Math.abs(d) < 1e-12) continue; const t = ((u[0] - p[0]) * ey - (u[1] - p[1]) * ex) / d, w = ((u[0] - p[0]) * dy - (u[1] - p[1]) * dx) / d; if (t < 0 || t > 1 || w < 0 || w > 1) continue;
+          const di = so[m] + w * (so[m + 1] - so[m]); if (di < a - 0.2 || di > b + 0.2) continue; const l = jauh2(p, q); hasil.push(awal ? k.s[j] + t * l : T - (k.s[j] + t * l));
+        }
+      }
+      return hasil.filter((h) => h <= g + (tetap_ ? 3.5 : g > 0.9 ? LEWAT : 0) + 1e-6).map((h) => h - g);
+    };
+    for (const k of L) { k.a = 0; k.b = k.s.at(-1); }
+    const tetap = {}; for (const p of POLA_POTONG) tetap[p] = jahitanTetap(p).map((K) => ({ K, s: panjangKe(K), menyatu: !!K.menyatu }));
+    for (let putaran = 0; putaran < 2; putaran++) for (const k of L) if (!k.tertutup) for (const awal of [true, false]) {
+      const g = k.gambar[awal ? 0 : 1], R = []; for (const o_ of L) if (o_.g !== k.g && o_.pola === k.pola) R.push(...silang(k, awal, o_.K, o_.s, o_.a, o_.b)); for (const o_ of tetap[k.pola]) R.push(...silang(k, awal, o_.K, o_.s, 0, 1e9, true));
+      const m = R.length ? R.reduce((x, y) => (Math.abs(y) < Math.abs(x) ? y : x)) : null; if (awal) k.a = m === null ? 0 : g + m; else k.b = k.s.at(-1) - (m === null ? 0 : g + m); k[awal ? 'T0' : 'T1'] = m !== null;
+    }
+    for (const k of L) { if (k.b - k.a < 0.5) { k.a = 0; k.b = k.s.at(-1); } k.F = antara(k.K, k.s, k.a, k.b); if (!k.tertutup) pasUjung(k); }
+    return tetap;
+  }
+
+  function siapkanPotong() {                   // peta seluas kanvas pola, baru dibuat saat pertama kali dipakai
+    if (potong.peta) return; potong.kisi = buatGaris([]); potong.peta = new Uint8Array(GN * GN); const t = (potong.petaTex = new THREE.DataTexture(potong.peta, GN, GN, THREE.RedFormat, THREE.UnsignedByteType)); t.minFilter = t.magFilter = THREE.NearestFilter; t.colorSpace = THREE.NoColorSpace; t.flipY = false; t.needsUpdate = true;
+    shared.uPotong.value.dispose(); shared.uPeta.value.dispose(); shared.uPotong.value = potong.kisi.tex; shared.uPeta.value = t;
+  }
+  const kotakPeta = (pola) => { const P = luarPola(pola), X = P.map((p) => p[0]), Y = P.map((p) => p[1]), x0 = Math.max(0, Math.floor((Math.min(...X) - 0.6) * KP)), y0 = Math.max(0, Math.floor((Math.min(...Y) - 0.6) * KP)); return [x0, y0, Math.min(GN, Math.ceil((Math.max(...X) + 0.6) * KP)) - x0, Math.min(GN, Math.floor((Math.max(...Y) + 0.5) * KP)) - y0]; };
+  // kedua panel depan bersebelahan di kanvas (dengan kain tambahan di depan jaraknya tinggal beberapa mm): tiap baris dibagi tepat di tengah-tengah kedua tepinya. l0, l1 = kolom pertama & terakhir + 1 milik pola itu
+  function batasBaris(pola, bx, by, w, h) {
+    const l0 = new Int16Array(h), l1 = new Int16Array(h).fill(w); if (pola !== 'belakang') for (let j = 0; j < h; j++) { const y = (by + j + 0.5) / KP, a = irisPoli(luarPola('depan_kanan'), y).at(-1), b = irisPoli(luarPola('depan_kiri'), y)[0], m = jepit(Math.round((a != null && b != null ? 0.5 * (a + b) : a != null ? a + 0.8 : b != null ? b - 0.8 : 0.5 * (DCK + DCN)) * KP) - bx, 0, w); if (pola === 'depan_kiri') l0[j] = m; else l1[j] = m; }
+    return { l0, l1 };
+  }
+  // jarak & posisi ke garis (mm) di peta; polos = tanpa jahitan (posisinya di bawah -500), 3 = garis jahitan badan (di bawah -95000), 2 = yang menyatu dengan tepi ventilasi (di bawah -165000). l0, l1: batas kolom tiap baris
+  function tulisGaris(F, [bx, by, bh, l0, l1], polos) {
+    const { D, best } = potong.kisi, mm = 10 / KP, W = 6; let s0 = polos === 2 ? -190000 : polos === 3 ? -140000 : polos ? -90000 : 0;
+    for (let i = 0; i < F.length - 1; i++) {
+      const x0 = F[i][0] * 10, y0 = F[i][1] * 10, x1 = F[i + 1][0] * 10, y1 = F[i + 1][1] * 10, L = Math.hypot(x1 - x0, y1 - y0); if (L < 1e-6) continue; const tx = (x1 - x0) / L, ty = (y1 - y0) / L, awal = i === 0, akhir = i === F.length - 2;
+      for (let py = Math.max(by, Math.floor((Math.min(y0, y1) - W) / mm)); py <= Math.min(by + bh - 1, Math.ceil((Math.max(y0, y1) + W) / mm)); py++) for (let px = Math.max(bx + l0[py - by], Math.floor((Math.min(x0, x1) - W) / mm)); px < Math.min(bx + l1[py - by], 1 + Math.ceil((Math.max(x0, x1) + W) / mm)); px++) {
+        const dx = (px + 0.5) * mm - x0, dy = (py + 0.5) * mm - y0, a = dx * tx + dy * ty; if ((awal && a < 0) || (akhir && a > L)) continue; const e = dx * ty - dy * tx, d = Math.hypot(e, a - Math.max(0, Math.min(L, a))), q = py * GN + px; if (d > W || d >= best[q]) continue;
+        best[q] = d; D[2 * q] = Math.sign(e || 1) * d; D[2 * q + 1] = s0 + Math.max(0, Math.min(L, a));
+      }
+      s0 += L;
+    }
+  }
+  // petak peta yang berada di dalam pola: per baris pasangan kolom [awal, akhir], dan petak-petak di tepinya. Dihitung sekali per bentuk pola
+  function petakPola(pola) {
+    let M = potong.petak.get(pola); const P = luarPola(pola), P2 = luarPola(LAWAN[pola]); if (M && M.P === P && M.P2 === P2) return M; const [bx, by, w, h] = kotakPeta(pola), { l0, l1 } = batasBaris(pola, bx, by, w, h), baris = [], dalam = new Uint8Array(w * h), tepi = [];
+    for (let j = 0; j < h; j++) { const X = irisPoli(P, (by + j + 0.5) / KP), R = []; for (let i = 0; i + 1 < X.length; i += 2) { const a = Math.max(l0[j], Math.ceil(X[i] * KP - 0.5) - bx), b = Math.min(l1[j] - 1, Math.floor(X[i + 1] * KP - 0.5) - bx); if (b >= a) { R.push(a, b); dalam.fill(1, j * w + a, j * w + b + 1); } } baris.push(R); }
+    for (let i = 0; i < w * h; i++) if (dalam[i]) { const x = i % w; if (!x || x === w - 1 || i < w || i >= w * h - w || !dalam[i - 1] || !dalam[i + 1] || !dalam[i - w] || !dalam[i + w]) tepi.push(i); }
+    M = { P, P2, bx, by, w, h, l0, l1, baris, tepi, kanan: new Uint8Array(w * h), bawah: new Uint8Array(w * h), lab: new Uint8Array(w * h) }; potong.petak.set(pola, M); return M;
+  }
+  // satu pola: bidang di antara garis-garisnya diberi nomor. Dua petak bersebelahan bersambung bila ruas di antara pusatnya tidak dipotong garis mana pun, jadi pemisahannya tepat berapa pun rapatnya garis.
+  // Nomor (dan warnanya) bertahan: bidang baru mewarisi nomor bidang lama yang paling banyak ditempatinya
+  function petakan(pola, L, tetap, acuan) {
+    const M = petakPola(pola), { bx, by, w, h, baris, kanan, bawah, lab, l0: kol0, l1: kol1 } = M, n = w * h, { D, best } = potong.kisi, belah = Array.from({ length: h }, () => []);      // kanan / bawah: ada garis di antara petak ini dan petak di kanan / bawahnya; belah: kolom garisnya per baris
+    kanan.fill(0); bawah.fill(0); lab.fill(0); for (let j = 0; j < h; j++) { const q = (by + j) * GN + bx; D.fill(99, 2 * (q + kol0[j]), 2 * (q + kol1[j])); best.fill(1e9, q + kol0[j], q + kol1[j]); }
+    for (const k of L) tulisGaris(k.F, [bx, by, h, kol0, kol1], k.g.jahit === 'tanpa'); for (const k of tetap) tulisGaris(k.K, [bx, by, h, kol0, kol1], k.menyatu ? 2 : 3);
+    for (const F of [...L.map((k) => k.F), ...tetap.map((k) => k.K)]) {
+      const G = F.map(([x, y]) => [x * KP - bx - 0.5 + 1.31e-4, y * KP - by - 0.5 + 0.77e-4]), m = G.length - 1; for (const [i, j] of [[0, 1], [m, m - 1]]) { const l = jauh2(G[i], G[j]) || 1; G[i] = [G[i][0] + ((G[i][0] - G[j][0]) / l) * 0.15, G[i][1] + ((G[i][1] - G[j][1]) / l) * 0.15]; }      // geseran kecil: garis tidak pernah tepat di pusat petak; ujungnya lewat 0,2 mm: sambungannya tidak bocor
+      for (let k = 0; k < m; k++) {
+        const [ax, ay] = G[k], [cx, cy] = G[k + 1], dx = cx - ax, dy = cy - ay;
+        if (Math.abs(dy) > 1e-9) for (let j = Math.max(0, Math.ceil(Math.min(ay, cy))); j <= Math.min(h - 1, Math.floor(Math.max(ay, cy))); j++) { const i = Math.floor(ax + (dx * (j - ay)) / dy); if (i >= 0 && i < w && !kanan[j * w + i]) { kanan[j * w + i] = 1; belah[j].push(i); } }
+        if (Math.abs(dx) > 1e-9) for (let i = Math.max(0, Math.ceil(Math.min(ax, cx))); i <= Math.min(w - 1, Math.floor(Math.max(ax, cx))); i++) { const j = Math.floor(ay + (dy * (i - ax)) / dx); if (j >= 0 && j < h) bawah[j * w + i] = 1; }
+      }
+    }
+    // tiap baris dipotong garis menjadi ruas; ruas yang bertemu di baris berikutnya (tanpa garis di antaranya) satu bidang
+    const A = [], B = [], R = [], akar = [], cari = (i) => { while (akar[i] !== i) i = akar[i] = akar[akar[i]]; return i; }; let l0 = 0, l1 = 0;
+    for (let j = 0; j < h; j++) {
+      const s0 = A.length, C = belah[j].sort((a, b) => a - b); for (let q = 0; q < baris[j].length; q += 2) { let a = baris[j][q]; const b = baris[j][q + 1]; for (const c of C) if (c >= a && c < b) { A.push(a); B.push(c); R.push(j); a = c + 1; } A.push(a); B.push(b); R.push(j); }
+      for (let i = s0; i < A.length; i++) akar.push(i); let p = l0; for (let i = s0; i < A.length; i++) { while (p < l1 && B[p] < A[i]) p++; for (let k = p; k < l1 && A[k] <= B[i]; k++) { const e = Math.min(B[i], B[k]); for (let x = Math.max(A[i], A[k]); x <= e; x++) if (!bawah[(j - 1) * w + x]) { akar[cari(i)] = cari(k); break; } } } l0 = s0; l1 = A.length;
+    }
+    const nomor = new Map(), luas = [0]; let jml = 0; const milik = A.map((a, i) => { const r = cari(i); let c = nomor.get(r); if (!c) { c = jml < 250 ? ++jml : jml; nomor.set(r, c); luas[c] ??= 0; } luas[c] += B[i] - a + 1; return c; });
+    const kecil = luas.map((c, i) => i > 0 && c < 0.5 * KP * KP); for (let i = 0; i < A.length; i++) lab.fill(milik[i], R[i] * w + A[i], R[i] * w + B[i] + 1);
+    if (kecil.includes(true)) {                // serpihan di bawah ½ cm²: menyatu dengan tetangga yang paling panjang bersentuhan dengannya
+      const T = new Map(), lihat = (a, q) => { if (q >= 0 && q < n && lab[q] && !kecil[lab[q]]) { let t = T.get(a); if (!t) T.set(a, (t = new Map())); t.set(lab[q], (t.get(lab[q]) || 0) + 1); } };
+      milik.forEach((c, i) => { if (!kecil[c]) return; const q = R[i] * w; if (A[i] > 0) lihat(c, q + A[i] - 1); if (B[i] < w - 1) lihat(c, q + B[i] + 1); for (let x = A[i]; x <= B[i]; x++) { lihat(c, q + x - w); lihat(c, q + x + w); } });
+      milik.forEach((c, i) => { if (!kecil[c]) return; milik[i] = 0; lab.fill([...(T.get(c) || [])].sort((p, q) => q[1] - p[1])[0]?.[0] || 0, R[i] * w + A[i], R[i] * w + B[i] + 1); });
+    }
+    let batas = M.tepi; const isi_ = (dari, ke_, baru) => { const x = ke_ % w, j = (ke_ - x) / w; if (x >= kol0[j] && x < kol1[j] && !lab[ke_]) { lab[ke_] = lab[dari]; baru.push(ke_); } };
+    for (let r = 0; r < 5 && batas.length; r++) { const baru = []; for (const i of batas) { if (!lab[i]) continue; const x = i % w; if (x > 0 && !kanan[i - 1]) isi_(i, i - 1, baru); if (x < w - 1 && !kanan[i]) isi_(i, i + 1, baru); if (i >= w && !bawah[i - w]) isi_(i, i - w, baru); if (i < n - w && !bawah[i]) isi_(i, i + w, baru); } batas = baru; }      // melebar 7 mm ke luar pola: tepi kainnya tidak bergaris
+    // nomor tetap: dibandingkan dengan peta sebelumnya, tiap petak kedua sudah cukup
+    const dulu = acuan || potong.peta, H = new Int32Array((jml + 1) * NPOT); for (let i = 0; i < A.length; i++) { const c = milik[i] * NPOT, q = (by + R[i]) * GN + bx; if (c && (R[i] & 1 || kecil.length < 3)) for (let x = A[i]; x <= B[i]; x += 2) H[c + dulu[q + x]]++; }
+    const pasang_ = []; for (let c = 1; c <= jml; c++) for (let o_ = 1; o_ < NPOT; o_++) if (H[c * NPOT + o_]) pasang_.push([H[c * NPOT + o_], c, o_]); pasang_.sort((a, b) => b[0] - a[0]);
+    const no = new Uint8Array(jml + 1), induk = new Uint8Array(jml + 1), ambil_ = new Set(); for (const [, c, o_] of pasang_) { if (!induk[c]) induk[c] = o_; if (!no[c] && !ambil_.has(o_)) { no[c] = o_; ambil_.add(o_); } }
+    return { pola, M, jml, kecil, no, induk };
+  }
+  // susun ulang seluruh potongan sesudah garisnya berubah. acuan = peta sebelum garisnya mulai ditarik (warnanya tidak ikut hanyut selama tarikan). Hasil: nomor potongan yang baru lahir -> nomor induknya
+  function bangunPotong({ paksa = false, acuan = null } = {}) {
+    if (!potong.peta && !potong.garis.length) return new Map(); siapkanPotong();
+    const gores = potong.garis.flatMap(goresGaris); potong.kurva = potong.garis.flatMap((g) => wujudGaris(g, gores.filter((k) => k.g !== g))); const tetap = sambungUjung(potong.kurva), baru = new Map(), hasil = [];
+    for (const pola of POLA_POTONG) {
+      const L = potong.kurva.filter((k) => k.pola === pola), T = tetap[pola], sidik = JSON.stringify([kerah.id, kunciDepan(), L.map((k) => [k.g.jahit, k.F.length, ...[0, 0.25, 0.5, 0.75, 1].flatMap((t) => k.F[Math.round(t * (k.F.length - 1))].map((v) => Math.round(v * 200))), Math.round(k.F.reduce((a, p, i) => a + p[0] * (1 + (i % 7)) + p[1] * (1 + (i % 5)), 0) * 50)]), T.map((k) => k.K)]);
+      if (!paksa && potong.sidik[pola] === sidik) continue; potong.sidik[pola] = sidik; hasil.push(petakan(pola, L, T, acuan?.peta));
+    }
+    if (!hasil.length) return baru;
+    const dipakai = new Set(); for (const r of hasil) { for (const v of r.no) dipakai.add(v); potong.nomorPola[r.pola] = null; } for (const L of Object.values(potong.nomorPola)) for (const v of L || []) dipakai.add(v);
+    const warnaLama = acuan ? acuan.warna : [...potong.warna], warnaKini = new Array(NPOT).fill(null), milikLama = acuan?.milik || [...potong.milik], milikKini = new Array(NPOT).fill(null); for (const pola of POLA_POTONG) { const r = hasil.find((q) => q.pola === pola); for (const v of r ? r.no : potong.nomorPola[pola] || []) if (v) { warnaKini[v] = r ? warnaLama[v] : potong.warna[v]; milikKini[v] = r ? milikLama[v] : potong.milik[v]; } }
+    for (const r of hasil) {
+      for (let c = 1; c <= r.jml; c++) if (!r.no[c] && !r.kecil[c]) { let v = 1; while (v < NPOT && dipakai.has(v)) v++; if (v === NPOT) { r.no[c] = r.induk[c]; continue; } dipakai.add(v); r.no[c] = v; baru.set(v, r.induk[c]); warnaKini[v] = warnaLama[r.induk[c]] || null; milikKini[v] = milikLama[r.induk[c]] || null; }
+      const { bx, by, w, h, lab, l0, l1 } = r.M, { no } = r, peta = potong.peta; for (let j = 0; j < h; j++) for (let i = l0[j], q = (by + j) * GN + bx, s = j * w; i < l1[j]; i++) peta[q + i] = no[lab[s + i]]; potong.nomorPola[r.pola] = [...new Set(no)].filter(Boolean); potong.rinciPola[r.pola] = null;
+    }
+    potong.warna = warnaKini; potong.milik = milikKini; potong.rinci = null; potong.kisi.tex.needsUpdate = true; potong.petaTex.needsUpdate = true; warnaPotongKeShader(); return baru;
+  }
+  function warnaPotongKeShader() { const U = shared.uWarnaPot.value, c = new THREE.Color(); for (let i = 0; i < NPOT; i++) { const w = potong.warna[i]; if (w) { c.set(w); U[i].set(c.r, c.g, c.b, 1); } else U[i].set(1, 1, 1, 0); } shared.uPotOn.value = potong.garis.length || potong.warna.some(Boolean) ? 1 : 0; aturShaderPot(); requestRender(); }
+  const potonganDi = (x, y) => (potong.peta && x >= 0 && y >= 0 && x < S && y < S ? potong.peta[Math.floor(y * KP) * GN + Math.floor(x * KP)] || null : null);
+
+  // rincian tiap potongan: letak, ukuran, luas (tanpa kampuh), titik paling dalam, dan nama letaknya
+  function rinciPotong() {
+    if (potong.rinci) return potong.rinci; siapkanPotong(); if (!Object.keys(potong.sidik).length) bangunPotong({ paksa: true }); const hasil = [];
+    for (const pola of POLA_POTONG) {
+      if (potong.rinciPola[pola]) { for (const r of potong.rinciPola[pola]) r.warna = potong.warna[r.id]; hasil.push(...potong.rinciPola[pola]); continue; } const [bx, by, w, h] = kotakPeta(pola), P = luarPola(pola), J = new Uint16Array(w * h), peta = potong.peta, ada = [], id = new Uint8Array(w * h);
+      for (let j = 0; j < h; j++) { const y = (by + j + 0.5) / KP, X = irisPoli(P, y); for (let q = 0; q + 1 < X.length; q += 2) for (let i = Math.max(0, Math.ceil(X[q] * KP - 0.5) - bx); i <= Math.min(w - 1, Math.floor(X[q + 1] * KP - 0.5) - bx); i++) id[j * w + i] = peta[(by + j) * GN + bx + i]; }
+      // jarak ke tepi potongan (chamfer 5-7), dua kali jalan: dari kiri atas, lalu dari kanan bawah sekalian mencatat ukurannya
+      for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) { const q = j * w + i, v = id[q]; if (!v) continue; if (!i || !j || i === w - 1 || id[q - 1] !== v || id[q - w] !== v || id[q - w - 1] !== v || id[q - w + 1] !== v) J[q] = 3; else { let m = J[q - 1] + 5, s = J[q - w] + 5; if (s < m) m = s; s = J[q - w - 1] + 7; if (s < m) m = s; s = J[q - w + 1] + 7; J[q] = s < m ? s : m; } }
+      for (let j = h - 1; j >= 0; j--) for (let i = w - 1; i >= 0; i--) {
+        const q = j * w + i, v = id[q]; if (!v) continue; let m = J[q]; if (i === w - 1 || j === h - 1 || !i || id[q + 1] !== v || id[q + w] !== v || id[q + w + 1] !== v || id[q + w - 1] !== v) m = Math.min(m, 3); else { let s = J[q + 1] + 5; if (s < m) m = s; s = J[q + w] + 5; if (s < m) m = s; s = J[q + w + 1] + 7; if (s < m) m = s; s = J[q + w - 1] + 7; if (s < m) m = s; } J[q] = m;
+        const r = ada[v] || (ada[v] = { id: v, pola, n: 0, x0: 1e9, x1: -1, y0: 1e9, y1: -1, d: -1, x: 0, y: 0 }); r.n++; if (i < r.x0) r.x0 = i; if (i > r.x1) r.x1 = i; if (j < r.y0) r.y0 = j; if (j > r.y1) r.y1 = j; if (m > r.d) { r.d = m; r.x = i; r.y = j; }
+      }
+      let [t0, t1] = luasTinggi(pola); const c = tengahPola(pola), bahu = bawahTetap(pola); if (bahu != null) t0 = bahu;
+      hasil.push(...(potong.rinciPola[pola] = ada.filter((r) => r && r.n > 0.5 * KP * KP).map((r) => {
+        const x = (bx + r.x + 0.5) / KP, y = (by + r.y + 0.5) / KP, lebar = (r.x1 - r.x0 + 1) / KP, tinggi = (r.y1 - r.y0 + 1) / KP, kiri = (bx + r.x0) / KP, atas = (by + r.y0) / KP, wPola = info.pola[pola].rect_cm[2], diBahu = bahu != null && atas + tinggi < bahu + 0.4, tt = tinggi / (t1 - t0), yt = (atas + tinggi / 2 - t0) / (t1 - t0), tegak = diBahu || tt > 0.9 ? '' : yt < 0.42 ? 'atas' : yt > 0.58 ? 'bawah' : tt > 0.6 ? '' : 'tengah';
+        const xt = kiri + lebar / 2, dtg = lebar > 0.62 * wPola || (pola === 'belakang' && Math.abs(xt - c) < 2.5) ? '' : pola === 'belakang' ? (xt > c ? 'kanan' : 'kiri') : Math.abs(xt - c) < 0.5 * wPola ? 'sisi dalam' : 'sisi luar';
+        const dasarNama = (diBahu ? { depan_kiri: 'Dada atas kiri', depan_kanan: 'Dada atas kanan', belakang: 'Punggung atas' } : { depan_kiri: 'Depan kiri', depan_kanan: 'Depan kanan', belakang: 'Belakang' })[pola], penuh = !tegak && !dtg, tengahnya = penuh && !diBahu && lebar < 0.5 * wPola ? 'tengah' : '';
+        return { id: r.id, pola, nama: [dasarNama, tegak || tengahnya, dtg].filter(Boolean).join(' '), utuh: lebar > 0.94 * wPola && tinggi > 0.94 * (t1 - t0), atas: diBahu, warna: potong.warna[r.id], x, y, kotak: { x: kiri, y: atas, w: lebar, h: tinggi }, luasCm2: r.n / (KP * KP), tebalCm: (2 * r.d) / 5 / KP };
+      }).sort((a, b) => a.y - b.y || a.x - b.x)));
+    }
+    hasil.forEach((r, i) => { r.nomor = i + 1; }); return (potong.rinci = hasil);
+  }
+  const luasTinggi = (pola) => { const G = luarPola(pola); let a = 1e9, b = -1e9; for (const [, y] of G) { if (y < a) a = y; if (y > b) b = y; } return [a, b]; };      // y teratas & terbawah pola yang sedang tampil
+  // lengkungan tertajam (jari-jari terkecil, cm) di bagian garis yang ada di kain, beserta letaknya
+  function tertajam(k) {
+    let m = { r: 1e9, x: 0, y: 0 }; const F = k.F, s = panjangKe(F), P = luarPola(k.pola), bercermin = k.g.cermin && !k.tertutup; for (let t = Math.max(1.2, k.gambar[0] - k.a + 0.8), T = Math.min(s.at(-1) - 1.2, k.s.at(-1) - k.gambar[1] - k.a - 0.8); t < T; t += 0.4) { const a = titikDi(F, s, t - 0.8), b = titikDi(F, s, t), c = titikDi(F, s, t + 0.8), A = jauh2(b, c), B = jauh2(a, c), C = jauh2(a, b), L = Math.abs((b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])); const r = L < 1e-9 ? 1e9 : (A * B * C) / (2 * L); if (r < m.r && !(bercermin && Math.abs(sDi(k.pola, b)) < 1.2) && didalamPoli(P, b[0], b[1]) && !k.g.titik.some((p) => p[2] && jauh2(k.ke(p), b) < 1.2)) m = { r, x: b[0], y: b[1] }; }
+    return m;
+  }
+
+  // --- yang dipakai situs ---
+  function rapikanGaris(g) {
+    const pola = POLA_POTONG.includes(g.pola) ? g.pola : 'depan_kiri', titik = (Array.isArray(g.titik) ? g.titik : []).filter((p) => p && Number.isFinite(+p[0]) && Number.isFinite(+p[1])).slice(0, 40).map((p) => (p[2] ? [+p[0], +p[1], 1] : [+p[0], +p[1]])); if (titik.length < 2) return null;
+    return { id: g.id ?? ++potong.nomor, pola, titik, tertutup: !!g.tertutup && titik.length > 2, cermin: !!g.cermin, terus: g.terus === true || g.terus === false ? g.terus : 'otomatis', jahit: g.jahit === 'tanpa' ? 'tanpa' : 'tindas' };
+  }
+  const salinGaris = (g) => ({ ...g, titik: g.titik.map((p) => p.map((v) => Math.round(v * 100) / 100)) });
+  // bidang di balik garis jahitan badan yang sebagian besar bertemu bidang-bidang L ikut serta, kecuali sudah punya warna sendiri
+  function lewatJahitan(L) {
+    if (!L.length) return L; const H = new Set(L); for (const pola of POLA_POTONG) { const s = getSeam(pola), T = jahitanTetap(pola)[0]; if (!T || !s?.on || s.color) continue; const [x0, , w] = rectPola(pola), N = new Map(); for (let x = x0; x < x0 + w; x += 0.5) { const y = garisDi(T, x), a = potonganDi(x, y - 0.4), b = potonganDi(x, y + 0.4); if (!a || !b || a === b) continue; for (const [p, q] of [[a, b], [b, a]]) { const n = N.get(p) || [0, 0]; n[0]++; if (H.has(q)) n[1]++; N.set(p, n); } } for (const [v, [n, m]] of N) if (m > 0.6 * n && !potong.warna[v] && !potong.kurva.some((k) => k.pola === pola && k.F.some((p, i) => i % 6 === 3 && [[0.4, 0], [-0.4, 0], [0, 0.4], [0, -0.4]].some(([a, b]) => potonganDi(p[0] + a, p[1] + b) === v)))) H.add(v); }
+    return [...H];
+  }
+  // sisi garis yang lebih sempit (dihitung di semua wujudnya) = potongan barunya; dipakai untuk langsung mewarnainya
+  function sisiBaru(id, lahir) {
+    const luas = [0, 0], nomor = [new Set(), new Set()], R = rinciPotong(), W = potong.kurva.filter((k) => k.g.id === id); if (!lahir.size) return [];
+    for (const k of W) { const s = panjangKe(k.F), T = s.at(-1); for (let t = 0.5; t < T; t += 0.5) { const [x, y] = titikDi(k.F, s, t), [X, Y] = titikDi(k.F, s, Math.min(T, t + 0.1)), l = Math.hypot(X - x, Y - y); if (l < 1e-6 || !didalamPoli(luarPola(k.pola), x, y)) continue; for (const e of [0, 1]) { const q = e ? -0.4 : 0.4, v = potonganDi(x + ((Y - y) / l) * q, y - ((X - x) / l) * q); if (v) nomor[e].add(v); } } }
+    for (const e of [0, 1]) for (const v of nomor[e]) luas[e] += R.find((r) => r.id === v)?.luasCm2 || 0; const induk = new Set(lahir.values()), e = luas[0] <= luas[1] ? 0 : 1; return lewatJahitan([...nomor[e]].filter((v) => !nomor[1 - e].has(v) && (lahir.has(v) || induk.has(v))));
+  }
+  // garis baru. warna (pilihan) = potongan yang terbentuk di sisi sempitnya langsung diberi warna itu. Hasil: id garis, atau null bila garisnya tidak bisa dipakai (terlalu pendek, di luar kain, atau sudah terlalu banyak)
+  function tambahGarisPotong(opt = {}) {
+    if (potong.garis.length >= MAKS_GARIS) return null; const g = rapikanGaris(opt); if (!g || !wujudGaris(g).length) return null; potong.garis.push(g); potong.nomor = Math.max(potong.nomor, +g.id || 0);
+    const lahir = bangunPotong(); if (opt.warna) { for (const v of sisiBaru(g.id, lahir)) potong.warna[v] = opt.warna; potong.rinci = null; } warnaPotongKeShader(); return g.id;
+  }
+  function ubahGarisPotong(id, opt = {}, acuan = null) {
+    const i = potong.garis.findIndex((g) => g.id === id); if (i < 0) return false; const lama = potong.garis[i], g = rapikanGaris({ ...lama, ...opt, id }); if (!g || !wujudGaris(g).length) return false;
+    potong.garis[i] = g; bangunPotong({ acuan }); warnaPotongKeShader(); return true;
+  }
+  function hapusGarisPotong(id) { const i = potong.garis.findIndex((g) => g.id === id); if (i < 0) return false; potong.garis.splice(i, 1); bangunPotong(); if (!potong.garis.length && potong.warna.every((w, v) => !w || rinciPotong().some((r) => r.id === v))) potong.rinci = null; warnaPotongKeShader(); return true; }
+  // potongan yang sama di sisi seberang (cermin) dan di balik badan (terus): bidangnya harus saling menunjuk
+  function pasanganPotongan(id, { cermin = false, terus = false } = {}) {
+    const R = rinciPotong(), a = R.find((r) => r.id === id), hasil = new Set([id]); if (!a) return [];
+    const coba = (r, pola, f, g) => { const [x, y] = f([r.x, r.y]), v = potonganDi(x, y), b = v && R.find((q) => q.id === v && q.pola === pola); if (!b || hasil.has(v)) return; const [X, Y] = g([b.x, b.y]); if (potonganDi(X, Y) === r.id) hasil.add(v); };
+    for (let putaran = 0; putaran < 2; putaran++) for (const v of [...hasil]) { const r = R.find((q) => q.id === v); if (cermin) coba(r, seberangPola(r.pola), (p) => cerminkan(r.pola, p), (p) => cerminkan(seberangPola(r.pola), p)); if (terus) { const ke = seberangBadan(r.pola, r.x); coba(r, ke, (p) => baliknya(r.pola, p, ke), (p) => baliknya(ke, p, r.pola)); } }
+    return [...hasil];
+  }
+  // warna satu potongan (nomor dari pick().potongan atau getDaftarPotongan()); null = ikut warna bagiannya lagi. { cermin, terus } = juga pasangannya di sisi seberang / di balik badan. Hasil: nomor yang diwarnai
+  function warnaiPotongan(id, hex, opt = {}) {
+    if (!potong.peta) bangunPotong({ paksa: true }); if (!potong.peta || !potong.sidik.belakang) { siapkanPotong(); bangunPotong({ paksa: true }); } const L = pasanganPotongan(id, opt); if (!L.length) return []; for (const v of L) { potong.warna[v] = hex || null; if (!hex) potong.milik[v] = null; } if (potong.rinci) for (const r of potong.rinci) r.warna = potong.warna[r.id]; warnaPotongKeShader(); return L;
+  }
+  // { garis, warna }: seluruh rancangan, bisa disimpan sebagai JSON (yang diberikan ke situs ditambah jahitan: tinggi garis dada & punggung saat disimpan, 0 = mati). warna = titik di dalam potongannya + warnanya, jadi tidak bergantung pada nomor
+  function getPotongan() { return { garis: potong.garis.map(salinGaris), warna: potong.warna.some(Boolean) ? rinciPotong().filter((r) => r.warna).map((r) => ({ pola: r.pola, x: Math.round(r.x * 100) / 100, y: Math.round(r.y * 100) / 100, warna: r.warna, ...(potong.milik[r.id] ? { bentuk: potong.milik[r.id] } : {}) })) : [] }; }
+  function setPotongan(data) {
+    const daftar = (L) => (Array.isArray(L) ? L.filter((q) => q && typeof q === 'object') : []), d = { garis: daftar(data?.garis), warna: daftar(data?.warna) }; potong.garis = d.garis.slice(0, MAKS_GARIS).map((g) => rapikanGaris({ ...g })).filter(Boolean); potong.nomor = Math.max(potong.nomor, 0, ...potong.garis.map((g) => +g.id || 0)); potong.warna.fill(null); potong.milik.fill(null); kosongkanPeta(); potong.sidik = {};
+    if (potong.garis.length || d.warna.length || potong.peta) { siapkanPotong(); bangunPotong({ paksa: true }); } for (const w of d.warna) { let v = potonganDi(+w.x, +w.y); if (!v) for (const p of w.cadangan || []) if ((v = potonganDi(p[0], p[1]))) break; if (v && w.warna) { potong.warna[v] = w.warna; potong.milik[v] = w.bentuk || null; } } potong.rinci = null; warnaPotongKeShader(); const kini = getPotongan(), j = data?.jahitan; potong.tunggu = null;
+    if (Array.isArray(j) && j.length === 2 && j.every((v) => Number.isFinite(v)) && !samaJahitan(j, jahitanKini()) && d.warna.every((w) => POLA_POTONG.includes(w.pola) && Number.isFinite(+w.x) && Number.isFinite(+w.y))) potong.tunggu = { data: { garis: potong.garis.map(salinGaris), warna: d.warna.map((w) => ({ ...w })), jahitan: j }, sidik: JSON.stringify(kini) };
+    return simpanPotongan();
+  }
+  // daftar potongan kain yang sedang tampil: [{ id, nomor, nama, pola, warna, x, y (titik di dalamnya), kotak { x, y, w, h }, luasCm2, tebalCm (bagian terlebarnya), utuh }]
+  const getDaftarPotongan = () => { const C = getColors(); return rinciPotong().map((r) => ({ ...r, kotak: { ...r.kotak }, dasar: C[r.atas ? (r.pola === 'belakang' ? 'BadanAtasBelakang' : 'BadanAtasDepan') : 'Badan'] })); };      // dasar = warna yang tampak selama potongannya belum diberi warna sendiri
+  // garis yang benar-benar dipotong (sudah dihaluskan & disambung), untuk kanvas penyunting dan lembar produksi: [{ id, pola, titik (cm), tertutup, turunan: null | 'cermin' | 'terus' | 'terus-cermin', jahit, panjangCm }]
+  const getGarisPotong = () => potong.kurva.map((k) => ({ id: k.g.id, pola: k.pola, titik: k.F.map((p) => [Math.round(p[0] * 100) / 100, Math.round(p[1] * 100) / 100]), tertutup: !!k.tertutup, turunan: k.turunan || null, jahit: k.g.jahit, panjangCm: Math.round(panjangKe(k.F).at(-1) * 10) / 10 }));
+  // potongan yang berwarna sendiri digambar rata ke kanvas pola lain (mis. lembar produksi): sisi = piksel untuk seluruh kanvas pola, alfa = 0..1
+  function lukisPotongan(ctx, { sisi = ctx.canvas.width, alfa = 1 } = {}) {
+    if (!potong.peta) return; const H = [...potong.warna]; for (const r of getDaftarPotongan()) if (r.atas && !r.warna && r.dasar !== colors.Badan) H[r.id] = r.dasar; if (!H.some(Boolean)) return; const c = document.createElement('canvas'); c.width = c.height = GN; const x = c.getContext('2d'), I = x.createImageData(GN, GN), D = I.data, W = Array.from(H, (h) => { if (!h) return null; const n = parseInt(new THREE.Color(h).getHexString(), 16); return [n >> 16, (n >> 8) & 255, n & 255]; });
+    for (let i = 0; i < potong.peta.length; i++) { const w = W[potong.peta[i]]; if (w) { D[4 * i] = w[0]; D[4 * i + 1] = w[1]; D[4 * i + 2] = w[2]; D[4 * i + 3] = 255; } } x.putImageData(I, 0, 0);
+    const k = sisi / S; ctx.save(); ctx.globalAlpha *= alfa; ctx.beginPath(); for (const pola of POLA_POTONG) { luarPola(pola).forEach(([a, b], i) => (i ? ctx.lineTo(a * k, b * k) : ctx.moveTo(a * k, b * k))); ctx.closePath(); } ctx.clip(); ctx.imageSmoothingEnabled = false; ctx.drawImage(c, 0, 0, sisi, sisi); ctx.restore();
+  }
+  // yang perlu diperhatikan penjahit: [{ jenis: 'tajam' | 'sempit', garis | potongan, pola, x, y, nilaiCm, pesan }]
+  function getPeringatanPotong() {
+    const L = [], lihat = new Set(), angka = (v) => String(Math.round(v * 10) / 10).replace('.', ','); for (const k of potong.kurva) { if (k.g.jahit === 'tanpa' || lihat.has(k.g.id)) continue; const m = tertajam(k); if (m.r < 1.2) { lihat.add(k.g.id); L.push({ jenis: 'tajam', garis: k.g.id, pola: k.pola, x: m.x, y: m.y, nilaiCm: m.r, pesan: `Lekukan garis ${potong.garis.indexOf(k.g) + 1} terlalu tajam untuk dijahit rapi. Longgarkan sedikit.` }); } }
+    if (potong.garis.length) for (const r of rinciPotong()) if (r.tebalCm < 1.8 && !r.utuh) L.push({ jenis: 'sempit', potongan: r.id, pola: r.pola, x: r.x, y: r.y, nilaiCm: r.tebalCm, pesan: `Potongan ${r.nomor} (${r.nama.toLowerCase()}) hanya selebar ${angka(r.tebalCm)} cm. Sebaiknya paling sempit 2 cm.` }); return L;
+  }
+  // rancangan yang dimuat atau dibuat dengan kerah / bagian depan lain: warna yang tidak ada tempatnya sekarang (mis. potongan di dekat leher O saat kerahnya V) tidak hilang. Rancangan aslinya diingat dan dipakai lagi pada pergantian berikutnya,
+  // selama potongannya tidak diubah di antaranya
+  function rancangAsal() {
+    const kini = getPotongan(), s = JSON.stringify(kini), a = potong.asal, q = potong.tunggu; if (q && q.sidik === s) return q; if (a && a.sidik === s) return a;
+    if (kini.warna.length) rinciPotong().filter((r) => r.warna).forEach((r, i) => { kini.warna[i].cadangan = titikCadangan(r); }); return { data: kini };
+  }
+  // titik-titik lain di dalam satu potongan, dari atas ke bawah: dipakai bila titik utamanya tidak ada di pola yang baru
+  function titikCadangan(r) {
+    const { bx, by, w, h } = petakPola(r.pola), H = []; for (let j = 4; j < h - 4; j += 8) { const o_ = (by + j) * GN + bx; let a = -1, m = 0, c = 0; for (let i = 0; i <= w; i++) { if (i < w && potong.peta[o_ + i] === r.id) { if (a < 0) a = i; } else if (a >= 0) { if (i - a > m) { m = i - a; c = (a + i) >> 1; } a = -1; } } if (m > 5) H.push([(bx + c + 0.5) / KP, (by + j + 0.5) / KP].map((v) => Math.round(v * 100) / 100)); }
+    return H;
+  }
+  function polaBerubah(asal) {                 // garis luar pola berganti (kerah, kancing, kain penutup): garis dan warnanya dipasang ulang di pola yang baru
+    potong.sigTetap = sidikTetap(); if (!potong.peta || !asal) return; const { data } = asal; if (!data.garis.length && !data.warna.length) { potong.sidik = {}; potong.rinci = null; kosongkanPeta(); bangunPotong({ paksa: true }); return; }
+    setPotongan(data); potong.asal = { data, sidik: JSON.stringify(getPotongan()) };
+  }
+  const kosongkanPeta = () => { if (potong.peta) { potong.peta.fill(0); potong.kisi.D.fill(99); potong.kisi.best.fill(1e9); } };
+  const sidikTetap = () => JSON.stringify(POLA_POTONG.map((p) => jahitanTetap(p).map((K) => [K.length, K[0], K[K.length >> 2], K[K.length >> 1], K.at(-1), K.menyatu])));
+  // rancangan yang disimpan mengingat garis jahitan badannya. Bila dimuat sebelum garisnya dinyalakan (urutan situs bebas), warnanya dipasang sekali lagi begitu garisnya sudah sama
+  const jahitanKini = () => ['depan', 'belakang'].map((p) => { const s = getSeam(p); return s?.on ? Math.round(s.heightCm * 10) / 10 : 0; }), samaJahitan = (a, b) => Math.abs(a[0] - b[0]) + Math.abs(a[1] - b[1]) < 0.11;
+  function jahitanBerubah() {                  // garis jahitan badan dinyalakan, dimatikan, digeser, atau mulai menyatu dengan ventilasi: potongannya dibagi ulang
+    const sg = sidikTetap(); if (sg === potong.sigTetap) return; potong.sigTetap = sg; if (!potong.peta) return;
+    const q = potong.tunggu, utuh = !!q && JSON.stringify(getPotongan()) === q.sidik; if (!utuh) potong.tunggu = null; if (utuh && samaJahitan(q.data.jahitan, jahitanKini())) { setPotongan(q.data); return; }
+    bangunPotong(); if (utuh) q.sidik = JSON.stringify(getPotongan());
+  }
+  const simpanPotongan = () => { const d = getPotongan(), j = potong.tunggu && JSON.stringify(d) === potong.tunggu.sidik ? potong.tunggu.data.jahitan : jahitanKini(); return (d.garis.length || d.warna.length) && j.some(Boolean) ? { ...d, jahitan: j } : d; };
+
+  // --- alat potong: garis digambar langsung di rompi dengan jari atau tetikus, titiknya digeser, potongannya diwarnai dengan sekali ketuk ---
+  // setModePotong(mode, opsi): 'gambar' = seretan yang mulai di kain menjadi garis baru (di luar kain tetap memutar rompi; dua jari = putar & perbesar); 'geser' = titik dan garis yang ada bisa diseret, ketuk garis = memilihnya;
+  //   'warnai' = ketuk potongan = diberi warna aktif; null = selesai. Selama modenya aktif, situs tidak perlu menangani klik & seret di rompi sendiri.
+  // opsi (boleh sebagian, yang tidak disebut tetap): { warna, cermin, terus, saatBerubah(kejadian), saatPilih({ garis, titik } | null), saatGagal(alasan) }
+  const alat = { mode: null, warna: null, cermin: true, terus: 'otomatis', saatBerubah: null, saatPilih: null, saatGagal: null, garis: null, titik: null, kerja: null, isi: new Map(), rangka: 0 };
+  const matTanda = new THREE.ShaderMaterial({
+    transparent: true, depthWrite: false, uniforms: { uRasio: { value: 1 } },
+    vertexShader: `attribute float rupa; varying float vRupa; uniform float uRasio;
+void main() {	// titik berukuran tetap di layar, sedikit dimajukan supaya tidak terbenam di lipatan kain; yang membelakangi kamera disembunyikan
+	vec4 p = modelViewMatrix * vec4( position, 1.0 ), q = projectionMatrix * ( p + vec4( 0.0, 0.0, 0.014, 0.0 ) ); gl_Position = projectionMatrix * p; gl_Position.z = q.z / q.w * gl_Position.w; vRupa = rupa;
+	gl_PointSize = ( rupa > 2.5 ? 22.0 : rupa > 1.5 ? 16.0 : rupa > 0.5 ? 5.0 : 3.6 ) * uRasio; if ( dot( normalize( normalMatrix * normal ), normalize( - p.xyz ) ) < 0.05 ) gl_Position = vec4( 2.0, 2.0, 2.0, 1.0 );
+}`,
+    fragmentShader: `varying float vRupa;
+void main() {	// rupa: 0 = garis, 1 = garis terpilih / sedang digambar, 2 = titik pegangan, 3 = titik yang dipegang
+	float d = length( gl_PointCoord * 2.0 - 1.0 ), a = 1.0 - smoothstep( 0.82, 1.0, d ); if ( a < 0.01 ) discard; vec3 biru = vec3( 0.086, 0.408, 0.89 ), putih = vec3( 1.0 );
+	vec3 c = vRupa > 1.5 ? mix( vRupa > 2.5 ? vec3( 1.0, 0.86, 0.36 ) : putih, biru, smoothstep( 0.46, 0.60, d ) ) : mix( vRupa > 0.5 ? biru : vec3( 0.35, 0.42, 0.52 ), putih, smoothstep( 0.5, 0.75, d ) );
+	gl_FragColor = vec4( c, a * ( vRupa > 0.5 ? 1.0 : 0.85 ) );
+}`,
+  });
+  const tanda = new THREE.Points(new THREE.BufferGeometry(), matTanda); tanda.frustumCulled = false; tanda.renderOrder = 6; tanda.visible = false; tanda.raycast = () => {}; tanda.name = 'TandaPotong'; tanda.geometry.boundingBox = new THREE.Box3(); model.add(tanda);      // kotak kosong: tidak ikut dihitung saat ukuran modelnya diukur
+  const POLOS = 1;                             // jarak titik garis di layar: tiap titik kurva (2,5 mm)
+  // letak titik pola di rompi (m, koordinat model) + arah keluarnya; ikut naik di kain tambahan depan, lipatan belahan, dan kain yang terangkat di atas ventilasi. null = di luar pola
+  function diBaju(pola, x, y) {
+    if (!didalamPoli(luarGaris(pola), x, y)) return null; let t = 0.0025; if (!(LD && pola !== 'belakang' && lapisAmbil(pola, x, y, _h))) permukaan.ambil(pola, x, y, _h); if (pola === 'belakang') { t += lipatanDi(x, y); if (C_) { const [s, , e] = celahDi(x, y); if (s >= 0 && e > 0 && s <= C_.HZ) t += angkat(x, y); } }
+    const l = 1 / (Math.hypot(_h[3], _h[4], _h[5]) || 1), n = [_h[3] * l, _h[4] * l, _h[5] * l]; return [_h[0] + n[0] * t, _h[1] + n[1] * t, _h[2] + n[2] * t, ...n];
+  }
+  function gambarTanda() {
+    const nyala = alat.mode === 'gambar' || alat.mode === 'geser'; tanda.visible = nyala && !!(potong.kurva.length || alat.kerja?.jejak); if (!tanda.visible) return; const T = [], baru = new Map();
+    if (alat.jala !== permukaan) { alat.jala = permukaan; alat.isi.clear(); }
+    for (const k of potong.kurva) {
+      const m = k.F.length >> 1, sidik = `${k.pola}|${k.F.length}|${k.F[0]}|${k.F[m]}|${k.F.at(-1)}|${k.F[m >> 1]}|${k.F[m + (m >> 1)]}|${kunciDepan()}${sigCelah}${belahan.on}`; let P = alat.isi.get(sidik);
+      if (!P) { P = []; const luar = luarPola(k.pola), n = k.F.length; for (let i = 0; i < n; i += POLOS) { const [x, y] = k.F[i]; if ((i < 4 || i > n - 5) && !k.tertutup && !didalamPoli(luar, x, y)) continue; const q = diBaju(k.pola, x, y); if (q) P.push(q); } }
+      baru.set(sidik, P); const r = k.g.id === alat.garis ? 1 : 0; for (const q of P) T.push(q, r);
+    }
+    for (const p of pegangan()) { const q = diBaju(p.k.pola, p.x, p.y); if (q) T.push(q, alat.titik === p.i ? 3 : 2); }
+    for (const q of alat.kerja?.jejak || []) T.push(q, 1);
+    alat.isi = baru; const n = T.length / 2, g = tanda.geometry; let A = g.attributes.position;
+    if (!A || A.count < n) { const m = Math.ceil(n * 1.5) + 64; for (const [a, s] of [['position', 3], ['normal', 3], ['rupa', 1]]) g.setAttribute(a, new THREE.BufferAttribute(new Float32Array(m * s), s)); A = g.attributes.position; }
+    const N = g.attributes.normal, R = g.attributes.rupa; for (let i = 0; i < n; i++) { const q = T[2 * i]; A.array.set([q[0], q[1], q[2]], 3 * i); N.array.set([q[3], q[4], q[5]], 3 * i); R.array[i] = T[2 * i + 1]; }
+    for (const a of [A, N, R]) a.needsUpdate = true; g.setDrawRange(0, n); matTanda.uniforms.uRasio.value = renderer.getPixelRatio() * (alat.sentuh ? 1.25 : 1); requestRender();
+  }
+  // titik pegangan garis terpilih di semua wujudnya (asli, cermin, punggung)
+  function pegangan() {
+    const g = potong.garis.find((q) => q.id === alat.garis), H = []; if (!g) return H; const lihat = new Set(), sg = separuhDipakai(g), dipakai = (p, i) => !sg || sg * sDi(g.pola, p) >= -0.3 || (alat.kerja?.jenis === 'titik' && alat.kerja.i === i);
+    for (const k of potong.kurva) if (k.g === g) for (const peta of [k, k.lawan]) if (peta) g.titik.forEach((p, i) => { if (!dipakai(p, i)) return; const [x, y] = peta.ke(p), kc = `${k.pola}|${x.toFixed(2)}|${y.toFixed(2)}`; if (lihat.has(kc) || !didalamPoli(luarGaris(k.pola), x, y)) return; lihat.add(kc); H.push({ k, peta, i, x, y }); });
+    return H;
+  }
+  // kain di bawah kursor (menembus saku). Begitu jari menyentuh, letak pola di tiap piksel layar digambar sekali ke gambar kecil (u & v, masing-masing 16 bit); sesudah itu tiap titik goresan tinggal dibaca dari situ, jadi tarikannya ringan juga di HP
+  const KLIK_KAIN = ['Badan', 'Ventilasi', 'Kerah', 'LidahBahu', 'Kupluk', 'KuplukDalam', 'Furing'], klik = { rt: null, px: null, w: 0, h: 0, skena: new THREE.Scene() }, bahanKlik = [1, 0].map((n) => new THREE.ShaderMaterial({ blending: THREE.NoBlending, vertexShader: 'varying vec2 vU; void main() { vU = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4( position, 1.0 ); }', fragmentShader: `varying vec2 vU; vec2 dua( float v ) { v = floor( clamp( v, 0.0, 1.0 ) * 65535.0 + 0.5 ); float a = floor( v / 256.0 ); return vec2( a, v - a * 256.0 ) / 255.0; } void main() { gl_FragColor = vec4( dua( vU.x ), dua( vU.y ) ) * ${n}.0; }` }));      // sisi dalam kain hanya menutupi yang di belakangnya
+  function siapkanKlik() {
+    const r = renderer.domElement.getBoundingClientRect(), w = Math.max(1, Math.round(r.width)), h = Math.max(1, Math.round(r.height)); if (klik.w !== w || klik.h !== h) { klik.rt?.dispose(); klik.rt = new THREE.WebGLRenderTarget(w, h, { minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, generateMipmaps: false }); klik.px = new Uint8Array(4 * w * h); Object.assign(klik, { w, h }); }
+    klik.skena.clear(); model.updateMatrixWorld(true); camera.updateMatrixWorld(); for (const m of meshes) { if (m.userData.saku != null || !KLIK_KAIN.includes(m.userData.part) || !tampil(m)) continue; const j = new THREE.Mesh(m.geometry, bahanKlik[m.userData.outer && m.userData.part !== 'Furing' ? 0 : 1]); j.matrixAutoUpdate = j.matrixWorldAutoUpdate = false; j.matrixWorld.copy(m.matrixWorld); j.frustumCulled = false; klik.skena.add(j); }
+    const lama = renderer.getRenderTarget(); renderer.setRenderTarget(klik.rt); renderer.clear(); renderer.render(klik.skena, camera); renderer.readRenderTargetPixels(klik.rt, 0, 0, w, h, klik.px); renderer.setRenderTarget(lama); klik.skena.clear();
+  }
+  // { pola, x, y } (cm kanvas), { pola: null } = kerah, lidah bahu, kupluk, null = bukan rompi
+  function kainKursor(e) {
+    if (!klik.px) siapkanKlik(); const r = renderer.domElement.getBoundingClientRect(), i = Math.floor(((e.clientX - r.left) * klik.w) / r.width), j = klik.h - 1 - Math.floor(((e.clientY - r.top) * klik.h) / r.height); if (i < 0 || j < 0 || i >= klik.w || j >= klik.h) return null;
+    const q = 4 * (j * klik.w + i), P = klik.px, u = P[q] * 256 + P[q + 1], v = P[q + 2] * 256 + P[q + 3]; if (!u && !v) return null; const x = (u / 65535) * S, y = (v / 65535) * S, pola = panelAt(x, y); return { pola: POLA_POTONG.includes(pola) ? pola : null, x, y };
+  }
+  // jari yang mendarat sedikit di luar tepi kain tetap dianggap di kainnya
+  function kainSekitar(e, px) { const h = kainKursor(e); if (h) return h; for (let r = 4; r <= px; r += 4) for (let i = 0; i < 12; i++) { const q = kainKursor({ clientX: e.clientX + r * Math.cos((i * Math.PI) / 6), clientY: e.clientY + r * Math.sin((i * Math.PI) / 6) }); if (q?.pola) return q; } return null; }
+  const _v3 = new THREE.Vector3(), keLayar = (q) => { const r = renderer.domElement.getBoundingClientRect(); model.localToWorld(_v3.set(q[0], q[1], q[2])); const arah = (camera.position.x - _v3.x) * q[3] + (camera.position.y - _v3.y) * q[4] + (camera.position.z - _v3.z) * q[5]; _v3.project(camera); return { x: r.left + (_v3.x * 0.5 + 0.5) * r.width, y: r.top + (0.5 - _v3.y * 0.5) * r.height, depan: arah > 0 && _v3.z < 1 }; };
+  const cmPerPx = (h) => { const q = diBaju(h.pola, h.x, h.y); if (!q) return 0.12; model.localToWorld(_v3.set(q[0], q[1], q[2])); return (200 * _v3.distanceTo(camera.position) * Math.tan((camera.fov * Math.PI) / 360)) / renderer.domElement.getBoundingClientRect().height; };      // cm kain per piksel layar di titik itu
+  function peganganDi(e, px) {
+    let m = null; for (const p of pegangan()) { const q = diBaju(p.k.pola, p.x, p.y); if (!q) continue; const l = keLayar(q); if (!l.depan) continue; const d = Math.hypot(l.x - e.clientX, l.y - e.clientY); if (d < px && (!m || d < m.d)) m = { ...p, d }; }
+    return m;
+  }
+  function garisDekat(h, cm) {                 // garis terdekat dari titik kain h
+    let m = null; for (const k of potong.kurva) { if (k.pola !== h.pola) continue; for (let i = 0; i < k.F.length - 1; i++) { const [a, b] = k.F[i], ux = k.F[i + 1][0] - a, uy = k.F[i + 1][1] - b, t = jepit(((h.x - a) * ux + (h.y - b) * uy) / (ux * ux + uy * uy || 1), 0, 1), d = Math.hypot(a + ux * t - h.x, b + uy * t - h.y); if (d < cm && (!m || d < m.d)) m = { d, k, x: a + ux * t, y: b + uy * t }; } } return m;
+  }
+  // garis bercermin: sisi garis tengah yang dipakai. 1 = sebelah kanan garis tengah di kanvas, -1 = kiri, 0 = tidak berlaku
+  function separuhDipakai(g) { if (!g.cermin || g.tertutup) return 0; const K = lengkung(g.titik), s = K.map((p) => sDi(g.pola, p)); let l = 0; for (let i = 1; i < K.length; i++) l += (s[i] + s[i - 1] < 0 ? -1 : 1) * jauh2(K[i - 1], K[i]); return l >= 0 ? 1 : -1; }
+  // titik di sisi yang tidak dipakai diganti satu titik tepat di garis tengah. pegang = nomor titik yang sedang ditarik; hasilnya { titik, i }, i = nomornya yang baru
+  function titikSeparuh(g, pegang = -1) {
+    const sg = separuhDipakai(g), T = g.titik, di = (p) => sg * sDi(g.pola, p); if (!sg || !T.some((p) => di(p) < -0.01)) return { titik: T, i: pegang };
+    const K = lengkung(T), letak = []; let j = 0; for (const p of T) { let b = j; for (let k = j; k < K.length; k++) if (jauh2(K[k], p) < jauh2(K[b], p) - 1e-9) b = k; letak.push((j = b)); }
+    const R = []; let r = null; const silang = (k) => { const a = di(K[k - 1]), b = di(K[k]), y = K[k - 1][1] + ((K[k][1] - K[k - 1][1]) * a) / (a - b || 1e-9); return [xTengah(g.pola, y), y]; };
+    for (let k = 0; k < K.length; k++) { const ada = di(K[k]) >= 0; if (ada && !r) r = { a: k, l: 0, awal: k ? silang(k) : null }; else if (ada) r.l += jauh2(K[k - 1], K[k]); else if (r) { R.push({ ...r, b: k - 1, akhir: silang(k) }); r = null; } } if (r) R.push({ ...r, b: K.length - 1, akhir: null });
+    const m = R.sort((a, b) => b.l - a.l)[0]; if (!m) return { titik: T, i: pegang };
+    const H = []; let i = -1; T.forEach((p, n) => { if (letak[n] < m.a || letak[n] > m.b) return; if (n !== pegang && [m.awal, m.akhir].some((q) => q && jauh2(p, q) < 1.2)) return; if (n === pegang) i = H.length; H.push(p); });
+    if (m.awal) { H.unshift(m.awal); if (i >= 0) i++; } if (m.akhir) H.push(m.akhir); return H.length > 1 && (pegang < 0 || i >= 0) ? { titik: H, i } : { titik: T, i: pegang };
+  }
+  // titik wujud garis -> titik garis aslinya (garis yang kedua belahannya bertemu di tengah: dari belahan mana pun)
+  function keAsli(k, x, y) { const a = k.dari([x, y]); if (!k.lawan) return a; const b = k.lawan.dari([x, y]), sg = separuhDipakai(k.g); if (sg) return sg * sDi(k.g.pola, a) >= 0 ? a : b; const d = (p) => Math.min(...lengkung(k.g.titik, k.g.tertutup, 1).map((q) => jauh2(p, q))); return d(b) < d(a) ? b : a; }
+  function tempatSisip(g, p) {                 // nomor urut titik baru di garis g untuk titik p
+    const n = g.titik.length, K = lengkung(g.titik, g.tertutup, 0.4); let m = { d: 1e9, i: 0 }; K.forEach((q, i) => { const d = jauh2(p, q); if (d < m.d) m = { d, i }; });
+    const letak = g.titik.map((t) => { let b = { d: 1e9, i: 0 }; K.forEach((q, i) => { const d = jauh2(t, q); if (d < b.d) b = { d, i }; }); return b.i; }); let i = 0; while (i < n && letak[i] <= m.i) i++; return g.tertutup ? i : jepit(i, m.i === 0 ? 0 : 1, m.i === K.length - 1 ? n : n - 1);
+  }
+
+  // goresan tangan -> titik-titik garis halus yang sesedikit mungkin (menyimpang paling banyak 3 mm), sudut tajam yang disengaja dipertahankan. null = terlalu pendek
+  function rapikanGoresan(P) {
+    P = P.filter((p, i) => !i || jauh2(p, P[i - 1]) > 0.05); if (P.length < 3) return null; const s = panjangKe(P), L = s.at(-1); if (L < 4) return null;
+    const n = Math.max(8, Math.round(L / 0.4)), lk = L / n, Q = Array.from({ length: n + 1 }, (_, i) => titikDi(P, s, i * lk)), tutup = L > 14 && jauh2(Q[0], Q[n]) < Math.min(3.2, 0.16 * L); if (tutup) Q[n] = [...Q[0]];
+    const di = (A, i) => (tutup ? A[((i % n) + n) % n] : i < 0 ? [2 * A[0][0] - A[-i][0], 2 * A[0][1] - A[-i][1]] : i > n ? [2 * A[n][0] - A[2 * n - i][0], 2 * A[n][1] - A[2 * n - i][1]] : A[i]);
+    const halus = (A, sg, kunci) => A.map((p, i) => { if (kunci.has(i)) return p; let x = 0, y = 0, w = 0; const r = Math.min(n - 1, Math.ceil(2.5 * sg)); let kiri = r, kanan = r; for (const q of kunci) { if (q < i) kiri = Math.min(kiri, i - q); else kanan = Math.min(kanan, q - i); } const b = Math.min(kiri, kanan, r); for (let j = -b; j <= b; j++) { const g = Math.exp((-j * j) / (2 * sg * sg)), [u, v] = di(A, i + j); x += g * u; y += g * v; w += g; } return [x / w, y / w]; });
+    const A = halus(Q, 1.1 / 0.4 / 2, new Set()), W = Math.max(2, Math.round(1.2 / lk)), belok = A.map((p, i) => { if (!tutup && (i < W + 1 || i > n - W - 1)) return 0; const a = di(A, i - W), c = di(A, i + W), u = [p[0] - a[0], p[1] - a[1]], v = [c[0] - p[0], c[1] - p[1]]; return Math.acos(jepit((u[0] * v[0] + u[1] * v[1]) / ((Math.hypot(...u) || 1) * (Math.hypot(...v) || 1)), -1, 1)); });
+    const sudut = []; for (let i = 0; i <= n; i++) if (belok[i] > 1.05 && !(tutup && i === n)) { let puncak = true; for (let j = -2 * W; j <= 2 * W; j++) if (j && (tutup ? belok[((i + j) % n + n) % n] : belok[i + j] || 0) > belok[i] + (j < 0 ? 0 : 1e-9)) { puncak = false; break; } if (puncak && sudut.length < 6) sudut.push(i); }
+    const pas = new Set([...(tutup ? [] : [0, n]), ...sudut]), H = halus(Q, 1.4 / lk, pas); if (tutup) H[n] = H[0]; let T = tutup ? [...new Set([...sudut, ...(sudut.length > 1 ? [] : [0, n >> 2, n >> 1, (3 * n) >> 2])])].sort((a, b) => a - b) : [...pas].sort((a, b) => a - b);
+    const jadi = () => T.map((i) => (sudut.includes(i) ? [H[i][0], H[i][1], 1] : [H[i][0], H[i][1]]));
+    for (let q = 0; q < 9 && T.length < 11; q++) { const C = lengkung(jadi(), tutup, 0.5); let m = { d: 0, i: -1 }; for (let i = 1; i < n; i++) { let d = 1e9; for (let j = 0; j < C.length - 1; j++) { const [a, b] = C[j], ux = C[j + 1][0] - a, uy = C[j + 1][1] - b, t = jepit(((H[i][0] - a) * ux + (H[i][1] - b) * uy) / (ux * ux + uy * uy || 1), 0, 1); d = Math.min(d, Math.hypot(a + ux * t - H[i][0], b + uy * t - H[i][1])); } if (d > m.d) m = { d, i }; } if (m.d < 0.3 || T.includes(m.i)) break; T = [...T, m.i].sort((a, b) => a - b); }
+    return { titik: jadi(), tertutup: tutup, panjang: L };
+  }
+  // goresan boleh melewati beberapa panel (dada kiri lalu kanan, atau depan lalu punggung): tiap panel mendapat garisnya sendiri, semuanya satu langkah
+  function temuDepan(dari, p, ke, q) {         // menyeberangi ritsleting: kedua garisnya bertemu di satu titik, tepat di garis tengah (dengan kain tambahan: di tepi bebasnya)
+    const a = sDi(dari, p), b = sDi(ke, q), c = LD ? LD.e0(0.5 * (p[1] + q[1])) : 0, t = Math.abs(b - a) < 1e-6 ? 0.5 : jepit((c - a) / (b - a), 0, 1), y = p[1] + (q[1] - p[1]) * t; return [[xTengah(dari, y) + c, y], [xTengah(ke, y) + c, y]];
+  }
+  function selesaiGores(J) {
+    const runtun = [], B = 'belakang'; for (const h of J) { const r = runtun.at(-1); if (r && r.pola === h.pola) r.P.push([h.x, h.y]); else runtun.push({ pola: h.pola, P: [[h.x, h.y]] }); }
+    for (let i = 1; i < runtun.length; i++) { const a = runtun[i - 1], b = runtun[i], p = a.P.at(-1), q = b.P[0]; if (a.pola !== B && b.pola !== B) { const [u, v] = temuDepan(a.pola, p, b.pola, q); a.P.push(u); b.P.unshift(v); } else { a.P.push(baliknya(b.pola, q, a.pola)); b.P.unshift(baliknya(a.pola, p, b.pola)); } }
+    const rapi = (r) => {                        // goresan bercermin yang menyeberangi garis tengah: separuhnya saja, ujungnya tepat di garis tengah
+      const h = rapikanGoresan(r.P); if (!h || h.tertutup || !alat.cermin) return h; const s = separuh(r.P, r.pola); if (!s || !(s.kunci[0] || s.kunci[1]) || s.K.length < 3 || panjangKe(s.K).at(-1) < 0.45 * h.panjang) return h;
+      const q = rapikanGoresan(s.K); return q && !q.tertutup ? { ...q, panjang: h.panjang } : h;
+    };
+    let R = runtun.map((r) => ({ ...r, hasil: rapi(r) })).filter((r) => r.hasil); if (!R.length) { alat.saatGagal?.(J.length ? 'pendek' : 'luar'); return []; } R.sort((a, b) => b.hasil.panjang - a.hasil.panjang);
+    { const U = R[0].hasil.panjang, D = R[0].pola === B; R = R.filter((r) => (r.pola === B) === D || r.hasil.panjang > Math.min(8, 0.35 * U)); }      // sisa pendek di sisi badan yang lain (jarinya mulai sedikit di luar panelnya) tidak dijadikan garis sendiri
+    if (alat.cermin) R = R.filter((r, i) => !R.slice(0, i).some((q) => q.pola === r.pola || q.pola === seberangPola(r.pola))); const menyambung = R.some((r) => (r.pola === B) !== (R[0].pola === B));
+    if (potong.garis.length + R.length > MAKS_GARIS) { alat.saatGagal?.('penuh'); return []; } catatPotong('gambar'); const id = [];
+    for (const r of R) { const g = tambahGarisPotong({ pola: r.pola, titik: r.hasil.titik, tertutup: r.hasil.tertutup, cermin: alat.cermin, terus: menyambung ? false : alat.terus, warna: alat.warna }); if (g != null) id.push(g); }
+    if (!id.length) alat.saatGagal?.('pendek'); return id;
+  }
+
+  // --- urungkan / ulangi ---
+  const riwayat = { lalu: [], nanti: [], label: '', kapan: 0 };
+  const keadaanPotong = () => JSON.stringify(getPotongan());
+  function catatPotong(label = '', s = null) { const t = performance.now(); if (label && label === riwayat.label && t - riwayat.kapan < 900) { riwayat.kapan = t; return; } Object.assign(riwayat, { label, kapan: t }); s ??= keadaanPotong(); if (riwayat.lalu.at(-1) !== s) riwayat.lalu.push(s); if (riwayat.lalu.length > 40) riwayat.lalu.shift(); riwayat.nanti = []; }      // perubahan beruntun dengan label sama (menggeser pemilih warna) = satu langkah
+  function mundurPotong(dari, ke) { const kini = keadaanPotong(); while (dari.length && dari.at(-1) === kini) dari.pop(); if (!dari.length) return false; ke.push(kini); setPotongan(JSON.parse(dari.pop())); riwayat.label = ''; if (!potong.garis.some((g) => g.id === alat.garis)) pilihGaris(null); segarkanTanda(); return true; }
+  const urungkanPotong = () => mundurPotong(riwayat.lalu, riwayat.nanti), ulangiPotong = () => mundurPotong(riwayat.nanti, riwayat.lalu), getRiwayatPotong = () => ({ bisaUrung: riwayat.lalu.length > 0, bisaUlang: riwayat.nanti.length > 0 });
+
+  function pilihGaris(id, titik = null) { const ada = potong.garis.some((g) => g.id === id); alat.garis = ada ? id : null; alat.titik = ada ? titik : null; segarkanTanda(); alat.saatPilih?.(ada ? { garis: id, titik } : null); }
+  function segarkanTanda() { if (alat.rangka || !(alat.mode || tanda.visible)) return; alat.rangka = requestAnimationFrame(() => { alat.rangka = 0; gambarTanda(); }); }
+  function hapusTitikPotong(id, i) { const g = potong.garis.find((q) => q.id === id); if (!g || !g.titik[i] || g.titik.length <= (g.tertutup ? 3 : 2)) return false; catatPotong('titik'); ubahGarisPotong(id, { titik: g.titik.filter((_, k) => k !== i) }); pilihGaris(id); return true; }
+  // sudut tajam <-> lengkung di satu titik
+  function sudutTitikPotong(id, i, tajam) { const g = potong.garis.find((q) => q.id === id); if (!g || !g.titik[i]) return false; catatPotong('titik'); ubahGarisPotong(id, { titik: g.titik.map((p, k) => (k !== i ? p : tajam ?? !p[2] ? [p[0], p[1], 1] : [p[0], p[1]])) }); pilihGaris(id, i); return true; }
+
+  // --- jari & tetikus ---
+  const jari = new Set(), putaran = { rotate: true, pan: true };
+  const tahanPutar = (ya) => { if (ya && !alat.tahan) { putaran.rotate = controls.enableRotate; putaran.pan = controls.enablePan; controls.enableRotate = false; if (dragMode === 'geser') controls.enablePan = false; alat.tahan = true; } else if (!ya && alat.tahan) { controls.enableRotate = putaran.rotate; controls.enablePan = putaran.pan; alat.tahan = false; } };      // satu jari bekerja, dua jari tetap memutar & memperbesar
+  function batalKerja() { const k = alat.kerja; alat.kerja = null; tahanPutar(false); if (k?.jenis === 'titik' && k.gerak) { potong.garis[potong.garis.findIndex((g) => g.id === k.id)] = k.awal; bangunPotong({ acuan: k.acuan }); } segarkanTanda(); }
+  function mulaiTitik(id, i, p, e, g = potong.garis.find((q) => q.id === id)) { alat.kerja = { jenis: 'titik', id, i, peta: p.peta || p.k, pola: p.k.pola, awal: rapikanGaris({ ...g, titik: g.titik.map((t) => [...t]) }), acuan: { peta: potong.peta.slice(), warna: [...potong.warna], milik: [...potong.milik] }, x: e.clientX, y: e.clientY, akhir: { x: p.x, y: p.y } }; tahanPutar(true); }
+  function turun(e) {
+    jari.add(e.pointerId); alat.sentuh = e.pointerType === 'touch'; if (!alat.mode || e.target !== renderer.domElement) return; if (jari.size > 1) { batalKerja(); alat.ketuk = null; return; } if (e.button > 0) return; const px = alat.sentuh ? 26 : 15;
+    alat.ketuk = { x: e.clientX, y: e.clientY, kapan: performance.now() }; if (alat.mode !== 'warnai') siapkanKlik();
+    if (alat.mode === 'gambar' || alat.mode === 'geser') { const p = peganganDi(e, alat.mode === 'gambar' ? px * 0.8 : px); if (p) { pilihGaris(alat.garis, p.i); mulaiTitik(alat.garis, p.i, p, e); return; } }
+    if (alat.mode === 'gambar') { const h = kainSekitar(e, px); if (!h) return; alat.kerja = { jenis: 'gores', J: h.pola ? [h] : [], jejak: [], x: e.clientX, y: e.clientY }; tahanPutar(true); return; }
+    if (alat.mode === 'geser') { const h = kainKursor(e), d = h?.pola && garisDekat(h, px * cmPerPx(h)); if (d) { alat.ketuk.garis = d.k.g.id; if (d.k.g.id !== alat.garis) pilihGaris(d.k.g.id); alat.kerja = { jenis: 'garis', d, x: e.clientX, y: e.clientY }; tahanPutar(true); } }
+  }
+  // titik kain yang dituju kursor di pola p; di luar polanya diteruskan lurus dari titik terakhir (bidang singgung)
+  function tujuTitik(e, pola, akhir) {
+    const h = kainKursor(e); if (h?.pola === pola) return { x: h.x, y: h.y }; const r = renderer.domElement.getBoundingClientRect(); ndc.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1); ray.setFromCamera(ndc, camera); permukaan.ambil(pola, akhir.x, akhir.y, _h); const o_ = model.localToWorld(new THREE.Vector3(_h[0], _h[1], _h[2])), u = new THREE.Vector3(_h[7], _h[8], _h[9]), v = new THREE.Vector3(-_h[10], -_h[11], -_h[12]), n = u.clone().cross(v), d = ray.ray.direction, b = d.dot(n); if (Math.abs(b) < 1e-9) return akhir;
+    const q = o_.clone().sub(ray.ray.origin).dot(n) / b; if (q < 0) return akhir; const w = ray.ray.origin.clone().addScaledVector(d, q).sub(o_), uu = u.dot(u), vv = v.dot(v), uv = u.dot(v), wu = w.dot(u), wv = w.dot(v), D = uu * vv - uv * uv || 1, [x, y, l, t] = rectPola(pola); let a = (wu * vv - wv * uv) / D, c = (wv * uu - wu * uv) / D; const m = Math.hypot(a, c); if (m > 3) { a *= 3 / m; c *= 3 / m; }
+    return { x: jepit(akhir.x + a, x - 1, x + l + 1), y: jepit(akhir.y + c, y - 1, y + t + 1) };
+  }
+  function jejakCermin(h) { const L = [[h.pola, h.x, h.y]]; if (alat.cermin) { const [x, y] = cerminkan(h.pola, [h.x, h.y]); L.push([seberangPola(h.pola), x, y]); } return L.map((q) => diBaju(...q)).filter(Boolean); }
+  function gerak(e) {
+    const K = alat.kerja; if (alat.ketuk && Math.hypot(e.clientX - alat.ketuk.x, e.clientY - alat.ketuk.y) > (alat.sentuh ? 9 : 5)) alat.ketuk = null; if (!K || (jari.size && !jari.has(e.pointerId))) return;
+    if (K.jenis === 'gores') {
+      for (const q of e.getCoalescedEvents?.().length ? e.getCoalescedEvents() : [e]) { const l = Math.hypot(q.clientX - K.x, q.clientY - K.y); if (l < 4) continue; const n = Math.min(8, Math.ceil(l / 9)), x0 = K.x, y0 = K.y; for (let i = 1; i <= n; i++) { const h = kainKursor({ clientX: x0 + ((q.clientX - x0) * i) / n, clientY: y0 + ((q.clientY - y0) * i) / n }); if (h?.pola) { const a = K.J.at(-1); if (a && a.pola === h.pola) { const m = Math.min(12, Math.floor(Math.hypot(h.x - a.x, h.y - a.y) / 0.3)); for (let t = 1; t <= m; t++) K.jejak.push(...jejakCermin({ pola: h.pola, x: a.x + ((h.x - a.x) * t) / (m + 1), y: a.y + ((h.y - a.y) * t) / (m + 1) })); } K.J.push(h); K.jejak.push(...jejakCermin(h)); } } K.x = q.clientX; K.y = q.clientY; }
+      segarkanTanda(); return;
+    }
+    if (K.jenis === 'garis') {                  // garisnya diseret: titik baru lahir di tempat yang dipegang
+      if (Math.hypot(e.clientX - K.x, e.clientY - K.y) < (alat.sentuh ? 9 : 5)) return; const { k, x, y } = K.d, g = k.g, p = keAsli(k, x, y), i = tempatSisip(g, p); if (g.titik.length >= 24) return; const awal = { ...g, titik: g.titik.map((t) => [...t]) }, titik = awal.titik.slice(); titik.splice(i, 0, [p[0], p[1]]);
+      const peta = !k.lawan || jauh2(k.ke(p), [x, y]) < 0.5 ? k : k.lawan; mulaiTitik(g.id, i, { k, peta, x, y }, { clientX: K.x, clientY: K.y }, awal); alat.kerja.titik = titik; alat.titik = i;
+    }
+    const T = alat.kerja; if (T.jenis !== 'titik') return; if (!T.gerak && Math.hypot(e.clientX - T.x, e.clientY - T.y) < 3) return; T.tuju = { clientX: e.clientX, clientY: e.clientY }; T.gerak = true; if (T.rangka) return;
+    T.rangka = requestAnimationFrame(() => {      // paling banyak sekali tiap gambar
+      T.rangka = 0; if (alat.kerja !== T) return; terapkanTitik(T); alat.saatBerubah?.({ jenis: 'geser', garis: T.id, selesai: false });
+    });
+  }
+  function terapkanTitik(T) { T.lalu ??= keadaanPotong(); const q = tujuTitik(T.tuju, T.pola, T.akhir); T.akhir = q; const g = potong.garis.find((d) => d.id === T.id); if (!g) return; if (!T.siap) { T.siap = true; const h = titikSeparuh({ ...g, titik: T.titik || g.titik }, T.i); T.titik = h.titik; alat.titik = T.i = h.i; T.sg = separuhDipakai({ ...g, titik: h.titik }); }
+    const titik = (T.titik || g.titik).slice(), p = T.peta.dari([q.x, q.y]);
+    if (T.sg) { const c = xTengah(g.pola, p[1]), m = titik.some((d, i) => i !== T.i && T.sg * sDi(g.pola, d) > 1) ? 0 : 3; if (T.sg * (p[0] - c) < m || (!m && (T.i === 0 || T.i === titik.length - 1) && T.sg * (p[0] - c) < 2)) p[0] = c + T.sg * m; }      // berhenti di garis tengah; ujung garis yang kurang dari 2 cm dari situ menempel, jadi puncaknya tidak terbelah dua. Titik satu-satunya di luar garis tengah berhenti 3 cm sebelumnya
+     titik[T.i] = titik[T.i]?.[2] ? [p[0], p[1], 1] : [p[0], p[1]]; T.titik = titik; ubahGarisPotong(T.id, { titik }, T.acuan); gambarTanda(); }
+  function naik(e) {
+    jari.delete(e.pointerId); const K = alat.kerja, kt = alat.ketuk; alat.ketuk = null; if (!alat.mode) return; alat.kerja = null; tahanPutar(false);
+    if (K?.jenis === 'gores' && !kt) { const id = selesaiGores(K.J); if (id.length) { pilihGaris(id[0]); alat.saatBerubah?.({ jenis: 'gambar', garis: id[0], semua: id, selesai: true }); } segarkanTanda(); return; }
+    if (K?.jenis === 'titik' && K.gerak) { cancelAnimationFrame(K.rangka); terapkanTitik(K); catatPotong('', K.lalu); segarkanTanda(); alat.saatBerubah?.({ jenis: 'geser', garis: K.id, selesai: true }); return; }
+    if (!kt) { segarkanTanda(); return; }
+    if (alat.mode === 'warnai') { const h = pick(e.clientX, e.clientY), v = h?.potongan ?? null; if (v == null) { alat.saatGagal?.('luar'); return; } catatPotong('warnai'); const L = warnaiPotongan(v, alat.warna, { cermin: alat.cermin, terus: false }); alat.saatBerubah?.({ jenis: 'warna', potongan: L, selesai: true }); return; }
+    const p = peganganDi(e, alat.sentuh ? 26 : 15); if (p && alat.mode === 'geser' && riwayat.ketuk && performance.now() - riwayat.ketuk.kapan < 380 && riwayat.ketuk.i === p.i) { riwayat.ketuk = null; if (hapusTitikPotong(alat.garis, p.i)) alat.saatBerubah?.({ jenis: 'hapus-titik', garis: alat.garis, selesai: true }); return; }      // ketuk dua kali = titiknya dihapus
+    riwayat.ketuk = p ? { i: p.i, kapan: performance.now() } : null; if (!p && alat.mode === 'geser' && kt.garis == null) pilihGaris(null); segarkanTanda();
+  }
+  const batal = (e) => { jari.delete(e.pointerId); if (alat.kerja) batalKerja(); alat.ketuk = null; }, PENDENGAR = [['pointerdown', turun], ['pointermove', gerak], ['pointerup', naik], ['pointercancel', batal]];
+  for (const [n, f] of PENDENGAR) container.addEventListener(n, f, true);
+  function setModePotong(mode, opt = {}) {
+    if (alat.kerja) batalKerja(); for (const k of ['warna', 'cermin', 'terus', 'saatBerubah', 'saatPilih', 'saatGagal']) if (k in opt) alat[k] = opt[k]; if (alat.terus === true) alat.terus = 'otomatis'; if (mode !== undefined) alat.mode = ['gambar', 'geser', 'warnai'].includes(mode) ? mode : null;
+    if (alat.mode) { siapkanShaderPot(); siapkanPotong(); if (!Object.keys(potong.sidik).length) bangunPotong({ paksa: true }); } controls.touches.TWO = alat.mode ? THREE.TOUCH.DOLLY_ROTATE : THREE.TOUCH.DOLLY_PAN; renderer.domElement.style.cursor = { gambar: 'crosshair', geser: 'grab', warnai: 'pointer' }[alat.mode] || '';
+    if (!alat.mode) { alat.garis = alat.titik = null; tanda.visible = false; requestRender(); } else segarkanTanda(); return alat.mode;
+  }
+  const getModePotong = () => alat.mode, getPilihanPotong = () => (alat.garis == null ? null : { garis: alat.garis, titik: alat.titik });
+  // yang dipanggil situs langsung (tombol, daftar warna): sama dengan mesinnya, tetapi bisa diurungkan
+  const lewatRiwayat = (label, f) => (...a) => { catatPotong(typeof label === 'function' ? label(...a) : label); const h = f(...a); if (alat.garis != null && !potong.garis.some((g) => g.id === alat.garis)) pilihGaris(null); segarkanTanda(); return h; };
+
   await aturGantung(info); aturLabel(kerah.label_titik);      // label leher sesuai kerah awal
   if (o.tinggiKerah != null) await setTinggiKerah(o.tinggiKerah);
-  if (o.depan) setDepan(o.depan); setSaku(o.saku); for (const [p, sisi] of Object.entries(TOP_PARTS)) if (o.seams?.[sisi] || o.colors[p]) setSeam(sisi, { ...(o.seams?.[sisi] || {}), ...(o.colors[p] ? { color: o.colors[p] } : {}) });
+  potong.siap = true; warnaSakuUmum(); if (o.depan) setDepan(o.depan); setSaku(o.saku); for (const [p, sisi] of Object.entries(TOP_PARTS)) if (o.seams?.[sisi] || o.colors[p]) setSeam(sisi, { ...(o.seams?.[sisi] || {}), ...(o.colors[p] ? { color: o.colors[p] } : {}) });
   if (o.kain) setKain(o.kain); if (o.lidahBahu) setLidahBahu(true); if (o.belahan) setBelahan(true); if (o.bis) setBis(o.bis); if (o.pita) setPita(o.pita); if (o.ventilasi) setVentilasi(o.ventilasi);
+  if (o.potongan) setPotongan(o.potongan);
   if (o.kupluk) { await setKupluk(o.kupluk); setViewNow('depan'); }
 
   const api = {
     get info() { return info; }, PARTS, FABRIC_PARTS, renderer, scene, camera, controls, model,
     designCanvas, designCtx, get maskImage() { return topeng(); }, pxPerCm, cmToPx: (cm) => cm * pxPerCm,
     setPartColor, setFabricColor, getColors, setKain, getKain, get kainPilihan() { return KAIN.pilihan.map((k) => ({ id: k.id, nama: k.nama, keterangan: k.keterangan, gambar: k.gambar && url(k.gambar), kotakCm: k.kotak_cm ?? null })); }, TOP_PARTS: Object.keys(TOP_PARTS), setSeam, getSeam, getSaku, setSaku, tambahSaku, ubahSaku, geserSaku, hapusSaku, letakSaku, ukuranSaku, getAreaCetak, setVentilasi, getVentilasi, setBelahan, getBelahan, setDepan, getDepan, setKupluk, getKupluk, areaPola: (pn) => [...rectPola(pn)], setLidahBahu, getLidahBahu, BIS, setBis, getBis, REFLECTIVE, setPita, getPita, tambahPita, ubahPita, geserPita, hapusPita, ukuranPita, setNightView, isNightView: () => malam, setKerah, getKerah, setTinggiKerah, getTinggiKerah, get sakuTergeser() { return [...asalKerah.keys()]; }, get kerahPilihan() { return KERAH.map((k) => ({ id: k.id, nama: k.nama, keterangan: k.keterangan, gambar: k.gambar && url(k.gambar), punyaKerah: !!k.punya_kerah, ukuranLidah: k.lidah.ukuran, tinggi: k.tinggi ? { min: k.tinggi.min_cm, max: k.tinggi.maks_cm, step: k.tinggi.langkah_cm, bawaan: k.tinggi.bawaan_cm, ritsletingDiAtas: k.tinggi.ritsleting_di_atas_cm } : null })); }, updateDesign, clearDesign, drawLayer, analyzeColors, TECHNIQUES, STITCHES, THREAD_SIZES, pick, panelAt, setView, setViewNow, setDragMode, getDragMode: () => dragMode, screenshot, requestRender, dispose,
+    // potongan warna bebas (info.potongan): garis potong, warna tiap potongan, dan alat menggambarnya langsung di rompi. Yang mengubah rancangan bisa diurungkan
+    setPotongan: lewatRiwayat('', setPotongan), getPotongan: simpanPotongan, tambahGarisPotong: lewatRiwayat('', tambahGarisPotong), ubahGarisPotong: lewatRiwayat((id, q) => `ubah${id}${Object.keys(q || {})}`, (id, q) => ubahGarisPotong(id, q)), hapusGarisPotong: lewatRiwayat('', hapusGarisPotong), warnaiPotongan: lewatRiwayat((id) => `warna${id}`, warnaiPotongan),
+    getGarisPotong, getDaftarPotongan, getPeringatanPotong, lukisPotongan, pasanganPotongan, getGarisPola: () => Object.fromEntries(POLA_POTONG.map((p) => [p, luarPola(p).map((q) => [...q])])), bentukPotongPilihan: [], getBentukPotong: () => [], tambahBentukPotong: () => null, hapusBentukPotong: () => false,      // empat terakhir: rompi tidak punya bentuk siap pakai; ada supaya kode situs yang sama dengan kemeja tetap jalan
+    setModePotong, getModePotong, getPilihanPotong, pilihGarisPotong: pilihGaris, hapusTitikPotong, sudutTitikPotong, urungkanPotong, ulangiPotong, getRiwayatPotong,
+    siapkanPotong: siapkanShaderPot,                       // async: shader potongan warna sudah siap (boleh dipanggil saat menunya dibuka; tanpa ini pun disiapkan sendiri di latar)
     setDesignVisible(on) { shared.uDesignOn.value = on ? 1 : 0; for (const m of relief.grup) m.visible = !!on; requestRender(); },
     setWeaveStrength(v) { shared.uDetailScale.value.set(v, -v); requestRender(); },                    // anyaman kain saat didekati
     setFabricGrain(v) { shared.uGrain.value = Math.max(0, Math.min(2, +v || 0)); requestRender(); },   // serat kain dari jarak biasa
@@ -2930,8 +3697,9 @@ float tinggiP( vec2 q, float W, float kr ) {	// tinggi (mm): rusuk tenun melinta
     const src = o.labelLogo === 'auto' ? info.label?.logo : o.labelLogo;
     if (src) await setLabelLogo(src).catch((e) => console.warn('rompi3d: logo label tidak termuat', e));
   }
-  await susun; await renderer.compileAsync(scene, camera); contohLabel.dispose(); siap = true;
+  await susun; tanda.removeFromParent(); const susunSkena = renderer.compileAsync(scene, camera); model.add(tanda); await susunSkena;      // garis bantu alat potong disusun saat pertama dipakai
+  contohLabel.dispose(); siap = true;
   // bahan pita & reflektif tepi menyusul di latar sesudah rompi tampil, jadi pemakaian pertamanya tidak menahan halaman (dilewati bila peramban tidak bisa menyusun shader di latar)
-  if (renderer.extensions.has('KHR_parallel_shader_compile')) tPita = setTimeout(() => { pemanas.clear(); for (const m of [matBis(), matBis({ bahan: 'nilon', warna: '#26272a', tepi: { posisi: 'tanpa', warna: 'oranye', lebarCm: 0 } })]) pemanas.add(new THREE.Mesh(contoh, m)); renderer.compile(pemanas, camera, scene); }, 500);
+  if (renderer.extensions.has('KHR_parallel_shader_compile')) tPita = setTimeout(() => { pemanas.clear(); for (const m of [matBis(), matBis({ bahan: 'nilon', warna: '#26272a', tepi: { posisi: 'tanpa', warna: 'oranye', lebarCm: 0 } })]) pemanas.add(new THREE.Mesh(contoh, m)); renderer.compile(pemanas, camera, scene); tPot = setTimeout(siapkanShaderPot, 900); }, 500);      // lalu shader potongan warna & saku dua warna
   return api;
 }

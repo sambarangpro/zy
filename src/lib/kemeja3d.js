@@ -768,7 +768,7 @@ vec4 warnaPot( vec2 p ) { ivec2 s = textureSize( uPeta, 0 ); return uWarnaPot[ i
 #if defined( USE_COLOR ) || defined( USE_COLOR_ALPHA )
 	float aoV = vColor.r;
 #ifdef KMJ_GARIS
-	aoV *= 1.0 - 0.62 * texture2D( uBayang, vNormalMapUv ).r;      // bayangan sentuh di sekitar saku
+	aoV *= 1.0 - 0.4 * texture2D( uBayang, vNormalMapUv ).r;      // bayangan sentuh di sekitar saku
 #endif
 	float kAO = mix( 1.0, aoV, uAOStrength );
 	reflectedLight.indirectDiffuse *= kAO;
@@ -794,7 +794,7 @@ export async function createKemeja3D(container, options = {}) {
     pan: true,                           // kanvas bisa digeser (klik kanan/Shift + seret, dua jari di HP, atau setDragMode('geser'))
     seams: {},                           // { depan: { on, heightCm, color }, belakang: { color } } — garis jahitan mendatar di dada (pilihan) + warna bagian atasnya; di punggung: warna bagian di atas sambungan bahu
     colors: {},                          // { Badan: '#ffffff', Kerah: '#1f2a44', Kancing: '#f1efe9', ... }
-    weaveStrength: 0.5, aoStrength: 0.85,
+    weaveStrength: 0.5, aoStrength: 0.4,
     fabricGrain: 0.5,                    // 0..2: serat kain yang terlihat dari jarak biasa (belang halus & garis benang); 0 = polos
     bingkai: 0.6,                        // ruang kosong di atas & bawah kemeja: 0.6 = kemeja memenuhi tinggi kanvas; angka lebih besar menyisakan tempat untuk tombol yang menumpang di kanvas (layar HP). Boleh juga fungsi (lebar, tinggi) => angka
     bingkaiOtomatis: true,               // jarak kamera ikut menyesuaikan saat ukuran kanvas berubah (layar diputar, menu HP dibuka); false = diatur sendiri oleh situs
@@ -928,7 +928,7 @@ export async function createKemeja3D(container, options = {}) {
     uFxA: { value: fx.texA }, uFxB: { value: fx.texB }, uFxOn: { value: 0 }, uFxMm: { value: S * 10 },
     uDetailMap: { value: weaveN }, uDetailRepeat: { value: rep }, uDetailScale: { value: new THREE.Vector2(o.weaveStrength, -o.weaveStrength) },
     uInkFlatten: { value: 0.6 }, uInkRoughness: { value: 0.62 },
-    uAOStrength: { value: o.aoStrength }, uAODirect: { value: 0.3 }, uBounce: { value: 0.3 },
+    uAOStrength: { value: o.aoStrength }, uAODirect: { value: 0.15 }, uBounce: { value: 0.3 },
     uYokeF: { value: new THREE.Vector4(0, 0, 0, 0) }, uYokeB: { value: new THREE.Vector4(0, 0, 0, 0) },
     uYokeColF: { value: new THREE.Color(1, 1, 1) }, uYokeColB: { value: new THREE.Color(1, 1, 1) }, uYokeVMax: { value: (GJ.tinggi_pola_maks_cm || 0) / S },
     uSeamMap: { value: seamN }, uSeamRep: { value: new THREE.Vector2(GT ? S / GT.lebar_cm : 1, GT ? S / GT.tinggi_cm : 1) },

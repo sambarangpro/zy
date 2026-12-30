@@ -167,7 +167,7 @@ export async function createKaos3D(container, options = {}) {
     sleeve: 'pendek',                    // pilihan lengan awal: 'pendek' | '34' | 'panjang' (daftar: kaos.SLEEVES); ganti dengan kaos.setSleeve()
     shadows: 'auto',
     colors: {},                          // { Badan: '#ffffff', ... }
-    knitStrength: 0.6, aoStrength: 0.85,
+    knitStrength: 0.6, aoStrength: 0.4,
     fabricGrain: 1,                      // 0..2: serat kain yang terlihat dari jarak biasa (belang halus & garis benang); 0 = polos
     washed: 0,                           // 0..1: efek kaos sering dicuci (pudar lembut), default mati
     mannequin: false,                    // tampilkan manekin (manekin.glb, file terpisah) sejak awal
@@ -283,7 +283,7 @@ export async function createKaos3D(container, options = {}) {
     uDesign: { value: designTex }, uDesignOn: { value: 1 },
     uDetailMap: { value: knitN }, uDetailRepeat: { value: rep }, uDetailScale: { value: new THREE.Vector2(o.knitStrength, -o.knitStrength) },
     uInkFlatten: { value: 0.75 }, uInkRoughness: { value: 0.62 },
-    uAOStrength: { value: o.aoStrength }, uAODirect: { value: 0.45 },
+    uAOStrength: { value: o.aoStrength }, uAODirect: { value: 0.15 },
     uWashed: { value: o.washed }, uAtlasDm: { value: S / 10 },
   };
 

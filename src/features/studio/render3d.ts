@@ -1,5 +1,5 @@
 // ==========================================================
-// Mesin gambar 3D: lapisan desain → kanvas atlas model (kaos / PDH / kemeja / jas / rompi / jersey / polo), dan tangkapan
+// Mesin gambar 3D: lapisan desain → kanvas atlas model (kaos / PDH / kemeja / jas / rompi / jersey / polo / jaket), dan tangkapan
 // layar tiap sisi (unduhan & pratinjau pesanan) lewat penampil tersembunyi.
 // Dipakai Stage3D (layar), exportSheet, dan Dasbor Admin, jadi hasilnya sama.
 // ==========================================================
@@ -14,6 +14,7 @@ import type { DesignFit } from '@/lib/fit'
 import { drawCutMap } from './cutMap'
 import { applyCuts } from './cutOps'
 import { applyFit, fitLines, paintFitLines, shapeOf } from './fit3d'
+import { applyJaket, jaketStart } from './jaketOps'
 import { applyJersey, drawJersey, jerseyStart, loadJerseyAssets, type JerseyAssets } from './jerseyOps'
 import { applyPolo, fullShadow, poloStart } from './poloOps'
 import { applyPockets } from './pocketOps'
@@ -28,8 +29,8 @@ export interface ViewerOptions {
   hanger?: 'auto' | false
   /** Pop-up Koleksi: baju 3D seukuran frame 360 (lihat RackPage). */
   hangerFit?: { garmentHeight: number; garmentTop?: number; top?: number }
-  /** Rompi, PDH, kemeja, jersey & polo: kerah, kupluk, saku, potongan warna, … desain ini langsung dimuat (kosong = susunan awal). */
-  start?: Pick<Design, 'vest' | 'jersey' | 'polo'> & ShirtDesign
+  /** Rompi, PDH, kemeja, jersey, polo & jaket: kerah, kupluk, saku, potongan warna, … desain ini langsung dimuat (kosong = susunan awal). */
+  start?: Pick<Design, 'vest' | 'jersey' | 'polo' | 'jaket'> & ShirtDesign
 }
 
 /** Buat penampil 3D di dalam `container` (three.js & modul model dimuat saat pertama kali dibutuhkan). */
@@ -45,7 +46,9 @@ export async function createViewer(container: HTMLElement, model: Model3DSpec, {
     const { createRompi3D } = await import('@/lib/rompi3d')
     const { hanger: _h, hangerFit: _f, ...rest } = common
     // Kanvas HP: beri ruang untuk tombol sisi yang menumpang di bawah kanvas
-    return createRompi3D(container, { ...rest, bingkai: container.clientWidth < container.clientHeight * 0.75 ? 0.72 : 0.64, ...vestStart(model, start?.vest, start?.pockets) })
+    const v = await createRompi3D(container, { ...rest, bingkai: container.clientWidth < container.clientHeight * 0.75 ? 0.72 : 0.64, ...vestStart(model, start) })
+    applyCuts(v, model, start ?? {})
+    return v
   }
   if (model.viewer === 'pdh') {
     const { createPDH3D } = await import('@/lib/pdh3d')
@@ -72,6 +75,11 @@ export async function createViewer(container: HTMLElement, model: Model3DSpec, {
     const polo = await createPolo3D(container, { ...rest, ...poloStart(model, start?.polo) })
     fullShadow(polo)
     return polo
+  }
+  if (model.viewer === 'jaket') {
+    const { createJaket3D } = await import('@/lib/jaket3d')
+    const { hanger: _h, hangerFit: _f, ...rest } = common
+    return createJaket3D(container, { ...rest, ...jaketStart(model, start) })
   }
   const { createKaos3D } = await import('@/lib/kaos3d')
   // Model (O-neck / raglan) dari produknya, lengan dari desain; JSON tiap pilihan dimuat modul dari baseUrl
@@ -215,6 +223,12 @@ export function turnTo(v: Viewer3D, name: View3D, ms = 650) {
   controls.addEventListener('start', stop)
   turning.set(v, { stop, name })
   raf = requestAnimationFrame(step)
+}
+
+/** Bingkai bajunya baru saja berubah (kupluk dipakai) di tengah putaran: putarannya diteruskan ke bingkai yang baru. */
+export function resumeTurn(v: Viewer3D) {
+  const turn = turning.get(v)
+  if (turn) turnTo(v, turn.name, 400)
 }
 
 /** Jarak kamera bawaan pustaka untuk kanvas dengan perbandingan lebar : tinggi ini; kameranya tidak berpindah. */
@@ -511,10 +525,11 @@ function decode(dataUrl: string) {
 
 /** Pilihan & saku desain → penampil tersembunyi (kosong = susunan awal). */
 async function dress(v: Viewer3D, model: Model3DSpec, design: ViewerOptions['start'] = {}, person?: { fit: DesignFit; lines: boolean }) {
-  if (model.vest) await applyVest(v, model, design.vest, design.pockets)
+  if (model.vest) await applyVest(v, model, design)
   else if (model.shirt) await applyShirt(v, model, design)
   else if (model.jersey) await applyJersey(v, model, design.jersey)
   else if (model.polo) await applyPolo(v, model, design.polo)
+  else if (model.jaket) await applyJaket(v, model, design)
   else applyPockets(v, model, design.pockets)
   applyFit(v, model, person?.fit, design.shirt, person?.lines)
   // Warna potongannya disiapkan di latar; tanpa menunggu, bajunya terpotret masih polos

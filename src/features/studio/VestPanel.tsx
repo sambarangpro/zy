@@ -10,8 +10,9 @@ import { collarOf, TAPE_SIDE, tapeName, vestInfo } from '@/lib/vest'
 import { assetUrl } from '@/lib/assets'
 import { cn, isTouch } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
-import { Choice, chipClass, ColorPick, Label, Note, PanelTitle, Slider } from './panels'
+import { Choice, chipClass, ColorPick, Label, Note, PanelTitle, Slider, Toggle } from './panels'
 import { PictureChoice, plus, SwitchRow, VentFields } from './modelFields'
+import { ToneFields, type TonePatch } from './toneFields'
 import type { VestActions } from './useVest'
 
 interface PanelProps {
@@ -131,7 +132,7 @@ function TapeChip({ tape: t, cloth }: { tape: VestTape; cloth: TapeCloth }) {
     <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-foreground/[0.05]">
       <span
         className={cn('rounded-[2px]', t.arah === 'tegak' ? 'h-6 w-2.5' : 'h-2.5 w-6')}
-        style={{ background: cloth === 'reflektif' ? silver : t.warna, boxShadow: edge ? `0 0 0 1.5px ${edge}` : cloth === 'garis' ? 'inset 0 0 0 1px #c9ccd0' : undefined }}
+        style={{ background: cloth === 'reflektif' ? silver : t.warna2 ? `linear-gradient(115deg, ${t.warna} 50%, ${t.warna2} 50%)` : t.warna, boxShadow: edge ? `0 0 0 1.5px ${edge}` : cloth === 'garis' ? 'inset 0 0 0 1px #c9ccd0' : undefined }}
       />
     </span>
   )
@@ -215,6 +216,9 @@ function TapeFields({ model, tape: t, actions: a, prices }: { model: Model3DSpec
   const O = REFLECTIVE_OPTIONS
   const patch = (p: Parameters<VestActions['patchTape']>[1], live = false) => a.patchTape(t.id, p, live)
   const nylonExtra = (k: TapeCloth) => plus(prices.tapes?.[k])
+  const join = info.pita.sambungan
+  const setTones = ({ warna2, letak, miring }: TonePatch, live?: boolean) =>
+    patch({ ...(warna2 !== undefined ? { warna2 } : {}), ...(letak !== undefined || miring !== undefined ? { sambungan: { ...(letak !== undefined ? { letak } : {}), ...(miring !== undefined ? { miring } : {}) } } : {}) }, live)
   const near = !size
     ? ''
     : Math.abs(size.geser) > 0.3
@@ -276,7 +280,25 @@ function TapeFields({ model, tape: t, actions: a, prices }: { model: Model3DSpec
       </div>
 
       {t.bahan !== 'reflektif' ? (
-        <ColorPick label={t.bahan === 'kain' ? 'Warna bis' : 'Warna nilon'} value={t.warna} onPreview={(warna) => patch({ warna }, true)} onCommit={a.commit} />
+        <div className="space-y-4">
+          <ColorPick label={t.bahan === 'kain' ? 'Warna bis' : 'Warna nilon'} value={t.warna} onPreview={(warna) => patch({ warna }, true)} onCommit={a.commit} />
+          {t.bahan === 'kain' && (
+            <ToneFields
+              value={{ ...join.bawaan, ...t.sambungan, warna: t.warna, warna2: t.warna2 ?? null }}
+              tilt={join.miring}
+              {...(upright ? { leans: ['naik ke dalam', 'naik ke luar'], straight: 'mendatar', at: (v) => `${Math.round(v)}% dari bawah` } : {})}
+              disabled={busy}
+              onChange={setTones}
+              onCommit={a.commit}
+            />
+          )}
+          {t.warna2 && t.sambungan && !upright && (
+            <div className="flex items-center justify-between gap-3">
+              <p className="min-w-0 text-xs text-muted-foreground">Kiri dan kanan bercermin</p>
+              <Toggle on={t.sambungan.cermin} label="Kiri dan kanan bercermin" disabled={busy} onClick={() => patch({ sambungan: { cermin: !t.sambungan!.cermin } })} />
+            </div>
+          )}
+        </div>
       ) : (
         <div className="space-y-3">
           <Choice<VestTape['tepi']['posisi']>

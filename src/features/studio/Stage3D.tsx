@@ -1,5 +1,5 @@
 // ==========================================================
-// Panggung Studio 3D: kaos / PDH / kemeja / jas / rompi / jersey / polo yang bisa diputar; logo/teks diseret langsung di kain.
+// Panggung Studio 3D: kaos / PDH / kemeja / jas / rompi / jersey / polo / jaket yang bisa diputar; logo/teks diseret langsung di kain.
 // Dipakai untuk produk yang punya model 3D (product.model3d); produk foto & ilustrasi
 // tetap memakai Stage (2D). Ukuran & putaran lapisan diatur lewat panel "Ubah".
 // ==========================================================
@@ -17,10 +17,10 @@ import { refreshedCuts } from './cutOps'
 import { applyFit, fitLines, onFitFrame, paintFitLines } from './fit3d'
 import { applyJersey, applyJerseyLook, jerseyApplied, jerseyAssetKey, jerseyShown, loadJerseyAssets, NO_JERSEY_ASSETS } from './jerseyOps'
 import { applyPolo, applyPoloLook, poloApplied, poloShown } from './poloOps'
-import { applyPockets } from './pocketOps'
 import { applyShirt, applyTapes, applyTapesAndPockets, shirtApplied } from './shirtOps'
-import { applyVest, finishVest, startVest, vestApplied } from './vestOps'
-import { applyColors, createViewer, drawDesign3D, keepFraming, turnTo } from './render3d'
+import { applyJaket, jaketApplied, jaketShown } from './jaketOps'
+import { applyPocketsAndCuts, applyVest, finishVest, startVest, vestApplied } from './vestOps'
+import { applyColors, createViewer, drawDesign3D, keepFraming, resumeTurn, turnTo } from './render3d'
 
 interface Stage3DProps {
   product: Product
@@ -48,14 +48,16 @@ interface Stage3DProps {
   vest?: Design['vest']
   /** PDH & kemeja: kerah, bis kain, dan pilihan khususnya masing-masing. */
   shirt?: Design['shirt']
-  /** Potongan warna desain ini (PDH & kemeja). */
+  /** Potongan warna desain ini (rompi, PDH & kemeja). */
   cuts?: Design['cuts']
   /** Jersey: satu setel / baju / celana, kerah, potongan, motif, … desain ini. */
   jersey?: Design['jersey']
   /** Kaos polo: bagian depan, bahan, ujung lengan, saku & garis rajutan desain ini. */
   polo?: Design['polo']
-  /** Berkas pilihan jersey / polo gagal dimuat (mis. sinyal putus): pilihan yang masih terpasang di penampil. */
-  onOptionsFailed?: (shown: ReturnType<typeof jerseyShown> | ReturnType<typeof poloShown>) => void
+  /** Jaket: kain, ketebalan, kerah, kupluk, ujung lengan & bagian bawah desain ini. */
+  jaket?: Design['jaket']
+  /** Berkas pilihan jersey / polo / jaket gagal dimuat (mis. sinyal putus): pilihan yang masih terpasang di penampil. */
+  onOptionsFailed?: (shown: ReturnType<typeof jerseyShown> | ReturnType<typeof poloShown> | ReturnType<typeof jaketShown>) => void
   /** Ukuran penjahit: baju dibentuk mengikuti angkanya; `fitLinesOn` = garis ukurnya ditampilkan (menu Ukuran terbuka). */
   fit?: DesignFit
   fitLinesOn?: boolean
@@ -95,7 +97,7 @@ interface Drag {
   oy: number
 }
 
-export function Stage3D({ product, model, side, turn = 0, closeUp, colors, seams, reflective, bis, pockets, vest, shirt, cuts, jersey, polo, onOptionsFailed, fit, fitLinesOn = false, onCuts, loading, onSyncing, onSettled, onViewer, night = false, light = 1, layers, selectedId, onSelect, onPreview, onCommit, showZones, onDropFiles, draft = false, className, hintClassName }: Stage3DProps) {
+export function Stage3D({ product, model, side, turn = 0, closeUp, colors, seams, reflective, bis, pockets, vest, shirt, cuts, jersey, polo, jaket, onOptionsFailed, fit, fitLinesOn = false, onCuts, loading, onSyncing, onSettled, onViewer, night = false, light = 1, layers, selectedId, onSelect, onPreview, onCommit, showZones, onDropFiles, draft = false, className, hintClassName }: Stage3DProps) {
   const wrap = useRef<HTMLDivElement>(null)
   const box = useRef<HTMLDivElement>(null)
   const kaosRef = useRef<Viewer3D | null>(null)
@@ -133,7 +135,7 @@ export function Stage3D({ product, model, side, turn = 0, closeUp, colors, seams
     let kaos: Viewer3D | null = null
     let stopFraming = () => {}
     setStatus('loading')
-    createViewer(el, model, { start: { vest, shirt, jersey, polo, pockets: pockets?.value, reflective, layers, cuts, seams } })
+    createViewer(el, model, { start: { vest, shirt, jersey, polo, jaket, pockets: pockets?.value, reflective, layers, cuts, seams } })
       .then((k) => {
         if (!alive) {
           k.dispose()
@@ -162,7 +164,7 @@ export function Stage3D({ product, model, side, turn = 0, closeUp, colors, seams
   }, [baseKey, attempt])
 
   // Ganti lengan (kaos): muat model lengan itu, lalu desain digambar ulang di atlas barunya. PDH, kemeja, jersey & polo: bersama pilihan lainnya, di bawah
-  const together = !!(model.shirt || model.jersey || model.polo)
+  const together = !!(model.shirt || model.jersey || model.polo || model.jaket)
   useEffect(() => {
     const k = kaosRef.current
     const want = model.sleeve
@@ -184,16 +186,16 @@ export function Stage3D({ product, model, side, turn = 0, closeUp, colors, seams
     }
   }, [status, model.sleeve, together])
 
-  // Saku (jas, rompi, PDH, kemeja): terpisah dari warna, jadi menyeret saku tidak menyusun ulang warna & bis.
-  // Rompi, PDH, kemeja, jersey & polo: pilihan lain ikut disamakan bila berbeda (Urungkan / Ulangi); memuat kerah & lengan perlu waktu, jadi dikerjakan berurutan.
+  // Saku (jas, rompi, PDH, kemeja, jaket): terpisah dari warna, jadi menyeret saku tidak menyusun ulang warna & bis.
+  // Rompi, PDH, kemeja, jersey, polo & jaket: pilihan lain ikut disamakan bila berbeda (Urungkan / Ulangi); memuat kerah & lengan perlu waktu, jadi dikerjakan berurutan.
   const placed = pockets?.value
-  const want = useRef({ model, vest, shirt, jersey, polo, pockets: placed, reflective, layers, cuts, seams })
+  const want = useRef({ model, vest, shirt, jersey, polo, jaket, pockets: placed, reflective, layers, cuts, seams })
   const chain = useRef<Promise<void>>(Promise.resolve())
   useEffect(() => {
-    want.current = { model, vest, shirt, jersey, polo, pockets: placed, reflective, layers, cuts, seams }
+    want.current = { model, vest, shirt, jersey, polo, jaket, pockets: placed, reflective, layers, cuts, seams }
     const k = kaosRef.current
     if (!k || status !== 'ready') return
-    if (model.vest ? vestApplied(k, model, vest) : model.jersey ? jerseyApplied(k, model, jersey) : model.polo ? poloApplied(k, model, polo) : !model.shirt || shirtApplied(k, model, shirt)) {
+    if (model.vest ? vestApplied(k, model, vest) : model.jersey ? jerseyApplied(k, model, jersey) : model.polo ? poloApplied(k, model, polo) : model.jaket ? !syncing && jaketApplied(k, model, jaket) : !model.shirt || shirtApplied(k, model, shirt)) {
       if (model.shirt) {
         applyTapesAndPockets(k, model, want.current)
         setShownSleeve(k.getSleeve?.())
@@ -203,7 +205,7 @@ export function Stage3D({ product, model, side, turn = 0, closeUp, colors, seams
       } else if (model.polo) {
         applyPoloLook(k, model, polo)
         setShownSleeve(k.getSleeve?.())
-      } else applyPockets(k, model, placed)
+      } else applyPocketsAndCuts(k, model, want.current)
       return
     }
     setSyncing(true)
@@ -211,9 +213,13 @@ export function Stage3D({ product, model, side, turn = 0, closeUp, colors, seams
       .then(async () => {
         if (kaosRef.current !== k) return
         const w = want.current
-        if (w.model.vest) await applyVest(k, w.model, w.vest, w.pockets)
+        if (w.model.vest) await applyVest(k, w.model, w)
         else if (w.model.jersey) await applyJersey(k, w.model, w.jersey)
         else if (w.model.polo) await applyPolo(k, w.model, w.polo)
+        else if (w.model.jaket) {
+          await applyJaket(k, w.model, w)
+          resumeTurn(k)
+        }
         else await applyShirt(k, w.model, w)
       })
       .catch((err: unknown) => {
@@ -221,6 +227,7 @@ export function Stage3D({ product, model, side, turn = 0, closeUp, colors, seams
         if (kaosRef.current !== k) return
         if (model.jersey) onOptionsFailed?.(jerseyShown(k))
         else if (model.polo) onOptionsFailed?.(poloShown(k))
+        else if (model.jaket) onOptionsFailed?.(jaketShown(k))
       })
       .then(() => {
         if (chain.current !== job) return
@@ -230,7 +237,7 @@ export function Stage3D({ product, model, side, turn = 0, closeUp, colors, seams
     chain.current = job
     // Pita & lapisan dibaca saat dijalankan; perubahannya sendiri dipasang bersama gambarnya di bawah
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [status, model, vest, shirt, jersey, polo, placed, cuts])
+  }, [status, model, vest, shirt, jersey, polo, jaket, placed, cuts])
   useEffect(() => onSyncing?.(syncing), [syncing, onSyncing])
 
   // Warna kain & garis jahitan (PDH: warna lidah punggung bergantung pada ada tidaknya lidah bahu; jersey: bagian kedua kerah pada kerah & berkas polanya)
@@ -415,9 +422,9 @@ export function Stage3D({ product, model, side, turn = 0, closeUp, colors, seams
     if (!d?.to) return
     d.raf = 0
     const hit = kaosRef.current?.pick(...d.to, { badan: true })
-    // Jas: hanya di kedua sisi depan (rompi juga di punggung, PDH juga di lengan); di atas pola lain sakunya diam di tempat terakhir
+    // Jas: hanya di kedua sisi depan (rompi & jaket juga di punggung, PDH juga di lengan); di atas pola lain sakunya diam di tempat terakhir
     const pola = hit?.pola && sidePolaOf(hit.pola)
-    const allowed = model.shirt ? !!pola && (typeof d.id === 'number' || pola === 'belakang') : pola === 'depan' || (pola === 'belakang' && !!model.vest)
+    const allowed = model.shirt ? !!pola && (typeof d.id === 'number' || pola === 'belakang') : pola === 'depan' || (pola === 'belakang' && !!(model.vest || model.jaket))
     if (hit?.pola && allowed) pockets?.onDrag(d.id, { pola: hit.pola, x: hit.xCm + d.ox, y: hit.yCm + d.oy, cermin: d.cermin })
   }
   const endPocket = () => {

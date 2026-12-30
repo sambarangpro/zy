@@ -131,7 +131,7 @@ export interface BisPrices {
 }
 
 /**
- * Jas, rompi, PDH & kemeja: harga saku, diisi di Dasbor Admin; dihitung per saku (kanan & kiri = 2). Kosong = Rp 0.
+ * Jas, rompi, PDH, kemeja & jaket: harga saku, diisi di Dasbor Admin; dihitung per saku (kanan & kiri = 2). Kosong = Rp 0.
  * Susunan saku awal sudah termasuk harga bajunya, jadi hanya kelebihannya yang ditambahkan.
  */
 export interface PocketPrices {
@@ -213,6 +213,16 @@ export interface PoloPrices {
   stripe?: number
 }
 
+/** Jaket: tambahan harga pilihannya per pcs, diisi di Dasbor Admin. Kosong = Rp 0. Kuncinya = id di info.pilihan & info.kain. */
+export interface JaketPrices {
+  fabrics?: Partial<Record<string, number>>
+  thickness?: Partial<Record<string, number>>
+  collars?: Partial<Record<string, number>>
+  hoods?: Partial<Record<string, number>>
+  cuffs?: Partial<Record<string, number>>
+  hems?: Partial<Record<string, number>>
+}
+
 /** Ukuran satu foto sisi pada model badan (semua dalam pecahan 0–1). */
 export interface RigView {
   /** Garis tengah badan (pecahan lebar foto). */
@@ -281,7 +291,7 @@ export interface MockupTemplate {
   reflectivePiecePrice?: number
   /** Jas almamater: tambahan harga bis per letak per pcs. */
   bisPrices?: BisPrices
-  /** Jas, rompi, PDH & kemeja: harga saku tambahan & pengunci tutupnya. */
+  /** Jas, rompi, PDH, kemeja & jaket: harga saku tambahan & pengunci tutupnya. */
   pocketPrices?: PocketPrices
   /** Rompi: tambahan harga kain, kupluk, belahan, ventilasi, bis & pita. */
   vestPrices?: VestPrices
@@ -293,6 +303,8 @@ export interface MockupTemplate {
   jerseyPrices?: JerseyPrices
   /** Kaos polo: tambahan harga bahan, bagian depan, rib, saku & garis rajutan. */
   poloPrices?: PoloPrices
+  /** Jaket: tambahan harga bahan, ketebalan, kerah, kupluk, ujung lengan & bagian bawah. */
+  jaketPrices?: JaketPrices
   /** Model 3D: tambahan harga kain lebih dari satu warna per pcs. Kosong = Rp 0. */
   colorPrices?: ColorPrices
   /** Katalog model & varian (pop-up rak → "Lihat katalog"). Path "/catalog/…" atau data URL (belum terbit). */

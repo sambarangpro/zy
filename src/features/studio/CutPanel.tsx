@@ -1,6 +1,6 @@
 // ==========================================================
-// Menu Potong (PDH & kemeja): bentuk siap pakai (hanya kemeja), garis yang digambar sendiri (alatnya juga tampil sebagai bilah di atas kanvas),
-// bis di sepanjang garisnya, dan warna tiap potongan kain. Yang dijalankan ada di useCuts.
+// Menu Potong (rompi, PDH & kemeja): bentuk siap pakai (hanya kemeja), garis yang digambar sendiri (alatnya juga tampil sebagai bilah di atas kanvas),
+// bis di sepanjang garisnya (PDH & kemeja), dan warna tiap potongan kain. Yang dijalankan ada di useCuts.
 // ==========================================================
 import type { ReactNode } from 'react'
 import { Hand, PaintBucket, PencilLine, Trash2, X } from 'lucide-react'
@@ -8,7 +8,7 @@ import type { CutPrices, ViewSide } from '@/types'
 import { assetUrl } from '@/lib/assets'
 import { SWATCHES, swatchOf } from '@/lib/colorGroups'
 import type { Design } from '@/lib/design'
-import { cutInfo } from '@/lib/cuts'
+import { cutInfo, cutPiping, cutSleeves } from '@/lib/cuts'
 import { cm, POLA_SIDE, type CutTool, type Model3DSpec } from '@/lib/model3d'
 import { isArm } from '@/lib/pockets'
 import { cn } from '@/lib/utils'
@@ -51,12 +51,13 @@ export function CutPanel({
   children?: ReactNode
 }) {
   const info = cutInfo(model)
+  const piping = cutPiping(model)
   const busy = !a.ready
   const notes = cuts?.hasil.catatan ?? []
   const lengthOf = (i: number) => cuts?.hasil.garis[i]?.panjangCm ?? 0
   return (
     <div>
-      <PanelTitle hint="Badan dan lengan dibagi garis potong, lalu tiap potongan kainnya bisa diberi warna sendiri.">Potongan warna</PanelTitle>
+      <PanelTitle hint={`Badan${cutSleeves(model) ? ' dan lengan' : ''} dibagi garis potong, lalu tiap potongan kainnya bisa diberi warna sendiri.`}>Potongan warna</PanelTitle>
       <Note>{note || a.waiting}</Note>
       {!!(prices.piece || prices.piping) && (
         <p className="-mt-2 mb-5 text-xs leading-relaxed text-muted-foreground">
@@ -149,7 +150,7 @@ export function CutPanel({
                 </div>
               ))}
             </div>
-            {a.line && a.group ? <LineFields actions={a} bisColor={bisColor} price={prices.piping} /> : <p className="mt-2 text-xs leading-relaxed text-muted-foreground">Ketuk satu garis untuk memberinya bis atau mengaturnya.</p>}
+            {a.line && a.group ? <LineFields actions={a} bis={piping ? { color: bisColor, price: prices.piping } : undefined} /> : <p className="mt-2 text-xs leading-relaxed text-muted-foreground">Ketuk satu garis untuk {piping && 'memberinya bis atau '}mengaturnya.</p>}
           </div>
         )}
 
@@ -205,8 +206,8 @@ export function CutPanel({
   )
 }
 
-/** Garis terpilih: bercermin, diteruskan ke belakang (garis buatan sendiri), dan bis di sepanjangnya. */
-function LineFields({ actions: a, bisColor, price }: { actions: CutActions; bisColor: string; price?: number }) {
+/** Garis terpilih: bercermin, diteruskan ke belakang (garis buatan sendiri), dan bis di sepanjangnya. `bis` kosong = garisnya tidak bisa diberi bis. */
+function LineFields({ actions: a, bis }: { actions: CutActions; bis?: { color: string; price?: number } }) {
   const g = a.line!
   const b = g.bis
   const busy = !a.ready
@@ -214,21 +215,23 @@ function LineFields({ actions: a, bisColor, price }: { actions: CutActions; bisC
     <div className="mt-3 space-y-2">
       {!g.bentuk && <SwitchRow title="Kiri dan kanan" hint={`${a.group!.name} dicerminkan ke sisi seberang`} on={g.cermin} disabled={busy} onToggle={() => a.changeLines({ cermin: !g.cermin })} />}
       {!g.bentuk && !isArm(g.pola) && <SwitchRow title="Sampai ke belakang" hint="Disambung melewati jahitan samping" on={g.terus !== false} disabled={busy} onToggle={() => a.changeLines({ terus: g.terus === false ? 'otomatis' : false })} />}
-      <SwitchRow
-        title="Bis di sepanjang garis"
-        hint={price ? `${plus(price)} per garis` : g.bentuk ? `Semua garis "${a.group!.name}"` : 'Pita kain yang menutup sambungannya'}
-        on={!!b}
-        disabled={busy}
-        onToggle={() => a.changeLines({ bis: b ? null : { lebarCm: 1.5, warna: bisColor, warna2: null } })}
-      >
-        {b && (
-          <>
-            <ColorPick label="Warna bis" value={b.warna} onPreview={(warna) => a.changeLines({ bis: { warna } }, true)} onCommit={a.commit} />
-            <Slider label="Lebar bis" value={b.lebarCm} min={0.6} max={5} step={0.1} format={cm} onChange={(lebarCm) => a.changeLines({ bis: { lebarCm } }, true)} onCommit={a.commit} />
-            <ToneFields value={b} disabled={busy} onChange={(p, live) => a.changeLines({ bis: p }, live)} onCommit={a.commit} />
-          </>
-        )}
-      </SwitchRow>
+      {bis && (
+        <SwitchRow
+          title="Bis di sepanjang garis"
+          hint={bis.price ? `${plus(bis.price)} per garis` : g.bentuk ? `Semua garis "${a.group!.name}"` : 'Pita kain yang menutup sambungannya'}
+          on={!!b}
+          disabled={busy}
+          onToggle={() => a.changeLines({ bis: b ? null : { lebarCm: 1.5, warna: bis.color, warna2: null } })}
+        >
+          {b && (
+            <>
+              <ColorPick label="Warna bis" value={b.warna} onPreview={(warna) => a.changeLines({ bis: { warna } }, true)} onCommit={a.commit} />
+              <Slider label="Lebar bis" value={b.lebarCm} min={0.6} max={5} step={0.1} format={cm} onChange={(lebarCm) => a.changeLines({ bis: { lebarCm } }, true)} onCommit={a.commit} />
+              <ToneFields value={b} disabled={busy} onChange={(p, live) => a.changeLines({ bis: p }, live)} onCommit={a.commit} />
+            </>
+          )}
+        </SwitchRow>
+      )}
     </div>
   )
 }

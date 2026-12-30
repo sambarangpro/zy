@@ -1,5 +1,5 @@
 // ==========================================================
-// Potongan warna: badan & lengan dibagi garis potong, tiap bidang di antaranya satu potongan kain dengan
+// Potongan warna: badan (& lengan) dibagi garis potong, tiap bidang di antaranya satu potongan kain dengan
 // warna sendiri. Bentuk siap pakainya dibaca dari data model, ukurannya dari desain (Design.cuts.hasil),
 // jadi halaman pesanan & harga tidak perlu memuat modul 3D.
 // Tidak terikat satu produk: model lain cukup diberi `cuts: true` bila penampil & datanya mendukung.
@@ -7,6 +7,7 @@
 // ==========================================================
 import type { CutLine, CutPiping, DesignCuts } from '@/lib/design'
 import { cm, type Model3DSpec, type Pola } from '@/lib/model3d'
+import { isArm } from '@/lib/pockets'
 
 /** Bagian data model yang dipakai menu Potong (info.potongan). */
 export interface CutInfo {
@@ -16,6 +17,10 @@ export interface CutInfo {
   bentuk: { id: string; nama: string; gambar: string }[]
 }
 export const cutInfo = (model: Model3DSpec) => model.info.potongan as CutInfo
+/** Ada lengan yang ikut dipotong (rompi tidak). */
+export const cutSleeves = (model: Model3DSpec) => cutInfo(model).pola.some(isArm)
+/** Garisnya bisa diberi bis. Bis rompi dipasang sendiri lewat menu Pita. */
+export const cutPiping = (model: Model3DSpec) => !model.vest
 
 /** Satu baris di daftar garis: satu bentuk siap pakai (bisa beberapa garis), atau satu garis yang digambar sendiri. */
 export interface CutGroup {
