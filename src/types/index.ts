@@ -223,6 +223,12 @@ export interface JaketPrices {
   hems?: Partial<Record<string, number>>
 }
 
+/** Hoodie: tambahan harga menurut modelnya per pcs, diisi di Dasbor Admin. Kosong = Rp 0. */
+export interface HoodiePrices {
+  /** Kuncinya = id di info.pilihan.model ('jumper', 'resleting'). */
+  models?: Partial<Record<string, number>>
+}
+
 /** Ukuran satu foto sisi pada model badan (semua dalam pecahan 0–1). */
 export interface RigView {
   /** Garis tengah badan (pecahan lebar foto). */
@@ -305,6 +311,8 @@ export interface MockupTemplate {
   poloPrices?: PoloPrices
   /** Jaket: tambahan harga bahan, ketebalan, kerah, kupluk, ujung lengan & bagian bawah. */
   jaketPrices?: JaketPrices
+  /** Hoodie: tambahan harga menurut modelnya (jumper, resleting). */
+  hoodiePrices?: HoodiePrices
   /** Model 3D: tambahan harga kain lebih dari satu warna per pcs. Kosong = Rp 0. */
   colorPrices?: ColorPrices
   /** Katalog model & varian (pop-up rak → "Lihat katalog"). Path "/catalog/…" atau data URL (belum terbit). */

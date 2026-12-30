@@ -6,7 +6,7 @@ import { useApp } from '@/app/store'
 import { navigate } from '@/app/router'
 import { Button } from '@/components/ui/button'
 import { CATEGORY_LABEL, productFor, SIDE_LABEL, type Product } from '@/lib/catalog'
-import { finishFamily, isBrand, isEmbroidery, isPiece, isPita, layerAspect, teamWidthCm, techniqueLabel, type Design, type DesignBis, type DesignJaket, type DesignLayer, type DesignPolo, type DesignReflective, type DesignSeam, type ReflectiveLayer, type Finish, type ImageLayer, type ImageBlend, type TextLayer } from '@/lib/design'
+import { finishFamily, isBrand, isEmbroidery, isPiece, isPita, layerAspect, teamWidthCm, techniqueLabel, type Design, type DesignBis, type DesignHoodie, type DesignJaket, type DesignLayer, type DesignPolo, type DesignReflective, type DesignSeam, type ReflectiveLayer, type Finish, type ImageLayer, type ImageBlend, type TextLayer } from '@/lib/design'
 import { designFabric, fabricColors, fabricsFor, garmentExtras, garmentPrice, layerPrice, pocketCostPerPcs, printCostPerPcs, trimCostPerPcs, zoneAt } from '@/lib/pricing'
 import { fromCenter, isArm, mirrored, newPocketKind, pocketGroup, pocketKind, pocketName, pocketPlace, pocketSide, pocketsOf, recolorStrips, slitPocket, wideChoice } from '@/lib/pockets'
 import { readImageFile } from '@/lib/assets'
@@ -14,6 +14,7 @@ import { luminance } from '@/features/garment-art/art-data'
 import { activeSeams, bisOf, drawSideOf, jerseyNeck, modelVariant, POLA_SIDE, polaAspect, polaWidth, REFLECTIVE_OPTIONS, reflectiveOf, reflectiveStackCm, remapLayers, seamInfo, SEAM_LABEL, SEAM_SIDE_VIEW, SEAM_SIDES, seamPart, SLEEVE_INFO, SLEEVE_LABEL, SLEEVE_SHORT, sleevesOf, slotColors, YOKE_KEY, type ItemId, type PocketPatch, type SeamSide, type SleeveId, type View3D, type Viewer3D } from '@/lib/model3d'
 import { fitFields, fitWarning } from '@/lib/fit'
 import { brandLast, inkOn, jerseyOf, patchLayer, shownLayers, TEAM, teamY, type TeamSpot } from '@/lib/jersey'
+import { besideZip, hoodieOf, zippedLayers } from '@/lib/hoodie'
 import { jaketOf, withJaket } from '@/lib/jaket'
 import { poloOf } from '@/lib/polo'
 import { shirtInfo } from '@/lib/shirt'
@@ -26,6 +27,7 @@ import { AddPanel, BisPanel, ColorPanel, LayerProps, LayersPanel, SeamPanel, typ
 import { CutBar, CutPanel } from './CutPanel'
 import { FitPanel } from './FitPanel'
 import { JerseyPanel, MotifPanel } from './JerseyPanel'
+import { HoodiePanel } from './HoodiePanel'
 import { JaketPanel } from './JaketPanel'
 import { PoloPanel } from './PoloPanel'
 import { useJersey } from './useJersey'
@@ -488,6 +490,21 @@ function Studio({ product: baseProduct, initial, startPerson }: { product: Produ
     if (p.kerah || p.kupluk || p.keadaan) setSide((p.kupluk || p.keadaan) && hood && hood !== 'dipakai' ? 'back' : 'front')
   }
 
+  // ---------- Pilihan hoodie ----------
+  const hoodie = hoodieOf(model, d.hoodie)
+  const setHoodie = (p: Partial<DesignHoodie>) => {
+    history.update((prev) => ({ ...prev, hoodie: { ...hoodieOf(model, prev.hoodie)!, ...p } }))
+    // Kupluk yang diturunkan menggantung di punggung
+    setSide(p.kupluk === 'turun' ? 'back' : 'front')
+  }
+  /** Logo yang terpotong resleting pindah ke dada kiri. */
+  const besideZipZone = product.printZones.find((z) => z.id === 'z3_dada_kiri')
+  const moveOffZip = () => {
+    if (!model || !hoodie || !besideZipZone) return
+    setLayers((ls) => besideZip(model, hoodie, ls, besideZipZone))
+    setSide('front')
+  }
+
   // ---------- Saku (jas almamater, rompi, PDH, jaket): diubah lewat penampil 3D, hasilnya disalin ke desain ----------
   const [viewer, setViewer] = useState<Viewer3D | null>(null)
   /** Saku yang dipilih; bisa juga pita rompi ("p_1"), celah ventilasi, atau lidah punggung PDH. */
@@ -790,6 +807,8 @@ function Studio({ product: baseProduct, initial, startPerson }: { product: Produ
         if (model && jersey.jersey) return <JerseyPanel model={model} jersey={jersey.jersey} actions={jersey} prices={product.jerseyPrices ?? {}} />
         if (model && polo) return <PoloPanel model={model} polo={polo} colors={shownColors} prices={product.poloPrices ?? {}} onChange={setPolo} onCommit={history.commit} />
         if (model && jaket) return <JaketPanel model={model} jaket={jaket} prices={product.jaketPrices ?? {}} onChange={setJaket} />
+        if (model && hoodie)
+          return <HoodiePanel model={model} hoodie={hoodie} prices={product.hoodiePrices ?? {}} zipped={!!besideZipZone && zippedLayers(model, hoodie, d.layers).length > 0} onMoveLogo={moveOffZip} onChange={setHoodie} />
         return model && vest.vest ? <VestPanel model={model} vest={vest.vest} actions={vest} prices={product.vestPrices ?? {}} note={pocketNote} /> : null
       case 'warna':
         return (
@@ -980,7 +999,7 @@ function Studio({ product: baseProduct, initial, startPerson }: { product: Produ
 
   const taped = !!reflective || !!vest.vest
   const has: Record<Tool, boolean> = {
-    model: !!vest.vest || !!shirt.shirt || !!jersey.jersey || !!polo || !!jaket,
+    model: !!vest.vest || !!shirt.shirt || !!jersey.jersey || !!polo || !!jaket || !!hoodie,
     warna: true,
     motif: !!jersey.jersey,
     potong: !!model?.cuts, // garis jahitan bawaannya juga di sini
@@ -1144,13 +1163,14 @@ function Studio({ product: baseProduct, initial, startPerson }: { product: Produ
               jersey={d.jersey}
               polo={d.polo}
               jaket={d.jaket}
+              hoodie={d.hoodie}
               onOptionsFailed={(shown) => {
                 const base = baseProduct.model3d!
                 history.amend((prev) => ({
                   ...prev,
                   sleeve: shown.sleeve,
                   layers: remapLayers(modelVariant(base, prev.sleeve), modelVariant(base, shown.sleeve), prev.layers),
-                  ...('jaket' in shown ? { jaket: shown.jaket } : 'polo' in shown ? { polo: { ...poloOf(base, prev.polo)!, ...shown.polo } } : { jersey: { ...jerseyOf(base, prev.jersey)!, ...shown.jersey } }),
+                  ...('jaket' in shown ? { jaket: shown.jaket } : 'hoodie' in shown ? { hoodie: shown.hoodie } : 'polo' in shown ? { polo: { ...poloOf(base, prev.polo)!, ...shown.polo } } : { jersey: { ...jerseyOf(base, prev.jersey)!, ...shown.jersey } }),
                 }))
                 setBusy('Pilihan itu belum bisa dimuat. Periksa internetnya, lalu coba lagi.')
                 window.setTimeout(() => setBusy(null), 5000)

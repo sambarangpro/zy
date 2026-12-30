@@ -5,12 +5,13 @@
 // Model 3D (kaos) juga tampil di Dasbor Admin sebagai mockup bawaan: nama, harga,
 // diskon, dan harga titik cetaknya diambil dari rekaman admin bila sudah disimpan.
 // ==========================================================
-import type { BisPrices, CatalogPhoto, ColorPrices, CutPrices, GarmentType, JaketPrices, JerseyPrices, MockupTemplate, PocketPrices, PoloPrices, PrintZone, ShirtPrices, VestPrices, ViewSide } from '@/types'
+import type { BisPrices, CatalogPhoto, ColorPrices, CutPrices, GarmentType, HoodiePrices, JaketPrices, JerseyPrices, MockupTemplate, PocketPrices, PoloPrices, PrintZone, ShirtPrices, VestPrices, ViewSide } from '@/types'
 import type { Design, Finish } from '@/lib/design'
 import type { GarmentKind } from '@/features/garment-art/art-data'
 import { FABRICS, PRINT_ZONES } from '@/data/garments'
 import { assetUrl } from '@/lib/assets'
 import { jerseyOf, jerseySlotLabel, jerseyZones } from '@/lib/jersey'
+import { hoodieOf, hoodieSlotUsed, hoodieZones } from '@/lib/hoodie'
 import { jaketOf, jaketSlotLabel } from '@/lib/jaket'
 import { poloOf, poloSlotLabel } from '@/lib/polo'
 import { allZones3d, MODELS_3D, modelVariant, RAGLAN_GREY, sideScale3d, SLEEVE_LABEL, sleevesOf, zoneOnSleeve, zones3d, type Model3DKey, type Model3DSlot, type Model3DSpec, type SleeveId } from '@/lib/model3d'
@@ -71,6 +72,8 @@ export interface Product {
   poloPrices?: PoloPrices
   /** Jaket: tambahan harga bahan, ketebalan & pilihan modelnya. */
   jaketPrices?: JaketPrices
+  /** Hoodie: tambahan harga menurut modelnya. */
+  hoodiePrices?: HoodiePrices
   /** Model 3D: tambahan harga kain lebih dari satu warna per pcs (diisi di Dasbor Admin). */
   colorPrices?: ColorPrices
   /** Kaos, PDH & kemeja: lengan yang dipakai produk ini (diisi productFor). */
@@ -281,11 +284,15 @@ const ART_SEEDS: ArtSeed[] = [
     id: 'hoodie',
     category: 'hoodie',
     kind: 'hoodie',
-    name: 'Hoodie Fleece',
-    description: 'Hoodie tebal untuk angkatan, komunitas, dan merchandise brand.',
-    details: ['Fleece 280 GSM', 'Saku kanguru', 'Tali serut'],
-    body: '#a3a7ad',
-    trim: '#8b8f95',
+    name: 'Hoodie',
+    description: 'Hoodie fleece untuk angkatan, komunitas, dan event. Sablon atau bordir logo di dada atau punggung.',
+    details: ['Jumper atau resleting', 'Saku kanguru', 'Pratinjau 3D'],
+    body: '#ffffff',
+    trim: '#ffffff',
+    model3d: 'hoodie',
+    hanger: 'hoodie',
+    // Sama dengan polo & jaket: fotonya tetap di rak selama harganya belum diisi
+    unpriced: 'consult',
   },
   {
     id: 'sweater',
@@ -334,10 +341,13 @@ export function zonesOnSleeve(model: Model3DSpec, all: PrintZone[]): PrintZone[]
   return [...base, ...all.filter((z) => z.added).flatMap((z) => zoneOnSleeve(z, model) ?? [])]
 }
 
+/** Harga dasar bawaan; produk yang menunggu harga dari Admin mulai dari Rp 0. */
+const seedPrice = (seed: ArtSeed) => (seed.unpriced ? 0 : cheapestFabric(seed.category))
+
 function artProduct(seed: ArtSeed, record?: MockupTemplate): Product {
   const model = seed.model3d ? MODELS_3D[seed.model3d] : undefined
   const base = record?.defaultBaseColor
-  const basePrice = record?.basePrice || cheapestFabric(seed.category === 'kemeja' ? 'kemeja' : seed.category)
+  const basePrice = record?.basePrice || seedPrice(seed)
   return {
     id: seed.id,
     category: seed.category,
@@ -366,6 +376,7 @@ function artProduct(seed: ArtSeed, record?: MockupTemplate): Product {
     jerseyPrices: model?.jersey ? record?.jerseyPrices : undefined,
     poloPrices: model?.polo ? record?.poloPrices : undefined,
     jaketPrices: model?.jaket ? record?.jaketPrices : undefined,
+    hoodiePrices: model?.hoodie ? record?.hoodiePrices : undefined,
     colorPrices: model ? record?.colorPrices : undefined,
     // Foto gantungan dari admin menggantikan ilustrasi di rak
     rackFront: assetUrl(record ? record.hangerFrontImg : hangerOf(seed, 'front')),
@@ -394,6 +405,8 @@ export function replacementOf(m: MockupTemplate) {
   if (m.model3d) return undefined
   // Nama yang tidak dikenal (mis. "Celana") bukan kemeja: tetap tampil sebagai produknya sendiri
   const category = knownCategoryOf(m)
+  // Sweater sekategori dengan hoodie tetapi bukan hoodie: tetap produknya sendiri
+  if (category === 'hoodie' && !/hoodie/i.test(m.name)) return undefined
   const seed = ART_SEEDS.find((s) => s.model3d && s.category === category)
   return seed?.model3d ? { productId: seed.id, title: MODELS_3D[seed.model3d].title } : undefined
 }
@@ -414,7 +427,7 @@ export function builtinMockups(stored: MockupTemplate[] = []): MockupTemplate[] 
       // Etalase (baru foto gantungan) yang jadi 3D: namanya di rak tetap
       name: (donor && !donor.frontImg && donor.name.trim()) || s.name,
       category: ADMIN_CATEGORY[s.category] ?? CATEGORY_LABEL[s.category],
-      basePrice: donor?.basePrice || cheapestFabric(s.category),
+      basePrice: donor?.basePrice || seedPrice(s),
       description: donor?.description || s.description,
       defaultBaseColor: s.body,
       printZones: zonesOf3D(s.model3d!),
@@ -672,16 +685,28 @@ function productForJaket(product: Product, model: Model3DSpec, design: Pick<Desi
   return out
 }
 
+/** Hoodie: jumper tanpa warna resleting, model resleting tanpa titik cetak di tengah dada. */
+const hoodieCache = new WeakMap<Product, Map<string, Product>>()
+function productForHoodie(product: Product, model: Model3DSpec, design: Pick<Design, 'hoodie'>): Product {
+  const h = hoodieOf(model, design.hoodie)!
+  let byProduct = hoodieCache.get(product)
+  if (!byProduct) hoodieCache.set(product, (byProduct = new Map()))
+  let out = byProduct.get(h.model)
+  if (!out) byProduct.set(h.model, (out = { ...product, colorSlots: product.colorSlots.filter((s) => hoodieSlotUsed(h, s.key)), printZones: hoodieZones(model, h, product.printZones) }))
+  return out
+}
+
 /**
- * Produk menurut desainnya: lengan (kaos, PDH, kemeja, jersey, polo), lalu saku & pilihan modelnya (jas, rompi, PDH, kemeja, jersey, polo, jaket). Produk tanpa
+ * Produk menurut desainnya: lengan (kaos, PDH, kemeja, jersey, polo), lalu saku & pilihan modelnya (jas, rompi, PDH, kemeja, jersey, polo, jaket, hoodie). Produk tanpa
  * pilihan itu dikembalikan apa adanya. Hasilnya disimpan, jadi pemanggilan yang sama memberi objek yang sama.
  */
-export function productFor(product: Product, design: Pick<Design, 'sleeve' | 'pockets' | 'vest' | 'shirt' | 'jersey' | 'polo' | 'jaket'>): Product {
+export function productFor(product: Product, design: Pick<Design, 'sleeve' | 'pockets' | 'vest' | 'shirt' | 'jersey' | 'polo' | 'jaket' | 'hoodie'>): Product {
   if (!product.model3d) return product
   const out = productForSleeve(product, product.model3d, design.sleeve)
   if (out.model3d?.jersey) return productForJersey(out, out.model3d, design)
   if (out.model3d?.polo) return productForPolo(out, out.model3d, design)
   if (out.model3d?.jaket) return productForJaket(out, out.model3d, design)
+  if (out.model3d?.hoodie) return productForHoodie(out, out.model3d, design)
   return out.model3d?.pockets ? productForPockets(out, out.model3d, design) : out
 }
 

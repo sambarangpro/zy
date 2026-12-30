@@ -11,7 +11,7 @@
 // modelVariant(model, lengan) memberi spesifikasi dengan info lengan itu.
 // ==========================================================
 import type { PrintZone, ViewSide } from '@/types'
-import { isPiece, layerAspect, type BackFlap, type ClothBis, type CutLine, type Design, type DesignBis, type DesignCuts, type DesignLayer, type DesignJersey, type DesignPockets, type DesignPolo, type DesignJaket, type DesignReflective, type DesignShirt, type DesignVest, type HoodState, type JerseyCuff, type JerseyCut, type JerseyPart, type JerseyShow, type Join, type JoinEnd, type VestTape, type PocketArea, type PocketJoin, type PocketColorKey, type PocketEntry, type SavedBis, type ReflectiveLayer, type ReflectiveOrient, type Finish, type PatchStyle, type ReflectiveEdgePosition, type ReflectivePlacement, type ShirtHem, type StitchColor, type ThreadSize } from '@/lib/design'
+import { isPiece, layerAspect, type BackFlap, type ClothBis, type CutLine, type Design, type DesignBis, type DesignCuts, type DesignLayer, type DesignJersey, type DesignPockets, type DesignPolo, type DesignJaket, type DesignHoodie, type DesignReflective, type DesignShirt, type DesignVest, type HoodState, type JerseyCuff, type JerseyCut, type JerseyPart, type JerseyShow, type Join, type JoinEnd, type VestTape, type PocketArea, type PocketJoin, type PocketColorKey, type PocketEntry, type SavedBis, type ReflectiveLayer, type ReflectiveOrient, type Finish, type PatchStyle, type ReflectiveEdgePosition, type ReflectivePlacement, type ShirtHem, type StitchColor, type ThreadSize } from '@/lib/design'
 import kaosPendek from '@/data/kaos/kaos_oneck.json'
 import kaos34 from '@/data/kaos/kaos_oneck_34.json'
 import kaosPanjang from '@/data/kaos/kaos_oneck_lp.json'
@@ -34,6 +34,7 @@ import rompiAwal from '@/data/rompi_awal.json'
 import jerseyRaw from '@/data/jersey.json'
 import poloRaw from '@/data/polo.json'
 import jaketRaw from '@/data/jaket.json'
+import hoodieRaw from '@/data/hoodie.json'
 
 /** Nama pola di atlas (depan, belakang, lengan_kiri, lengan_kanan, kerah, manset_kiri, …). */
 export type Pola = string
@@ -403,7 +404,7 @@ export interface Model3DSpec {
   /** Judul pendek ("Kaos 3D"). */
   title: string
   /** Modul penampil yang dipakai. */
-  viewer: 'kaos' | 'pdh' | 'kemeja' | 'alma' | 'rompi' | 'jersey' | 'polo' | 'jaket'
+  viewer: 'kaos' | 'pdh' | 'kemeja' | 'alma' | 'rompi' | 'jersey' | 'polo' | 'jaket' | 'hoodie'
   /** Folder aset model di public/ (diawali "/", disesuaikan dengan BASE_URL saat dimuat). */
   baseUrl: string
   info: Model3DInfo
@@ -439,6 +440,8 @@ export interface Model3DSpec {
   polo?: DesignPolo
   /** Jaket: kain, ketebalan, kerah, kupluk, ujung lengan & bagian bawah; ini susunan awalnya. */
   jaket?: DesignJaket
+  /** Hoodie: jumper / resleting & cara kupluknya diperlihatkan; ini susunan awalnya. */
+  hoodie?: DesignHoodie
   /** Kaos: model yang dibuka penampil ('kaos' = O-neck, 'raglan'). */
   kaosModel?: 'kaos' | 'raglan'
   /** Info tiap pilihan lengan (`info` = lengan bawaan). Kosong = tanpa pilihan lengan. */
@@ -530,7 +533,7 @@ export function zones3d(model: Model3DSpec): PrintZone[] {
       y: ((a.y_cm + a.h_cm / 2 - ry) / rh) * 100,
       width: (a.w_cm / rw) * 100,
       height: (a.h_cm / rh) * 100,
-      maxSizeCm: /\(([^)]+)\)/.exec(a.nama)?.[1] ?? ((model.jersey || model.polo || model.jaket) && `${a.w_cm}×${a.h_cm} cm`),
+      maxSizeCm: /\(([^)]+)\)/.exec(a.nama)?.[1] ?? ((model.jersey || model.polo || model.jaket || model.hoodie) && `${a.w_cm}×${a.h_cm} cm`),
       enableAutoClipping: true,
     })
   }
@@ -991,6 +994,54 @@ export const JAKET: Model3DSpec = {
   },
 }
 
+// ---------------------------------------------------------------
+// Hoodie (hoodie3d.js 1.0)
+// ---------------------------------------------------------------
+/** Hoodie: putih polos, jumper, kupluknya turun. Saku kangurunya tetap. Tanpa gantungan; panjang lengannya satu. */
+export const HOODIE: Model3DSpec = {
+  label: 'hoodie',
+  title: 'Hoodie 3D',
+  viewer: 'hoodie',
+  // Folder memakai nomor versi: berkas lama yang tersimpan di browser pengunjung tidak tercampur
+  baseUrl: '/models/hoodie-1.0/',
+  // Daftar bagiannya berupa nama saja, sama dengan polo
+  info: asInfo({ ...hoodieRaw, bagian: undefined }),
+  slots: [
+    { key: 'body', label: 'Badan depan', default: '#ffffff', fabric: true },
+    { key: 'back', label: 'Badan belakang', default: '#ffffff', fabric: true, follow: 'body' },
+    { key: 'sleeves', label: 'Kedua lengan', default: '#ffffff', fabric: true, follow: 'body' },
+    { key: 'hood', label: 'Kupluk', default: '#ffffff', fabric: true, follow: 'body' },
+    { key: 'hoodLining', label: 'Bagian dalam kupluk', default: '#ffffff', fabric: true, follow: 'hood' },
+    { key: 'hoodCord', label: 'Tali kupluk', default: '#ffffff', fabric: false, follow: 'hood' },
+    { key: 'pocket', label: 'Saku', default: '#ffffff', fabric: true, follow: 'body' },
+    { key: 'rib', label: 'Rib', default: '#ffffff', fabric: true, follow: 'body' },
+    { key: 'zipper', label: 'Resleting', default: '#c4c6c9', fabric: false },
+  ],
+  parts: {
+    body: ['Depan'],
+    back: ['Belakang'],
+    sleeves: ['LenganKanan', 'LenganKiri'],
+    hood: ['Kupluk'],
+    hoodLining: ['KuplukDalam'],
+    hoodCord: ['TaliKupluk'],
+    pocket: ['Saku'],
+    rib: ['Rib'],
+    zipper: ['Resleting'],
+  },
+  effects: true,
+  ownFabrics: true,
+  hoodie: { model: 'jumper', kupluk: 'turun' },
+  // Harga titiknya sama dengan jaket & polo; dada tengah = depan besar polo. Titik itu hanya ada di jumper
+  zoneMeta: {
+    dada: { name: 'Dada Tengah', price: 35000 },
+    dada_kiri: { name: 'Dada Kiri', price: 10000 },
+    dada_kanan: { name: 'Dada Kanan', price: 10000 },
+    punggung: { name: 'Punggung', price: 45000 },
+    lengan_kiri: { name: 'Lengan Kiri', price: 15000 },
+    lengan_kanan: { name: 'Lengan Kanan', price: 15000 },
+  },
+}
+
 /** Semua model 3D yang tersedia; kuncinya disimpan di MockupTemplate.model3d. */
 export const MODELS_3D = {
   'kaos-oneck': KAOS_ONECK,
@@ -1002,6 +1053,7 @@ export const MODELS_3D = {
   jersey: JERSEY,
   polo: POLO,
   jaket: JAKET,
+  hoodie: HOODIE,
 } as const
 export type Model3DKey = keyof typeof MODELS_3D
 

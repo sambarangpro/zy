@@ -487,6 +487,16 @@ export interface DesignJaket {
   bawah: string
 }
 
+// ---------------------------------------------------------------
+// Pilihan hoodie (penampil hoodie3d.js 1.0). Isinya sama dengan getPilihan() di penampilnya; daftarnya di info.pilihan.
+// ---------------------------------------------------------------
+export interface DesignHoodie {
+  /** 'jumper' (tanpa bukaan) atau 'resleting'. */
+  model: string
+  /** Cara kupluknya diperlihatkan (produknya sama): 'turun' atau 'dipakai'. */
+  kupluk: string
+}
+
 export interface Design {
   productId: string
   colors: Record<string, string>
@@ -513,6 +523,8 @@ export interface Design {
   polo?: DesignPolo
   /** Hanya jaket: kain, ketebalan, kerah, kupluk, ujung lengan & bagian bawah; kosong = bawaan. */
   jaket?: DesignJaket
+  /** Hanya hoodie: jumper / resleting & cara kupluknya diperlihatkan; kosong = bawaan. */
+  hoodie?: DesignHoodie
   updatedAt: number
 }
 

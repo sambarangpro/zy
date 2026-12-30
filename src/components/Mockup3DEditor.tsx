@@ -7,13 +7,14 @@
 // ==========================================================
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Box, Eye, Move, Plus, RotateCcw, Save, Trash2, Upload, X } from 'lucide-react'
-import type { BisPrices, CatalogPhoto, ColorPrices, CutPrices, JaketPrices, JerseyPrices, MockupTemplate, PocketPrices, PoloPrices, PrintZone, ShirtPrices, VestPrices, ViewSide } from '@/types'
+import type { BisPrices, CatalogPhoto, ColorPrices, CutPrices, HoodiePrices, JaketPrices, JerseyPrices, MockupTemplate, PocketPrices, PoloPrices, PrintZone, ShirtPrices, VestPrices, ViewSide } from '@/types'
 import { baseColors, MODELS_3D, modelVariant, NON_FABRIC_SLOTS, placeOf, polaFor, SIDE_POLA, SIDE_VIEW, SLEEVE_LABEL, sleevesOf, zoneOnSleeve, zones3d, type Model3DKey, type Place, type SleeveId, type Viewer3D } from '@/lib/model3d'
 import { SIDE_LABEL, zonesOf3D, zonesOnSleeve } from '@/lib/catalog'
 import { cutPiping } from '@/lib/cuts'
 import { pocketInfo, pocketName, priceZone } from '@/lib/pockets'
 import { shirtInfo } from '@/lib/shirt'
 import { jerseyInfo, jerseyNecks } from '@/lib/jersey'
+import { hoodieInfo } from '@/lib/hoodie'
 import { jaketInfo } from '@/lib/jaket'
 import { poloFabrics, poloInfo } from '@/lib/polo'
 import { vestInfo } from '@/lib/vest'
@@ -168,6 +169,9 @@ export function Mockup3DEditor({ item, onClose, onSave }: Props) {
   // Jaket: tambahan harga bahan, ketebalan, kerah, kupluk, ujung lengan & bagian bawah
   const jaket = model.jaket ? jaketInfo(model) : null
   const [jaketPrices, setJaketPrices] = useState<JaketPrices>(item.jaketPrices ?? {})
+  // Hoodie: tambahan harga menurut modelnya
+  const hoodie = model.hoodie ? hoodieInfo(model) : null
+  const [hoodiePrices, setHoodiePrices] = useState<HoodiePrices>(item.hoodiePrices ?? {})
   // Potongan warna: per potongan kain & bis di garisnya
   const [cutPrices, setCutPrices] = useState<CutPrices>(item.cutPrices ?? {})
   const lockIds = pockets ? Object.keys(pockets.kunci).filter((id) => id !== 'tanpa') : []
@@ -504,6 +508,7 @@ export function Mockup3DEditor({ item, onClose, onSave }: Props) {
               hems: Object.fromEntries(jaket.pilihan.bawah.map((k) => [k.id, Number(jaketPrices.hems?.[k.id]) || 0])),
             }
           : item.jaketPrices,
+        hoodiePrices: hoodie ? { models: Object.fromEntries(hoodie.pilihan.model.map((k) => [k.id, Number(hoodiePrices.models?.[k.id]) || 0])) } : item.hoodiePrices,
         cutPrices: model.cuts ? { piece: Number(cutPrices.piece) || 0, piping: Number(cutPrices.piping) || 0 } : item.cutPrices,
         colorPrices: { two: Number(colorPrices.two) || 0, more: Number(colorPrices.more) || 0 },
         createdAt: item.createdAt || Date.now(),
@@ -656,7 +661,7 @@ export function Mockup3DEditor({ item, onClose, onSave }: Props) {
               </p>
             )}
 
-            {(model.polo || model.jaket) && !basePrice && (
+            {(model.polo || model.jaket || model.hoodie) && !basePrice && (
               <p className="rounded-xl border border-border bg-secondary px-3 py-2 text-[11px] font-semibold">
                 Pembeli baru melihat fotonya di rak. Isi harga dasar lalu simpan, {model.label} langsung bisa didesain.
               </p>
@@ -1025,6 +1030,15 @@ export function Mockup3DEditor({ item, onClose, onSave }: Props) {
                 optionGroup('Ujung lengan', jaket.pilihan.lengan.map((k) => [k.nama, jaketPrices.cuffs?.[k.id], (v) => setJaketPrices((p) => ({ ...p, cuffs: { ...p.cuffs, [k.id]: v } }))])),
                 optionGroup('Bagian bawah', jaket.pilihan.bawah.map((k) => [k.nama, jaketPrices.hems?.[k.id], (v) => setJaketPrices((p) => ({ ...p, hems: { ...p.hems, [k.id]: v } }))])),
               ]}
+            />
+          )}
+
+          {hoodie && (
+            <OptionPrices
+              title="Harga pilihan hoodie"
+              hint="Ditambahkan ke harga dasar per pcs menurut model yang dipilih pelanggan."
+              note="Rp 0 = tanpa tambahan."
+              groups={[optionGroup('Model', hoodie.pilihan.model.map((k) => [k.nama, hoodiePrices.models?.[k.id], (v) => setHoodiePrices((p) => ({ ...p, models: { ...p.models, [k.id]: v } }))]))]}
             />
           )}
 

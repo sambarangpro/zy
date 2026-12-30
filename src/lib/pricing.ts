@@ -9,6 +9,7 @@ import { fabricGroups } from '@/lib/colorGroups'
 import { cutsOf, visibleCuts } from '@/lib/cuts'
 import { jerseyOf, TEAM, usedMotifs } from '@/lib/jersey'
 import { cm, jerseyNeck, reflectivePlacements } from '@/lib/model3d'
+import { HOODIE_FABRICS, hoodieName, hoodieOf } from '@/lib/hoodie'
 import { jaketFabrics, jaketName, jaketOf } from '@/lib/jaket'
 import { openingName, poloFabrics, poloOf, poloStripes } from '@/lib/polo'
 import { bisPlaces, hasFlap, pocketsOf, usedExtraColors } from '@/lib/pockets'
@@ -39,7 +40,7 @@ const SIZE_TIERS = [
 
 /**
  * Bahan yang ditawarkan & harga bajunya per pcs dengan bahan itu.
- * Rompi, kemeja, polo & jaket: kain yang bisa ditampilkan di 3D-nya, harga dasar + tambahan tiap kain dari Dasbor Admin.
+ * Rompi, kemeja, polo, jaket & hoodie: kain yang bisa ditampilkan di 3D-nya, harga dasar + tambahan tiap kain dari Dasbor Admin.
  */
 export function fabricsFor(product: Product): FabricOption[] {
   const own = ownFabrics(product)
@@ -62,6 +63,7 @@ function ownFabrics({ model3d: model, vestPrices, shirtPrices, poloPrices, jaket
   if (model?.vest) return { kinds: vestInfo(model).kain.pilihan, prices: vestPrices?.fabrics }
   if (model?.polo) return { kinds: poloFabrics(model), prices: poloPrices?.fabrics }
   if (model?.jaket) return { kinds: jaketFabrics(model), prices: jaketPrices?.fabrics }
+  if (model?.hoodie) return { kinds: HOODIE_FABRICS, prices: undefined }
   return model?.ownFabrics ? { kinds: shirtInfo(model).kain.pilihan, prices: shirtPrices?.fabrics } : undefined
 }
 
@@ -247,6 +249,13 @@ export function jaketCosts(product: Product, design: Pick<Design, 'jaket'>): Lay
   ]
 }
 
+/** Model hoodie yang menambah harga per pcs. */
+export function hoodieCosts(product: Product, design: Pick<Design, 'hoodie'>): LayerPrice[] {
+  const model = product.model3d
+  const h = hoodieOf(model, design.hoodie)
+  return model && h ? [{ label: `Model ${hoodieName(model, h)}`, price: product.hoodiePrices?.models?.[h.model] ?? 0 }] : []
+}
+
 /** Tambahan harga menurut jumlah warna kain (3 warna tidak pernah lebih murah dari 2 warna). */
 export function colorPriceFor(product: Product, count: number) {
   const { two = 0, more = 0 } = product.colorPrices ?? {}
@@ -260,10 +269,10 @@ export function fabricColors(product: Product, design: Pick<Design, 'colors' | '
 }
 
 /** Bagian desain yang memengaruhi harga baju (di luar sablon/bordir). */
-export type GarmentDesign = Pick<Design, 'colors' | 'seams' | 'reflective' | 'bis' | 'pockets' | 'vest' | 'shirt' | 'cuts' | 'jersey' | 'polo' | 'jaket'>
+export type GarmentDesign = Pick<Design, 'colors' | 'seams' | 'reflective' | 'bis' | 'pockets' | 'vest' | 'shirt' | 'cuts' | 'jersey' | 'polo' | 'jaket' | 'hoodie'>
 
-/** Pilihan model yang menambah harga (rompi / PDH / kemeja / jersey / polo / jaket) dan potongan warnanya. */
-const modelCosts = (product: Product, design: GarmentDesign) => [...vestCosts(product, design), ...shirtCosts(product, design), ...cutCosts(product, design), ...jerseyCosts(product, design), ...poloCosts(product, design), ...jaketCosts(product, design)]
+/** Pilihan model yang menambah harga (rompi / PDH / kemeja / jersey / polo / jaket / hoodie) dan potongan warnanya. */
+const modelCosts = (product: Product, design: GarmentDesign) => [...vestCosts(product, design), ...shirtCosts(product, design), ...cutCosts(product, design), ...jerseyCosts(product, design), ...poloCosts(product, design), ...jaketCosts(product, design), ...hoodieCosts(product, design)]
 
 /** Tambahan pada baju (warna kain, pita reflektif melingkar, saku, bis, pilihan model, potongan warna), masuk harga baju per pcs. */
 export function trimCostPerPcs(product: Product, design: GarmentDesign) {
