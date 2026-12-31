@@ -4786,7 +4786,7 @@ export const MockupDashboard: React.FC<MockupDashboardProps> = ({
                         {editFormData.hangerFrontImg ? (
                           <div className="relative w-full h-28 bg-secondary rounded-lg overflow-hidden border border-border flex items-center justify-center group">
                             <img
-                              src={editFormData.hangerFrontImg}
+                              src={assetUrl(editFormData.hangerFrontImg)}
                               alt="Showroom Depan"
                               className="w-full h-full object-contain p-1"
                             />
@@ -4828,7 +4828,7 @@ export const MockupDashboard: React.FC<MockupDashboardProps> = ({
                         {editFormData.hangerSideImg ? (
                           <div className="relative w-full h-28 bg-secondary rounded-lg overflow-hidden border border-border flex items-center justify-center group">
                             <img
-                              src={editFormData.hangerSideImg}
+                              src={assetUrl(editFormData.hangerSideImg)}
                               alt="Showroom Samping"
                               className="w-full h-full object-contain p-1"
                             />

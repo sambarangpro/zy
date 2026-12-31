@@ -772,7 +772,7 @@ export function Mockup3DEditor({ item, onClose, onSave }: Props) {
                   <span className="mb-1.5 block text-[11px] font-semibold">{label}</span>
                   {src ? (
                     <div className="group relative flex h-28 items-center justify-center overflow-hidden rounded-lg border border-border bg-secondary">
-                      <img src={src} alt={`Gantungan ${label}`} className="h-full w-full object-contain p-1" />
+                      <img src={assetUrl(src)} alt={`Gantungan ${label}`} className="h-full w-full object-contain p-1" />
                       <div className="absolute inset-0 flex items-center justify-center gap-1.5 bg-foreground/50 opacity-0 transition-opacity group-hover:opacity-100">
                         <button type="button" onClick={() => pickHanger(target)} className="cursor-pointer rounded bg-card px-2 py-1 text-[10px] font-bold">
                           Ganti
