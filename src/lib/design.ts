@@ -497,6 +497,14 @@ export interface DesignHoodie {
   kupluk: string
 }
 
+// ---------------------------------------------------------------
+// Pilihan sweater (penampil sweater3d.js 1.0). Isinya sama dengan getPilihan() di penampilnya; daftarnya di info.pilihan.
+// ---------------------------------------------------------------
+export interface DesignSweater {
+  /** Saku depan: 'tanpa' atau 'kanguru'. */
+  saku: string
+}
+
 export interface Design {
   productId: string
   colors: Record<string, string>
@@ -525,6 +533,8 @@ export interface Design {
   jaket?: DesignJaket
   /** Hanya hoodie: jumper / resleting & cara kupluknya diperlihatkan; kosong = bawaan. */
   hoodie?: DesignHoodie
+  /** Hanya sweater: tanpa saku / saku kanguru; kosong = bawaan. */
+  sweater?: DesignSweater
   updatedAt: number
 }
 

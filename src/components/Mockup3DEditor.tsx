@@ -7,7 +7,7 @@
 // ==========================================================
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Box, Eye, Move, Plus, RotateCcw, Save, Trash2, Upload, X } from 'lucide-react'
-import type { BisPrices, CatalogPhoto, ColorPrices, CutPrices, HoodiePrices, JaketPrices, JerseyPrices, MockupTemplate, PocketPrices, PoloPrices, PrintZone, ShirtPrices, VestPrices, ViewSide } from '@/types'
+import type { BisPrices, CatalogPhoto, ColorPrices, CutPrices, HoodiePrices, JaketPrices, JerseyPrices, MockupTemplate, PocketPrices, PoloPrices, PrintZone, ShirtPrices, SweaterPrices, VestPrices, ViewSide } from '@/types'
 import { baseColors, MODELS_3D, modelVariant, NON_FABRIC_SLOTS, placeOf, polaFor, SIDE_POLA, SIDE_VIEW, SLEEVE_LABEL, sleevesOf, zoneOnSleeve, zones3d, type Model3DKey, type Place, type SleeveId, type Viewer3D } from '@/lib/model3d'
 import { SIDE_LABEL, zonesOf3D, zonesOnSleeve } from '@/lib/catalog'
 import { cutPiping } from '@/lib/cuts'
@@ -172,6 +172,8 @@ export function Mockup3DEditor({ item, onClose, onSave }: Props) {
   // Hoodie: tambahan harga menurut modelnya
   const hoodie = model.hoodie ? hoodieInfo(model) : null
   const [hoodiePrices, setHoodiePrices] = useState<HoodiePrices>(item.hoodiePrices ?? {})
+  // Sweater: tambahan harga saku kanguru
+  const [sweaterPrices, setSweaterPrices] = useState<SweaterPrices>(item.sweaterPrices ?? {})
   // Potongan warna: per potongan kain & bis di garisnya
   const [cutPrices, setCutPrices] = useState<CutPrices>(item.cutPrices ?? {})
   const lockIds = pockets ? Object.keys(pockets.kunci).filter((id) => id !== 'tanpa') : []
@@ -509,6 +511,7 @@ export function Mockup3DEditor({ item, onClose, onSave }: Props) {
             }
           : item.jaketPrices,
         hoodiePrices: hoodie ? { models: Object.fromEntries(hoodie.pilihan.model.map((k) => [k.id, Number(hoodiePrices.models?.[k.id]) || 0])) } : item.hoodiePrices,
+        sweaterPrices: model.sweater ? { pocket: Number(sweaterPrices.pocket) || 0 } : item.sweaterPrices,
         cutPrices: model.cuts ? { piece: Number(cutPrices.piece) || 0, piping: Number(cutPrices.piping) || 0 } : item.cutPrices,
         colorPrices: { two: Number(colorPrices.two) || 0, more: Number(colorPrices.more) || 0 },
         createdAt: item.createdAt || Date.now(),
@@ -661,7 +664,7 @@ export function Mockup3DEditor({ item, onClose, onSave }: Props) {
               </p>
             )}
 
-            {(model.polo || model.jaket || model.hoodie) && !basePrice && (
+            {(model.polo || model.jaket || model.hoodie || model.sweater) && !basePrice && (
               <p className="rounded-xl border border-border bg-secondary px-3 py-2 text-[11px] font-semibold">
                 Pembeli baru melihat fotonya di rak. Isi harga dasar lalu simpan, {model.label} langsung bisa didesain.
               </p>
@@ -1039,6 +1042,15 @@ export function Mockup3DEditor({ item, onClose, onSave }: Props) {
               hint="Ditambahkan ke harga dasar per pcs menurut model yang dipilih pelanggan."
               note="Rp 0 = tanpa tambahan."
               groups={[optionGroup('Model', hoodie.pilihan.model.map((k) => [k.nama, hoodiePrices.models?.[k.id], (v) => setHoodiePrices((p) => ({ ...p, models: { ...p.models, [k.id]: v } }))]))]}
+            />
+          )}
+
+          {model.sweater && (
+            <OptionPrices
+              title="Harga pilihan sweater"
+              hint="Ditambahkan ke harga dasar per pcs bila dipilih pelanggan."
+              note="Rp 0 = tanpa tambahan."
+              groups={[optionGroup('Tambahan', [['Saku kanguru', sweaterPrices.pocket, (v) => setSweaterPrices({ pocket: v })]])]}
             />
           )}
 

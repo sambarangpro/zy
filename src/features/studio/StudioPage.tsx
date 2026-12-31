@@ -6,7 +6,7 @@ import { useApp } from '@/app/store'
 import { navigate } from '@/app/router'
 import { Button } from '@/components/ui/button'
 import { CATEGORY_LABEL, productFor, SIDE_LABEL, type Product } from '@/lib/catalog'
-import { finishFamily, isBrand, isEmbroidery, isPiece, isPita, layerAspect, teamWidthCm, techniqueLabel, type Design, type DesignBis, type DesignHoodie, type DesignJaket, type DesignLayer, type DesignPolo, type DesignReflective, type DesignSeam, type ReflectiveLayer, type Finish, type ImageLayer, type ImageBlend, type TextLayer } from '@/lib/design'
+import { finishFamily, isBrand, isEmbroidery, isPiece, isPita, layerAspect, teamWidthCm, techniqueLabel, type Design, type DesignBis, type DesignHoodie, type DesignJaket, type DesignLayer, type DesignPolo, type DesignReflective, type DesignSeam, type DesignSweater, type ReflectiveLayer, type Finish, type ImageLayer, type ImageBlend, type TextLayer } from '@/lib/design'
 import { designFabric, fabricColors, fabricsFor, garmentExtras, garmentPrice, layerPrice, pocketCostPerPcs, printCostPerPcs, trimCostPerPcs, zoneAt } from '@/lib/pricing'
 import { fromCenter, isArm, mirrored, newPocketKind, pocketGroup, pocketKind, pocketName, pocketPlace, pocketSide, pocketsOf, recolorStrips, slitPocket, wideChoice } from '@/lib/pockets'
 import { readImageFile } from '@/lib/assets'
@@ -15,6 +15,7 @@ import { activeSeams, bisOf, drawSideOf, jerseyNeck, modelVariant, POLA_SIDE, po
 import { fitFields, fitWarning } from '@/lib/fit'
 import { brandLast, inkOn, jerseyOf, patchLayer, shownLayers, TEAM, teamY, type TeamSpot } from '@/lib/jersey'
 import { besideZip, hoodieOf, zippedLayers } from '@/lib/hoodie'
+import { sweaterOf } from '@/lib/sweater'
 import { jaketOf, withJaket } from '@/lib/jaket'
 import { poloOf } from '@/lib/polo'
 import { shirtInfo } from '@/lib/shirt'
@@ -28,6 +29,7 @@ import { CutBar, CutPanel } from './CutPanel'
 import { FitPanel } from './FitPanel'
 import { JerseyPanel, MotifPanel } from './JerseyPanel'
 import { HoodiePanel } from './HoodiePanel'
+import { SweaterPanel } from './SweaterPanel'
 import { JaketPanel } from './JaketPanel'
 import { PoloPanel } from './PoloPanel'
 import { useJersey } from './useJersey'
@@ -505,6 +507,13 @@ function Studio({ product: baseProduct, initial, startPerson }: { product: Produ
     setSide('front')
   }
 
+  // ---------- Pilihan sweater ----------
+  const sweater = sweaterOf(model, d.sweater)
+  const setSweater = (p: Partial<DesignSweater>) => {
+    history.update((prev) => ({ ...prev, sweater: { ...sweaterOf(model, prev.sweater)!, ...p } }))
+    setSide('front')
+  }
+
   // ---------- Saku (jas almamater, rompi, PDH, jaket): diubah lewat penampil 3D, hasilnya disalin ke desain ----------
   const [viewer, setViewer] = useState<Viewer3D | null>(null)
   /** Saku yang dipilih; bisa juga pita rompi ("p_1"), celah ventilasi, atau lidah punggung PDH. */
@@ -809,6 +818,7 @@ function Studio({ product: baseProduct, initial, startPerson }: { product: Produ
         if (model && jaket) return <JaketPanel model={model} jaket={jaket} prices={product.jaketPrices ?? {}} onChange={setJaket} />
         if (model && hoodie)
           return <HoodiePanel model={model} hoodie={hoodie} prices={product.hoodiePrices ?? {}} zipped={!!besideZipZone && zippedLayers(model, hoodie, d.layers).length > 0} onMoveLogo={moveOffZip} onChange={setHoodie} />
+        if (model && sweater) return <SweaterPanel model={model} sweater={sweater} prices={product.sweaterPrices ?? {}} onChange={setSweater} />
         return model && vest.vest ? <VestPanel model={model} vest={vest.vest} actions={vest} prices={product.vestPrices ?? {}} note={pocketNote} /> : null
       case 'warna':
         return (
@@ -999,7 +1009,7 @@ function Studio({ product: baseProduct, initial, startPerson }: { product: Produ
 
   const taped = !!reflective || !!vest.vest
   const has: Record<Tool, boolean> = {
-    model: !!vest.vest || !!shirt.shirt || !!jersey.jersey || !!polo || !!jaket || !!hoodie,
+    model: !!vest.vest || !!shirt.shirt || !!jersey.jersey || !!polo || !!jaket || !!hoodie || !!sweater,
     warna: true,
     motif: !!jersey.jersey,
     potong: !!model?.cuts, // garis jahitan bawaannya juga di sini
@@ -1164,13 +1174,14 @@ function Studio({ product: baseProduct, initial, startPerson }: { product: Produ
               polo={d.polo}
               jaket={d.jaket}
               hoodie={d.hoodie}
+              sweater={d.sweater}
               onOptionsFailed={(shown) => {
                 const base = baseProduct.model3d!
                 history.amend((prev) => ({
                   ...prev,
                   sleeve: shown.sleeve,
                   layers: remapLayers(modelVariant(base, prev.sleeve), modelVariant(base, shown.sleeve), prev.layers),
-                  ...('jaket' in shown ? { jaket: shown.jaket } : 'hoodie' in shown ? { hoodie: shown.hoodie } : 'polo' in shown ? { polo: { ...poloOf(base, prev.polo)!, ...shown.polo } } : { jersey: { ...jerseyOf(base, prev.jersey)!, ...shown.jersey } }),
+                  ...('jaket' in shown ? { jaket: shown.jaket } : 'hoodie' in shown ? { hoodie: shown.hoodie } : 'sweater' in shown ? { sweater: shown.sweater } : 'polo' in shown ? { polo: { ...poloOf(base, prev.polo)!, ...shown.polo } } : { jersey: { ...jerseyOf(base, prev.jersey)!, ...shown.jersey } }),
                 }))
                 setBusy('Pilihan itu belum bisa dimuat. Periksa internetnya, lalu coba lagi.')
                 window.setTimeout(() => setBusy(null), 5000)

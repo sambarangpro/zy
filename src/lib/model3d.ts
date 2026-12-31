@@ -11,7 +11,7 @@
 // modelVariant(model, lengan) memberi spesifikasi dengan info lengan itu.
 // ==========================================================
 import type { PrintZone, ViewSide } from '@/types'
-import { isPiece, layerAspect, type BackFlap, type ClothBis, type CutLine, type Design, type DesignBis, type DesignCuts, type DesignLayer, type DesignJersey, type DesignPockets, type DesignPolo, type DesignJaket, type DesignHoodie, type DesignReflective, type DesignShirt, type DesignVest, type HoodState, type JerseyCuff, type JerseyCut, type JerseyPart, type JerseyShow, type Join, type JoinEnd, type VestTape, type PocketArea, type PocketJoin, type PocketColorKey, type PocketEntry, type SavedBis, type ReflectiveLayer, type ReflectiveOrient, type Finish, type PatchStyle, type ReflectiveEdgePosition, type ReflectivePlacement, type ShirtHem, type StitchColor, type ThreadSize } from '@/lib/design'
+import { isPiece, layerAspect, type BackFlap, type ClothBis, type CutLine, type Design, type DesignBis, type DesignCuts, type DesignLayer, type DesignJersey, type DesignPockets, type DesignPolo, type DesignJaket, type DesignHoodie, type DesignSweater, type DesignReflective, type DesignShirt, type DesignVest, type HoodState, type JerseyCuff, type JerseyCut, type JerseyPart, type JerseyShow, type Join, type JoinEnd, type VestTape, type PocketArea, type PocketJoin, type PocketColorKey, type PocketEntry, type SavedBis, type ReflectiveLayer, type ReflectiveOrient, type Finish, type PatchStyle, type ReflectiveEdgePosition, type ReflectivePlacement, type ShirtHem, type StitchColor, type ThreadSize } from '@/lib/design'
 import kaosPendek from '@/data/kaos/kaos_oneck.json'
 import kaos34 from '@/data/kaos/kaos_oneck_34.json'
 import kaosPanjang from '@/data/kaos/kaos_oneck_lp.json'
@@ -35,6 +35,7 @@ import jerseyRaw from '@/data/jersey.json'
 import poloRaw from '@/data/polo.json'
 import jaketRaw from '@/data/jaket.json'
 import hoodieRaw from '@/data/hoodie.json'
+import sweaterRaw from '@/data/sweater.json'
 
 /** Nama pola di atlas (depan, belakang, lengan_kiri, lengan_kanan, kerah, manset_kiri, …). */
 export type Pola = string
@@ -404,7 +405,7 @@ export interface Model3DSpec {
   /** Judul pendek ("Kaos 3D"). */
   title: string
   /** Modul penampil yang dipakai. */
-  viewer: 'kaos' | 'pdh' | 'kemeja' | 'alma' | 'rompi' | 'jersey' | 'polo' | 'jaket' | 'hoodie'
+  viewer: 'kaos' | 'pdh' | 'kemeja' | 'alma' | 'rompi' | 'jersey' | 'polo' | 'jaket' | 'hoodie' | 'sweater'
   /** Folder aset model di public/ (diawali "/", disesuaikan dengan BASE_URL saat dimuat). */
   baseUrl: string
   info: Model3DInfo
@@ -442,6 +443,8 @@ export interface Model3DSpec {
   jaket?: DesignJaket
   /** Hoodie: jumper / resleting & cara kupluknya diperlihatkan; ini susunan awalnya. */
   hoodie?: DesignHoodie
+  /** Sweater: tanpa saku / saku kanguru; ini susunan awalnya. */
+  sweater?: DesignSweater
   /** Kaos: model yang dibuka penampil ('kaos' = O-neck, 'raglan'). */
   kaosModel?: 'kaos' | 'raglan'
   /** Info tiap pilihan lengan (`info` = lengan bawaan). Kosong = tanpa pilihan lengan. */
@@ -533,7 +536,7 @@ export function zones3d(model: Model3DSpec): PrintZone[] {
       y: ((a.y_cm + a.h_cm / 2 - ry) / rh) * 100,
       width: (a.w_cm / rw) * 100,
       height: (a.h_cm / rh) * 100,
-      maxSizeCm: /\(([^)]+)\)/.exec(a.nama)?.[1] ?? ((model.jersey || model.polo || model.jaket || model.hoodie) && `${a.w_cm}×${a.h_cm} cm`),
+      maxSizeCm: /\(([^)]+)\)/.exec(a.nama)?.[1] ?? ((model.jersey || model.polo || model.jaket || model.hoodie || model.sweater) && `${a.w_cm}×${a.h_cm} cm`),
       enableAutoClipping: true,
     })
   }
@@ -1042,6 +1045,39 @@ export const HOODIE: Model3DSpec = {
   },
 }
 
+// ---------------------------------------------------------------
+// Sweater (sweater3d.js 1.0)
+// ---------------------------------------------------------------
+/** Sweater crewneck: putih polos, tanpa saku. Tanpa gantungan; panjang lengannya satu. */
+export const SWEATER: Model3DSpec = {
+  label: 'sweater',
+  title: 'Sweater 3D',
+  viewer: 'sweater',
+  // Folder memakai nomor versi: berkas lama yang tersimpan di browser pengunjung tidak tercampur
+  baseUrl: '/models/sweater-1.0/',
+  // Daftar bagiannya berupa nama saja, sama dengan hoodie
+  info: asInfo({ ...sweaterRaw, bagian: undefined }),
+  slots: [
+    { key: 'body', label: 'Badan depan', default: '#ffffff', fabric: true },
+    { key: 'back', label: 'Badan belakang', default: '#ffffff', fabric: true, follow: 'body' },
+    { key: 'sleeves', label: 'Kedua lengan', default: '#ffffff', fabric: true, follow: 'body' },
+    { key: 'pocket', label: 'Saku', default: '#ffffff', fabric: true, follow: 'body' },
+    { key: 'rib', label: 'Rib', default: '#ffffff', fabric: true, follow: 'body' },
+  ],
+  parts: {
+    body: ['Depan'],
+    back: ['Belakang'],
+    sleeves: ['LenganKanan', 'LenganKiri'],
+    pocket: ['Saku'],
+    rib: ['Rib'],
+  },
+  effects: true,
+  ownFabrics: true,
+  sweater: { saku: 'tanpa' },
+  // Titik & harganya sama dengan hoodie
+  zoneMeta: HOODIE.zoneMeta,
+}
+
 /** Semua model 3D yang tersedia; kuncinya disimpan di MockupTemplate.model3d. */
 export const MODELS_3D = {
   'kaos-oneck': KAOS_ONECK,
@@ -1054,6 +1090,7 @@ export const MODELS_3D = {
   polo: POLO,
   jaket: JAKET,
   hoodie: HOODIE,
+  sweater: SWEATER,
 } as const
 export type Model3DKey = keyof typeof MODELS_3D
 

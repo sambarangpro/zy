@@ -5,13 +5,14 @@
 // Model 3D (kaos) juga tampil di Dasbor Admin sebagai mockup bawaan: nama, harga,
 // diskon, dan harga titik cetaknya diambil dari rekaman admin bila sudah disimpan.
 // ==========================================================
-import type { BisPrices, CatalogPhoto, ColorPrices, CutPrices, GarmentType, HoodiePrices, JaketPrices, JerseyPrices, MockupTemplate, PocketPrices, PoloPrices, PrintZone, ShirtPrices, VestPrices, ViewSide } from '@/types'
+import type { BisPrices, CatalogPhoto, ColorPrices, CutPrices, GarmentType, HoodiePrices, JaketPrices, JerseyPrices, MockupTemplate, PocketPrices, PoloPrices, PrintZone, ShirtPrices, SweaterPrices, VestPrices, ViewSide } from '@/types'
 import type { Design, Finish } from '@/lib/design'
 import type { GarmentKind } from '@/features/garment-art/art-data'
 import { FABRICS, PRINT_ZONES } from '@/data/garments'
 import { assetUrl } from '@/lib/assets'
 import { jerseyOf, jerseySlotLabel, jerseyZones } from '@/lib/jersey'
 import { hoodieOf, hoodieSlotUsed, hoodieZones } from '@/lib/hoodie'
+import { sweaterOf, sweaterPocket } from '@/lib/sweater'
 import { jaketOf, jaketSlotLabel } from '@/lib/jaket'
 import { poloOf, poloSlotLabel } from '@/lib/polo'
 import { allZones3d, MODELS_3D, modelVariant, RAGLAN_GREY, sideScale3d, SLEEVE_LABEL, sleevesOf, zoneOnSleeve, zones3d, type Model3DKey, type Model3DSlot, type Model3DSpec, type SleeveId } from '@/lib/model3d'
@@ -74,6 +75,8 @@ export interface Product {
   jaketPrices?: JaketPrices
   /** Hoodie: tambahan harga menurut modelnya. */
   hoodiePrices?: HoodiePrices
+  /** Sweater: tambahan harga saku kanguru. */
+  sweaterPrices?: SweaterPrices
   /** Model 3D: tambahan harga kain lebih dari satu warna per pcs (diisi di Dasbor Admin). */
   colorPrices?: ColorPrices
   /** Kaos, PDH & kemeja: lengan yang dipakai produk ini (diisi productFor). */
@@ -160,6 +163,8 @@ interface ArtSeed {
   trim: string
   /** Kanvas Studio memakai model 3D ini (4 sisi, titik cetak dari modelnya). */
   model3d?: Model3DKey
+  /** Hanya menggantikan foto yang namanya cocok; untuk dua produk yang sekategori (hoodie & sweater). */
+  named?: RegExp
   /** Foto gantungan bawaan: /showrooms/<nama>_front|side|back_hanger.webp (dipakai sampai Admin menyimpan versinya). */
   hanger?: string
   /** Perbesaran foto gantungan di rak, supaya ukurannya sebanding dengan baju lain. */
@@ -290,6 +295,7 @@ const ART_SEEDS: ArtSeed[] = [
     body: '#ffffff',
     trim: '#ffffff',
     model3d: 'hoodie',
+    named: /hoodie/i,
     hanger: 'hoodie',
     // Sama dengan polo & jaket: fotonya tetap di rak selama harganya belum diisi
     unpriced: 'consult',
@@ -300,9 +306,14 @@ const ART_SEEDS: ArtSeed[] = [
     kind: 'knit',
     name: 'Sweater Crewneck',
     description: 'Sweater crewneck dengan rib di leher, manset, dan pinggang.',
-    details: ['Fleece cotton', 'Rib elastis', 'Sablon / bordir'],
-    body: '#6e2433',
-    trim: '#5a1d2a',
+    details: ['Leher bulat', 'Saku kanguru opsional', 'Pratinjau 3D'],
+    body: '#ffffff',
+    trim: '#ffffff',
+    model3d: 'sweater',
+    named: /^(?!.*hoodie).*(sweater|crewneck)/i,
+    hanger: 'sweater',
+    // Sama dengan hoodie: fotonya tetap di rak selama harganya belum diisi
+    unpriced: 'consult',
   },
   {
     id: 'jas-lab',
@@ -377,6 +388,7 @@ function artProduct(seed: ArtSeed, record?: MockupTemplate): Product {
     poloPrices: model?.polo ? record?.poloPrices : undefined,
     jaketPrices: model?.jaket ? record?.jaketPrices : undefined,
     hoodiePrices: model?.hoodie ? record?.hoodiePrices : undefined,
+    sweaterPrices: model?.sweater ? record?.sweaterPrices : undefined,
     colorPrices: model ? record?.colorPrices : undefined,
     // Foto gantungan dari admin menggantikan ilustrasi di rak
     rackFront: assetUrl(record ? record.hangerFrontImg : hangerOf(seed, 'front')),
@@ -397,17 +409,15 @@ function artProduct(seed: ArtSeed, record?: MockupTemplate): Product {
 /** Nama kategori seperti pilihan di Dasbor Admin. */
 const ADMIN_CATEGORY: Partial<Record<GarmentType, string>> = { kaos: 'Kaos / T-Shirt', polo: 'Polo Shirt', pdh: 'Kemeja PDH/PDL' }
 
+/** Foto ini sejenis dengan model 3D itu? Nama yang tidak dikenal (mis. "Celana") bukan kemeja: tetap tampil sebagai produknya sendiri. */
+const sameKind = (s: ArtSeed, m: MockupTemplate) => !!s.model3d && !m.model3d && s.category === knownCategoryOf(m) && (!s.named || s.named.test(m.name))
+
 /**
  * Model 3D yang menggantikan mockup foto ini di katalog (foto PDH → PDH 3D), atau undefined.
  * Mockup fotonya tetap tersimpan dan tampil di Dasbor Admin.
  */
 export function replacementOf(m: MockupTemplate) {
-  if (m.model3d) return undefined
-  // Nama yang tidak dikenal (mis. "Celana") bukan kemeja: tetap tampil sebagai produknya sendiri
-  const category = knownCategoryOf(m)
-  // Sweater sekategori dengan hoodie tetapi bukan hoodie: tetap produknya sendiri
-  if (category === 'hoodie' && !/hoodie/i.test(m.name)) return undefined
-  const seed = ART_SEEDS.find((s) => s.model3d && s.category === category)
+  const seed = ART_SEEDS.find((s) => sameKind(s, m))
   return seed?.model3d ? { productId: seed.id, title: MODELS_3D[seed.model3d].title } : undefined
 }
 const replacedBy3D = (m: MockupTemplate) => !!replacementOf(m)
@@ -419,7 +429,7 @@ const replacedBy3D = (m: MockupTemplate) => !!replacementOf(m)
  */
 export function builtinMockups(stored: MockupTemplate[] = []): MockupTemplate[] {
   return ART_SEEDS.filter((s) => s.model3d).map((s) => {
-    const photos = stored.filter((m) => replacedBy3D(m) && categoryOf(m) === s.category)
+    const photos = stored.filter((m) => sameKind(s, m))
     const donor = photos.find((m) => !m.id.startsWith('demo_')) ?? photos[0]
     return {
       id: s.id,
@@ -551,7 +561,7 @@ export function buildCatalog(mockups: MockupTemplate[]): Product[] {
   const photoMockups = mockups.filter((m) => !m.model3d)
   const real = photoMockups.filter((m) => !m.id.startsWith('demo_'))
   const usable = (real.length ? real : photoMockups).filter((m) => m.frontImg)
-  const replaced = new Set(usable.filter(replacedBy3D).map(categoryOf))
+  const replacing = new Set(ART_SEEDS.filter((s) => usable.some((m) => sameKind(s, m))).map((s) => s.id))
   const photos = usable.filter((m) => !replacedBy3D(m)).map(photoProduct)
   // Etalase saja (belum bisa didesain): paling ujung rak
   const showcase = real.filter((m) => !m.frontImg && m.hangerFrontImg && !replacedBy3D(m)).map(showcaseProduct)
@@ -559,7 +569,7 @@ export function buildCatalog(mockups: MockupTemplate[]): Product[] {
     artProduct(s, s.model3d ? models.find((m) => m.model3d === s.model3d) : undefined),
   )
   // Urutan rak: foto asli (atau model 3D penggantinya) di tengah agar jadi pusat perhatian.
-  const centre = arts.filter((p) => p.model3d && replaced.has(p.category))
+  const centre = arts.filter((p) => replacing.has(p.id))
   const rest = arts.filter((p) => !centre.includes(p))
   const mid = Math.floor(rest.length / 2)
   return [...rest.slice(0, mid), ...centre, ...photos, ...rest.slice(mid), ...showcase]
@@ -696,17 +706,27 @@ function productForHoodie(product: Product, model: Model3DSpec, design: Pick<Des
   return out
 }
 
+/** Sweater: warna saku hanya bila bersaku. */
+const plainCache = new WeakMap<Product, Product>()
+function productForSweater(product: Product, model: Model3DSpec, design: Pick<Design, 'sweater'>): Product {
+  if (sweaterPocket(sweaterOf(model, design.sweater)!)) return product
+  let out = plainCache.get(product)
+  if (!out) plainCache.set(product, (out = { ...product, colorSlots: product.colorSlots.filter((s) => s.key !== 'pocket') }))
+  return out
+}
+
 /**
- * Produk menurut desainnya: lengan (kaos, PDH, kemeja, jersey, polo), lalu saku & pilihan modelnya (jas, rompi, PDH, kemeja, jersey, polo, jaket, hoodie). Produk tanpa
+ * Produk menurut desainnya: lengan (kaos, PDH, kemeja, jersey, polo), lalu saku & pilihan modelnya (jas, rompi, PDH, kemeja, jersey, polo, jaket, hoodie, sweater). Produk tanpa
  * pilihan itu dikembalikan apa adanya. Hasilnya disimpan, jadi pemanggilan yang sama memberi objek yang sama.
  */
-export function productFor(product: Product, design: Pick<Design, 'sleeve' | 'pockets' | 'vest' | 'shirt' | 'jersey' | 'polo' | 'jaket' | 'hoodie'>): Product {
+export function productFor(product: Product, design: Pick<Design, 'sleeve' | 'pockets' | 'vest' | 'shirt' | 'jersey' | 'polo' | 'jaket' | 'hoodie' | 'sweater'>): Product {
   if (!product.model3d) return product
   const out = productForSleeve(product, product.model3d, design.sleeve)
   if (out.model3d?.jersey) return productForJersey(out, out.model3d, design)
   if (out.model3d?.polo) return productForPolo(out, out.model3d, design)
   if (out.model3d?.jaket) return productForJaket(out, out.model3d, design)
   if (out.model3d?.hoodie) return productForHoodie(out, out.model3d, design)
+  if (out.model3d?.sweater) return productForSweater(out, out.model3d, design)
   return out.model3d?.pockets ? productForPockets(out, out.model3d, design) : out
 }
 

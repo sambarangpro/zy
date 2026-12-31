@@ -39,6 +39,7 @@ const MARKS: Record<Exclude<Model3DSpec['viewer'], 'jersey'>, Marks> = {
   jaket: { neck: 147.6, shoulder: [26, 136.7], armpit: [19.3, 114.1], apart: 0.27, bulge: 1.1, half: [19.7, 19.3, 20.6, 20.6, 21.6], wrist: [38.3, 77.9, 0] },
   // Panjangnya sampai ujung rib, lengannya juga
   hoodie: { neck: 147.6, shoulder: [26.2, 136.7], armpit: [19.3, 114.1], apart: 0.27, bulge: 1.1, half: [19.8, 19.4, 21, 21, 18.4], wrist: [38.8, 77.9, 0] },
+  sweater: { neck: 147.6, shoulder: [26.2, 136.4], armpit: [19.3, 114.1], apart: 0.27, bulge: 1.1, half: [19.7, 19.6, 21.1, 21, 18.1], wrist: [38.8, 77.9, 0] },
   rompi: { neck: 146.2, shoulder: [22.2, 140], armpit: [20, 118.5], apart: 0.27, bulge: 1.1, half: [21.3, 20.8, 20.3, 20.3, 20.2] },
 }
 const HALF_AT = [30, 36, 46, 55, 70]

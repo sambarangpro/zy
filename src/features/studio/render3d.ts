@@ -1,5 +1,5 @@
 // ==========================================================
-// Mesin gambar 3D: lapisan desain → kanvas atlas model (kaos / PDH / kemeja / jas / rompi / jersey / polo / jaket / hoodie), dan tangkapan
+// Mesin gambar 3D: lapisan desain → kanvas atlas model (kaos / PDH / kemeja / jas / rompi / jersey / polo / jaket / hoodie / sweater), dan tangkapan
 // layar tiap sisi (unduhan & pratinjau pesanan) lewat penampil tersembunyi.
 // Dipakai Stage3D (layar), exportSheet, dan Dasbor Admin, jadi hasilnya sama.
 // ==========================================================
@@ -20,6 +20,7 @@ import { applyJersey, drawJersey, jerseyStart, loadJerseyAssets, type JerseyAsse
 import { applyPolo, fullShadow, poloStart } from './poloOps'
 import { applyPockets } from './pocketOps'
 import { applyShirt, shirtStart, type ShirtDesign } from './shirtOps'
+import { applySweater } from './sweaterOps'
 import { applyVest, vestStart } from './vestOps'
 import { imageKey, loadLayerAssets, paintLayer, type LayerAssets, type LayerImage } from './render'
 
@@ -30,8 +31,8 @@ export interface ViewerOptions {
   hanger?: 'auto' | false
   /** Pop-up Koleksi: baju 3D seukuran frame 360 (lihat RackPage). */
   hangerFit?: { garmentHeight: number; garmentTop?: number; top?: number }
-  /** Rompi, PDH, kemeja, jersey, polo, jaket & hoodie: kerah, kupluk, saku, potongan warna, … desain ini langsung dimuat (kosong = susunan awal). */
-  start?: Pick<Design, 'vest' | 'jersey' | 'polo' | 'jaket' | 'hoodie'> & ShirtDesign
+  /** Rompi, PDH, kemeja, jersey, polo, jaket, hoodie & sweater: kerah, kupluk, saku, potongan warna, … desain ini langsung dimuat (kosong = susunan awal). */
+  start?: Pick<Design, 'vest' | 'jersey' | 'polo' | 'jaket' | 'hoodie' | 'sweater'> & ShirtDesign
 }
 
 /** Buat penampil 3D di dalam `container` (three.js & modul model dimuat saat pertama kali dibutuhkan). */
@@ -86,6 +87,11 @@ export async function createViewer(container: HTMLElement, model: Model3DSpec, {
     const { createHoodie3D } = await import('@/lib/hoodie3d')
     const { hanger: _h, hangerFit: _f, ...rest } = common
     return createHoodie3D(container, { ...rest, pilihan: start?.hoodie ?? model.hoodie })
+  }
+  if (model.viewer === 'sweater') {
+    const { createSweater3D } = await import('@/lib/sweater3d')
+    const { hanger: _h, hangerFit: _f, ...rest } = common
+    return createSweater3D(container, { ...rest, pilihan: start?.sweater ?? model.sweater })
   }
   const { createKaos3D } = await import('@/lib/kaos3d')
   // Model (O-neck / raglan) dari produknya, lengan dari desain; JSON tiap pilihan dimuat modul dari baseUrl
@@ -537,6 +543,7 @@ async function dress(v: Viewer3D, model: Model3DSpec, design: ViewerOptions['sta
   else if (model.polo) await applyPolo(v, model, design.polo)
   else if (model.jaket) await applyJaket(v, model, design)
   else if (model.hoodie) await applyHoodie(v, model, design.hoodie)
+  else if (model.sweater) await applySweater(v, model, design.sweater)
   else applyPockets(v, model, design.pockets)
   applyFit(v, model, person?.fit, design.shirt, person?.lines)
   // Warna potongannya disiapkan di latar; tanpa menunggu, bajunya terpotret masih polos
