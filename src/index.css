@@ -141,6 +141,48 @@
   }
 }
 
+/* Latar studio foto di belakang baju 3D (Backdrop.tsx). Warnanya terdaftar sebagai <color> supaya bisa berganti perlahan. */
+@property --stage-glow { syntax: '<color>'; inherits: true; initial-value: #faf9f7; }
+@property --stage-wall { syntax: '<color>'; inherits: true; initial-value: #e6e3de; }
+@property --stage-floor { syntax: '<color>'; inherits: true; initial-value: #efece7; }
+.stage-room {
+  transition: --stage-glow 0.7s ease-out, --stage-wall 0.7s ease-out, --stage-floor 0.7s ease-out, opacity 0.5s;
+}
+.stage-wall {
+  background: radial-gradient(ellipse 78% 64% at 50% 42%, var(--stage-glow) 10%, var(--stage-wall) 100%);
+}
+.stage-floor {
+  background: linear-gradient(to bottom, transparent, var(--stage-floor) 7%);
+}
+.stage-pool {
+  width: 100px;
+  height: 100px;
+  margin: -50px 0 0 -50px;
+  border-radius: 50%;
+  background: radial-gradient(closest-side, var(--stage-glow), transparent);
+}
+
+/* Tombol di Studio: mengecil sedikit saat ditekan, lalu kembali. */
+.studio button {
+  transition-property: color, background-color, border-color, box-shadow, opacity, scale, translate;
+  transition-duration: 0.2s;
+}
+.studio button:active:not(:disabled) {
+  scale: 0.95;
+}
+@media (prefers-reduced-motion: reduce) {
+  .stage-room,
+  .studio *,
+  .studio *::before,
+  .studio *::after {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+  }
+  .studio .animate-spin {
+    animation-duration: 1s !important;
+  }
+}
+
 /* Petunjuk alat potong di Studio: terbaca dulu, lalu memudar supaya bajunya tidak tertutup terus */
 @keyframes cut-hint {
   0%, 85% { opacity: 1; }

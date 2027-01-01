@@ -7,6 +7,7 @@ import type { PrintZone, ViewSide } from '@/types'
 import type { Product } from '@/lib/catalog'
 import { layerAspect, stitchColorsOf, type Design, type DesignLayer, type DesignVest, type ImageBlend, type StitchColor, type TextLayer } from '@/lib/design'
 import { assetUrl } from '@/lib/assets'
+import { calm, easeOut, mixHex, tween } from '@/lib/motion'
 import { fitOf } from '@/lib/fit'
 import { shownLayers } from '@/lib/jersey'
 import { bisOf, clipPola, layerCm, polaFor, polaTurn, seamInfo, SEAM_SIDES, SIDE_VIEW, slotColors, YOKE_KEY, type Model3DSpec, type SleeveId, type View3D, type Viewer3D } from '@/lib/model3d'
@@ -134,6 +135,24 @@ export function applyColors(v: Viewer3D, model: Model3DSpec, { colors, seams, bi
   }
 }
 
+/**
+ * Warna kain berganti perlahan dari `from` (warna yang sedang tampil). Garis jahitan & bis langsung mengikuti desain, warnanya menyusul.
+ * `onShown` = warna yang tampil di tiap bingkai; mengembalikan fungsi untuk berhenti.
+ */
+export function fadeColors(v: Viewer3D, model: Model3DSpec, from: Record<string, string>, next: Parameters<typeof applyColors>[2], onShown: (colors: Record<string, string>) => void, ms = 380) {
+  const to = slotColors(model, next)
+  const moved = Object.keys(to).filter((key) => from[key] && from[key] !== to[key])
+  const mixed = (k: number) => Object.fromEntries(moved.map((key) => [key, mixHex(from[key]!, to[key]!, k)]))
+  applyColors(v, model, { ...next, colors: { ...to, ...mixed(0) } })
+  return tween(ms, (k) => {
+    const now = mixed(easeOut(k))
+    onShown({ ...to, ...now })
+    if (k >= 1) return applyColors(v, model, next)
+    for (const [key, hex] of Object.entries(now)) for (const p of model.parts[key] ?? []) v.setPartColor(p, hex)
+    for (const side of SEAM_SIDES) if (now[YOKE_KEY[side]]) v.setSeam?.(side, { color: now[YOKE_KEY[side]] })
+  })
+}
+
 const nextFrame = () => new Promise<void>((r) => requestAnimationFrame(() => r()))
 
 // ---------------------------------------------------------------
@@ -173,7 +192,7 @@ function setLevelView(v: Viewer3D & { setViewNow: (name: View3D) => void }, name
  * melintas lewat atas kepala baju. Di sini sudut kelilingnya diputar lewat jalur terpendek, sedangkan
  * tinggi pandang dan jarak berubah halus ke arah bawaan pustaka (diambil dari setViewNow).
  */
-export function turnTo(v: Viewer3D, name: View3D, ms = 650) {
+export function turnTo(v: Viewer3D, name: View3D, ms = 650, ease = (k: number) => (k < 0.5 ? 2 * k * k : 1 - (-2 * k + 2) ** 2 / 2)) {
   turning.get(v)?.stop()
   const { camera, controls } = v
   // Tergantung: pustaka memutar gantungannya (baju ikut berayun), kamera tetap di depan
@@ -187,8 +206,7 @@ export function turnTo(v: Viewer3D, name: View3D, ms = 650) {
   setLevelView(v as Viewer3D & { setViewNow: (name: View3D) => void }, name)
   const t1: Spot = { x: controls.target.x, y: controls.target.y, z: controls.target.z }
   const p1: Spot = { x: camera.position.x, y: camera.position.y, z: camera.position.z }
-  const reduce = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches
-  if (ms <= 1 || reduce) return
+  if (ms <= 1 || calm()) return
 
   const polar = (p: Spot, t: Spot) => {
     const x = p.x - t.x
@@ -227,7 +245,7 @@ export function turnTo(v: Viewer3D, name: View3D, ms = 650) {
   const step = (now: number) => {
     start ??= now
     const k = Math.min(1, (now - start) / ms)
-    place(k < 0.5 ? 2 * k * k : 1 - (-2 * k + 2) ** 2 / 2)
+    place(ease(k))
     if (k < 1) raf = requestAnimationFrame(step)
     else stop()
   }
@@ -235,6 +253,20 @@ export function turnTo(v: Viewer3D, name: View3D, ms = 650) {
   controls.addEventListener('start', stop)
   turning.set(v, { stop, name })
   raf = requestAnimationFrame(step)
+}
+
+export const isTurning = (v: Viewer3D) => turning.has(v)
+
+/** Studio baru dibuka: bajunya muncul menyerong & sedikit jauh, lalu berputar pelan ke `name`. */
+export function turnIn(v: Viewer3D, name: View3D) {
+  if (v.isHanging?.() || calm()) return turnTo(v, name)
+  if (v.setViewNow) setLevelView(v as Viewer3D & { setViewNow: (name: View3D) => void }, name)
+  const t = v.controls.target
+  const p = v.camera.position
+  const a = Math.atan2(p.x - t.x, p.z - t.z) - 0.95
+  const r = Math.hypot(p.x - t.x, p.z - t.z) * 1.12
+  p.set(t.x + r * Math.sin(a), p.y, t.z + r * Math.cos(a))
+  turnTo(v, name, 1300, easeOut)
 }
 
 /** Bingkai bajunya baru saja berubah (kupluk dipakai) di tengah putaran: putarannya diteruskan ke bingkai yang baru. */

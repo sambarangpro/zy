@@ -8,10 +8,12 @@ import { LoadFailed } from '@/app/lazyPart'
 import type { ViewSide } from '@/types'
 import type { Product } from '@/lib/catalog'
 import type { Design, DesignCuts, DesignLayer } from '@/lib/design'
-import { cmToLayer, layerAtCm, layerCm, placeOf, polaWidth, type Pola, SIDE_VIEW, sidePolaOf, type ItemId, type Model3DSpec, type View3D, type Viewer3D } from '@/lib/model3d'
+import { cmToLayer, layerAtCm, layerCm, placeOf, polaWidth, type Pola, SIDE_VIEW, sidePolaOf, slotColors, type ItemId, type Model3DSpec, type View3D, type Viewer3D } from '@/lib/model3d'
 import type { DesignFit } from '@/lib/fit'
 import { clamp } from '@/lib/format'
+import { calm } from '@/lib/motion'
 import { cn, isTouch } from '@/lib/utils'
+import { land } from './landing'
 import { loadLayerAssets, type LayerAssets } from './render'
 import { refreshedCuts } from './cutOps'
 import { applyFit, fitLines, onFitFrame, paintFitLines } from './fit3d'
@@ -22,7 +24,7 @@ import { applyJaket, jaketApplied, jaketShown } from './jaketOps'
 import { applyHoodie, hoodieApplied, hoodieShown } from './hoodieOps'
 import { applySweater, sweaterApplied, sweaterShown } from './sweaterOps'
 import { applyPocketsAndCuts, applyVest, finishVest, startVest, vestApplied } from './vestOps'
-import { applyColors, createViewer, drawDesign3D, keepFraming, resumeTurn, turnTo } from './render3d'
+import { applyColors, createViewer, drawDesign3D, fadeColors, isTurning, keepFraming, resumeTurn, turnIn, turnTo } from './render3d'
 
 interface Stage3DProps {
   product: Product
@@ -132,6 +134,16 @@ export function Stage3D({ product, model, side, turn = 0, closeUp, colors, seams
   const [syncing, setSyncing] = useState(false)
   const switching = (!!model.sleeve && shownSleeve !== model.sleeve) || syncing || !!loading
 
+  /** Bajunya sudah muncul (putaran pembuka hanya sekali per penampil). */
+  const entered = useRef(false)
+  /** Warna yang sedang tampil di kain; kosong = belum pernah dipasang. */
+  const shown = useRef<Record<string, string> | null>(null)
+  /** Logo yang sudah pernah dipasang, dan yang sedang mendarat. */
+  const seen = useRef<Set<string> | null>(null)
+  const landing = useRef<ReturnType<typeof land>>(null)
+  /** Kunci gambar & huruf (assetKey) yang sudah selesai dimuat. */
+  const readyFor = useRef('')
+
   // Penampil 3D (three.js dimuat saat pertama kali). Ganti lengan tidak membuat penampil baru.
   const baseKey = `${model.viewer}|${model.kaosModel ?? ''}|${model.baseUrl}`
   useEffect(() => {
@@ -149,6 +161,7 @@ export function Stage3D({ product, model, side, turn = 0, closeUp, colors, seams
         }
         kaos = k
         kaosRef.current = k
+        entered.current = false
         stopFraming = keepFraming(k)
         setShownSleeve(k.getSleeve?.() ?? model.sleeve)
         setStatus('ready')
@@ -162,6 +175,10 @@ export function Stage3D({ product, model, side, turn = 0, closeUp, colors, seams
     return () => {
       alive = false
       kaosRef.current = null
+      shown.current = null
+      seen.current = null
+      landing.current?.leave()
+      landing.current = null
       stopFraming()
       if (kaos) onViewer?.(null)
       kaos?.dispose()
@@ -258,7 +275,12 @@ export function Stage3D({ product, model, side, turn = 0, closeUp, colors, seams
   const colorKey = JSON.stringify([colors, seams, bis, shirt?.lidahBahu, jersey?.kerah, jersey?.pola?.collar, jersey?.pola?.collar2])
   useEffect(() => {
     const k = kaosRef.current
-    if (k && status === 'ready') applyColors(k, model, { colors, seams, bis, shirt, jersey })
+    if (!k || status !== 'ready') return
+    const next = { colors, seams, bis, shirt, jersey }
+    // Selama warnanya dipilih dengan menyeret (draft), kainnya langsung mengikuti
+    if (shown.current && !draft && !calm()) return fadeColors(k, model, shown.current, next, (now) => (shown.current = now))
+    applyColors(k, model, next)
+    shown.current = slotColors(model, next)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [status, model, colorKey])
 
@@ -331,16 +353,29 @@ export function Stage3D({ product, model, side, turn = 0, closeUp, colors, seams
   // Arah pandang mengikuti tombol sisi; jersey: kameranya juga dibingkai ulang saat ganti setelan / baju / celana
   const show = jersey?.tampil
   useEffect(() => {
-    if (status === 'ready' && kaosRef.current) turnTo(kaosRef.current, closeUp ?? SIDE_VIEW[side])
+    if (status !== 'ready' || !kaosRef.current) return
+    const go = entered.current ? turnTo : turnIn
+    entered.current = true
+    go(kaosRef.current, closeUp ?? SIDE_VIEW[side])
   }, [status, side, turn, closeUp, show])
 
   // Gambar logo & font
   const assetKey = layers.map((l) => (l.type === 'image' ? `${l.blend ?? ''}${l.src.slice(-40)}` : l.type === 'text' ? `${l.font}${l.weight}` : '')).join('|')
   useEffect(() => {
     let alive = true
-    loadLayerAssets(layers, assets).then((a) => alive && setAssets(a))
+    const show = (a?: LayerAssets) => {
+      if (!alive) return
+      readyFor.current = assetKey
+      setAssets((now) => a ?? { ...now })
+    }
+    // Sinyal lambat: tulisannya tetap tampil dulu dengan huruf bawaan
+    const late = setTimeout(show, 1500)
+    loadLayerAssets(layers, assets)
+      .then(show)
+      .finally(() => clearTimeout(late))
     return () => {
       alive = false
+      clearTimeout(late)
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [assetKey])
@@ -369,7 +404,19 @@ export function Stage3D({ product, model, side, turn = 0, closeUp, colors, seams
   useEffect(() => {
     const k = kaosRef.current
     if (!k || status !== 'ready' || switching) return
-    const id = requestAnimationFrame(() => {
+    // Logo / teks yang baru dipasang: tunggu gambar & hurufnya siap, mendarat dulu, baru dicetak ke kain
+    const fresh = seen.current ? layers.filter((l) => l.type !== 'pita' && !seen.current!.has(l.id)) : []
+    if (fresh.length && readyFor.current !== assetKey) return
+    seen.current = new Set([...(seen.current ?? []), ...layers.map((l) => l.id)])
+    if (fresh.length === 1 && box.current && !calm() && !isTurning(k)) {
+      landing.current?.leave()
+      const fall = land(box.current, k, model, fresh[0]!, assets)
+      landing.current = fall
+      if (fall) k.controls.addEventListener('start', fall.skip)
+    }
+    let id = 0
+    let alive = true
+    const draw = () => {
       if (model.shirt) {
         // PDH & kemeja: pita reflektif & bis kain, termasuk potongan yang sedang diseret
         const vent = k.getVentilasi?.()
@@ -389,8 +436,22 @@ export function Stage3D({ product, model, side, turn = 0, closeUp, colors, seams
         draft: draft || dragging,
       })
       k.updateDesign()
-    })
-    return () => cancelAnimationFrame(id)
+    }
+    const fall = landing.current
+    if (!fall) id = requestAnimationFrame(draw)
+    else
+      void fall.done.then(() => {
+        k.controls.removeEventListener('start', fall.skip)
+        if (!alive) return
+        draw()
+        landing.current = null
+        // Bingkai berikutnya kainnya sudah bergambar
+        requestAnimationFrame(() => requestAnimationFrame(fall.leave))
+      })
+    return () => {
+      alive = false
+      cancelAnimationFrame(id)
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [status, switching, model, layers, assets, jersey, jerseyArt, selectedId, pocketId, placed, vest, shirt, reflective, zonesVisible, product.printZones, draft, dragging, fit])
 

@@ -5,6 +5,7 @@ import { lazyPart } from '@/app/lazyPart'
 import { useApp } from '@/app/store'
 import { navigate } from '@/app/router'
 import { Button } from '@/components/ui/button'
+import { Glide } from '@/components/ui/glide'
 import { CATEGORY_LABEL, productFor, SIDE_LABEL, type Product } from '@/lib/catalog'
 import { finishFamily, isBrand, isEmbroidery, isPiece, isPita, layerAspect, teamWidthCm, techniqueLabel, type Design, type DesignBis, type DesignHoodie, type DesignJaket, type DesignLayer, type DesignPolo, type DesignReflective, type DesignSeam, type DesignSweater, type ReflectiveLayer, type Finish, type ImageLayer, type ImageBlend, type TextLayer } from '@/lib/design'
 import { designFabric, fabricColors, fabricsFor, garmentExtras, garmentPrice, layerPrice, pocketCostPerPcs, printCostPerPcs, trimCostPerPcs, zoneAt } from '@/lib/pricing'
@@ -23,6 +24,7 @@ import { tapeName } from '@/lib/vest'
 import { rupiah, uid, clamp } from '@/lib/format'
 import { cn, lowerFirst } from '@/lib/utils'
 import { useHistory } from './useHistory'
+import { Backdrop } from './Backdrop'
 import { Stage } from './Stage'
 import { AddPanel, BisPanel, ColorPanel, LayerProps, LayersPanel, SeamPanel, type SeamControl } from './panels'
 import { CutBar, CutPanel } from './CutPanel'
@@ -1030,10 +1032,11 @@ function Studio({ product: baseProduct, initial, startPerson }: { product: Produ
   const layerCount = (s: ViewSide) => layers.filter((l) => l.side === s).length
 
   return (
-    <div className="flex h-dvh min-h-[480px] flex-col overflow-hidden md:h-[calc(100dvh-4rem)] md:min-h-[520px] lg:flex-row">
+    <div className="studio flex h-dvh min-h-[480px] flex-col overflow-hidden md:h-[calc(100dvh-4rem)] md:min-h-[520px] lg:flex-row">
       {/* ===== Kiri (laptop): rel alat + panel ===== */}
       <aside className="hidden shrink-0 border-r border-border lg:flex">
-        <nav className="flex w-16 flex-col items-center gap-1 border-r border-border py-4 xl:w-[76px]" aria-label="Alat">
+        <nav className="relative flex w-16 flex-col items-center gap-1 border-r border-border py-4 xl:w-[76px]" aria-label="Alat">
+          <Glide on={tool} className="rounded-2xl" />
           {TOOLS.map((t) => (
             <button
               key={t.key}
@@ -1042,9 +1045,10 @@ function Studio({ product: baseProduct, initial, startPerson }: { product: Produ
                 setTool(t.key)
               }}
               aria-pressed={tool === t.key}
+              data-on={tool === t.key}
               className={cn(
-                'flex w-14 cursor-pointer flex-col items-center gap-1 rounded-2xl py-2.5 text-[0.68rem] transition-colors xl:w-16',
-                tool === t.key ? 'bg-foreground text-background' : 'text-foreground/55 hover:bg-foreground/[0.05] hover:text-foreground',
+                'relative flex w-14 cursor-pointer flex-col items-center gap-1 rounded-2xl py-2.5 text-[0.68rem] transition-colors xl:w-16',
+                tool === t.key ? 'text-background' : 'text-foreground/55 hover:bg-foreground/[0.05] hover:text-foreground',
               )}
             >
               <t.icon className="size-[1.15rem]" strokeWidth={1.6} />
@@ -1052,11 +1056,14 @@ function Studio({ product: baseProduct, initial, startPerson }: { product: Produ
             </button>
           ))}
         </nav>
-        <div className="no-scrollbar w-64 overflow-y-auto p-4 xl:w-[300px] xl:p-5 2xl:w-[320px]">{panel(tool)}</div>
+        <div className="no-scrollbar w-64 overflow-y-auto p-4 xl:w-[300px] xl:p-5 2xl:w-[320px]">
+          <div key={tool} className="animate-in fade-in slide-in-from-left-3 duration-300 ease-boutique">{panel(tool)}</div>
+        </div>
       </aside>
 
       {/* ===== Tengah: panggung ===== */}
-      <section className="relative flex min-h-0 min-w-0 flex-1 flex-col bg-[radial-gradient(ellipse_60%_55%_at_50%_45%,oklch(1_0_0),transparent_75%)]">
+      <section className="relative isolate flex min-h-0 min-w-0 flex-1 flex-col bg-[radial-gradient(ellipse_60%_55%_at_50%_45%,oklch(1_0_0),transparent_75%)]">
+        {product.model3d && <Backdrop viewer={viewer} color={shownColors.body ?? shownColors.base ?? bodyColor} hidden={night} />}
         <div className="flex items-center gap-1 px-2 pt-1.5 sm:gap-2 sm:px-5 sm:pt-3">
           <Button variant="ghost" size="sm" onClick={() => navigate({ name: 'rack', category: product.category })} className="-ml-1">
             <ArrowLeft /> <span className="hidden sm:inline lg:hidden xl:inline">Ganti model</span>
@@ -1104,7 +1111,8 @@ function Studio({ product: baseProduct, initial, startPerson }: { product: Produ
         {/* Pilihan lengan (kaos, PDH, kemeja): satu-satunya pilihan model di kanvas */}
         {sleeves.length > 1 && !cuts.tool && product.sleeve && !jersey.jersey?.pola && (
           <div className={cn('pointer-events-none absolute inset-x-0 top-1 z-10 flex justify-center px-3 lg:relative lg:top-0 lg:pt-2', sheet && 'max-lg:hidden')}>
-            <div role="radiogroup" aria-label="Lengan" className="pointer-events-auto flex rounded-full border border-foreground/10 bg-background/80 p-1 backdrop-blur">
+            <div role="radiogroup" aria-label="Lengan" className="pointer-events-auto relative flex rounded-full border border-foreground/10 bg-background/80 p-1 backdrop-blur">
+              <Glide on={product.sleeve} />
               {sleeves.map((s) => {
                 const extra = baseProduct.sleevePrices?.[s] ?? 0
                 const on = product.sleeve === s
@@ -1115,14 +1123,15 @@ function Studio({ product: baseProduct, initial, startPerson }: { product: Produ
                     aria-checked={on}
                     aria-label={SLEEVE_LABEL[s]}
                     title={SLEEVE_LABEL[s]}
+                    data-on={on}
                     disabled={!!model?.shirt && !ready}
                     onClick={() => {
                       setPressedSleeve(s)
                       setSleeve(s)
                     }}
                     className={cn(
-                      'h-7 cursor-pointer rounded-full px-3 text-xs whitespace-nowrap transition-colors disabled:cursor-wait',
-                      on ? 'bg-foreground text-background' : 'text-foreground/60 hover:text-foreground',
+                      'relative h-7 cursor-pointer rounded-full px-3 text-xs whitespace-nowrap transition-colors disabled:cursor-wait',
+                      on ? 'text-background' : 'text-foreground/60 hover:text-foreground',
                     )}
                   >
                     {(sleeves.length > 3 ? SLEEVE_SHORT : SLEEVE_LABEL)[s]}
@@ -1232,17 +1241,19 @@ function Studio({ product: baseProduct, initial, startPerson }: { product: Produ
         {/* Pilihan sisi: di HP menumpang di atas kanvas, kecuali saat lembar menu terbuka (kanvasnya pendek, kelim bajunya jangan tertutup) */}
         {product.sides.length > 1 && (
           <div className={cn('pointer-events-none z-10 flex justify-center px-3 lg:static lg:pb-3', sheet ? 'pb-1.5' : 'absolute inset-x-0 bottom-1.5')}>
-            <div className="pointer-events-auto flex rounded-full border border-foreground/10 bg-background/80 p-1 backdrop-blur">
+            <div className="pointer-events-auto relative flex rounded-full border border-foreground/10 bg-background/80 p-1 backdrop-blur">
+              <Glide on={side} />
               {product.sides.map((s) => (
                 <button
                   key={s}
+                  data-on={side === s}
                   onClick={() => {
                     setSide(s, true)
                     if (selected?.side !== s) setSelectedId(null)
                   }}
                   className={cn(
                     'relative h-8 cursor-pointer rounded-full px-3.5 text-xs transition-colors sm:px-4',
-                    side === s ? 'bg-foreground text-background' : 'text-foreground/60 hover:text-foreground',
+                    side === s ? 'text-background' : 'text-foreground/60 hover:text-foreground',
                   )}
                 >
                   {SIDE_LABEL[s]}
@@ -1269,7 +1280,7 @@ function Studio({ product: baseProduct, initial, startPerson }: { product: Produ
                 <X className="size-4" />
               </button>
             </div>
-            {panel(sheet)}
+            <div key={sheet} className="animate-in fade-in slide-in-from-bottom-2 duration-300 ease-boutique">{panel(sheet)}</div>
           </div>
         )}
       </section>
@@ -1337,7 +1348,7 @@ function Studio({ product: baseProduct, initial, startPerson }: { product: Produ
               aria-pressed={sheet === t.key}
               className={cn('flex min-w-0 cursor-pointer flex-col items-center gap-1 py-2.5 transition-colors', TOOLS.length > 6 ? 'text-[0.62rem] tracking-tight' : 'text-[0.7rem]', sheet === t.key ? 'text-foreground' : 'text-foreground/50')}
             >
-              <t.icon className="size-5" strokeWidth={sheet === t.key ? 2 : 1.5} />
+              <t.icon className={cn('size-5 transition-transform duration-300 ease-boutique', sheet === t.key && '-translate-y-0.5 scale-110')} strokeWidth={sheet === t.key ? 2 : 1.5} />
               {t.label}
             </button>
           ))}
