@@ -64,8 +64,8 @@ export function RackPage() {
   useEffect(() => {
     if (!ready) return
     let alive = true
-    // Produk baru yang harganya belum diisi: tidak digantung di rak, juga saat Admin sedang masuk
-    Promise.all(catalog.filter((p) => p.unpriced !== 'hidden').map((p) => toRailItem(p, design(p).colors))).then((list) => {
+    // Produk baru yang harganya belum diisi & yang bukan pakaian (lanyard): tidak digantung di rak, juga saat Admin sedang masuk
+    Promise.all(catalog.filter((p) => p.unpriced !== 'hidden' && !p.offRack).map((p) => toRailItem(p, design(p).colors))).then((list) => {
       if (alive) setItems(list.filter((i): i is RailGarment => i !== null))
     })
     return () => {

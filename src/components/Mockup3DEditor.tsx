@@ -636,7 +636,7 @@ export function Mockup3DEditor({ item, onClose, onSave }: Props) {
               </span>
               <div>
                 <p className="text-[12px] font-semibold">Identitas & harga</p>
-                <p className="text-[10px] text-muted-foreground">Tampil di rak, Studio, dan form pesanan</p>
+                <p className="text-[10px] text-muted-foreground">Tampil di {lanyard ? '' : 'rak, '}Studio{lanyard ? ' dan' : ', dan'} form pesanan</p>
               </div>
             </div>
 
@@ -674,7 +674,13 @@ export function Mockup3DEditor({ item, onClose, onSave }: Props) {
               </p>
             )}
 
-            {(model.polo || model.jaket || model.hoodie || model.sweater || model.lanyard) && !basePrice && (
+            {lanyard && (
+              <p className="rounded-xl border border-border bg-secondary px-3 py-2 text-[11px] font-semibold">
+                Tidak digantung di rak: menunggu etalase khusus lanyard, topi, dan lainnya. Sementara itu dibuka dari Dasbor lewat “Buka di Kanvas Desain”.
+              </p>
+            )}
+
+            {(model.polo || model.jaket || model.hoodie || model.sweater) && !basePrice && (
               <p className="rounded-xl border border-border bg-secondary px-3 py-2 text-[11px] font-semibold">
                 Pembeli baru melihat fotonya di rak. Isi harga dasar lalu simpan, {model.label} langsung bisa didesain.
               </p>
@@ -765,7 +771,8 @@ export function Mockup3DEditor({ item, onClose, onSave }: Props) {
             </div>}
           </section>
 
-          <section className="space-y-2.5 border-b border-border p-4">
+          {/* Foto & katalog hanya tampil lewat rak: lanyard menunggu etalasenya sendiri */}
+          {!lanyard && <section className="space-y-2.5 border-b border-border p-4">
             <div>
               <p className="text-[12px] font-semibold">Foto gantungan untuk rak beranda</p>
               <p className="text-[10px] text-muted-foreground">
@@ -809,9 +816,9 @@ export function Mockup3DEditor({ item, onClose, onSave }: Props) {
                 </div>
               ))}
             </div>
-          </section>
+          </section>}
 
-          <CatalogPhotosEditor value={catalogPhotos} onChange={setCatalogPhotos} />
+          {!lanyard && <CatalogPhotosEditor value={catalogPhotos} onChange={setCatalogPhotos} />}
 
           {sleeves.length > 1 && (
             <section className="space-y-2 border-b border-border p-4">

@@ -5100,7 +5100,7 @@ export const MockupDashboard: React.FC<MockupDashboardProps> = ({
                             {item.colorParts.length} Bagian Warna
                           </span>
                         )}
-                        {item.hangerFrontImg || item.hangerSideImg ? (
+                        {item.model3d !== 'lanyard' && (item.hangerFrontImg || item.hangerSideImg) ? (
                           <span className="text-[10px] font-semibold text-foreground bg-secondary border border-border px-2 py-0.5 rounded flex items-center gap-1">
                             ✨ Hanger Showroom Aktif
                           </span>
@@ -5123,7 +5123,9 @@ export const MockupDashboard: React.FC<MockupDashboardProps> = ({
                           'Harga lewat konsultasi'
                         ) : item.model3d === 'jersey' && !item.basePrice ? (
                           'Belum tampil untuk pembeli: isi harga dasar'
-                        ) : ['polo', 'jaket', 'hoodie', 'sweater', 'lanyard'].includes(item.model3d ?? '') && !item.basePrice ? (
+                        ) : item.model3d === 'lanyard' && !item.basePrice ? (
+                          'Menunggu etalase khusus'
+                        ) : ['polo', 'jaket', 'hoodie', 'sweater'].includes(item.model3d ?? '') && !item.basePrice ? (
                           'Belum bisa didesain pembeli: isi harga dasar'
                         ) : (
                           <>

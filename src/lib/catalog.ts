@@ -93,6 +93,8 @@ export interface Product {
    * sama sekali, 'consult' = fotonya tetap di rak dengan tombol Konsultasi.
    */
   unpriced?: 'hidden' | 'consult'
+  /** Bukan pakaian: tidak digantung di rak. Menunggu etalase khususnya (lanyard, topi, dll.); sementara dibuka Admin dari Dasbor. */
+  offRack?: boolean
   /** Foto gantung (rak) untuk produk foto. */
   rackFront?: string
   rackSide?: string
@@ -176,6 +178,8 @@ interface ArtSeed {
   discounts?: Product['discounts']
   /** Selama harga dasarnya belum diisi (lihat Product.unpriced); kosong = 'hidden'. */
   unpriced?: Product['unpriced']
+  /** Tidak digantung di rak (lihat Product.offRack). */
+  offRack?: boolean
 }
 
 const hangerOf = (seed: ArtSeed, side: 'front' | 'side' | 'back') => seed.hanger && `/showrooms/${seed.hanger}_${side}_hanger.webp`
@@ -333,7 +337,8 @@ const ART_SEEDS: ArtSeed[] = [
     hanger: 'lanyard',
     // Potongan harga baju (Rp 5.000–15.000 per pcs) bisa melebihi harga lanyardnya: mulai dari nol, diisi di Dasbor Admin
     discounts: { d12: 0, d50: 0, d100: 0 },
-    unpriced: 'consult',
+    unpriced: 'hidden',
+    offRack: true,
   },
   {
     id: 'jas-lab',
@@ -388,6 +393,7 @@ function artProduct(seed: ArtSeed, record?: MockupTemplate): Product {
     details: seed.details,
     basePrice,
     unpriced: basePrice ? undefined : (seed.unpriced ?? 'hidden'),
+    offRack: seed.offRack,
     source: { type: 'art', kind: seed.kind },
     model3d: model,
     sideScale: model ? sideScale3d(model) : undefined,
