@@ -93,8 +93,8 @@ export interface Product {
    * sama sekali, 'consult' = fotonya tetap di rak dengan tombol Konsultasi.
    */
   unpriced?: 'hidden' | 'consult'
-  /** Bukan pakaian: tidak digantung di rak. Menunggu etalase khususnya (lanyard, topi, dll.); sementara dibuka Admin dari Dasbor. */
-  offRack?: boolean
+  /** Bukan pakaian: tempatnya di etalase aksesori, bukan di rak baju. */
+  shelf?: 'stand' | 'hang'
   /** Foto gantung (rak) untuk produk foto. */
   rackFront?: string
   rackSide?: string
@@ -117,7 +117,18 @@ export const CATEGORY_LABEL: Record<GarmentType, string> = {
   jas: 'Jas & Almamater',
   jersey: 'Jersey',
   lanyard: 'Lanyard',
+  topi: 'Topi',
+  selempang: 'Selempang',
+  bendera: 'Bendera',
+  aksesori: 'Aksesori',
 }
+
+/** Bukan pakaian: dipajang di etalase aksesori di bawah rak baju, berdiri di papannya atau tergantung di bawahnya. */
+const SHELF: Partial<Record<GarmentType, 'stand' | 'hang'>> = { topi: 'stand', lanyard: 'hang', selempang: 'hang', bendera: 'hang', aksesori: 'hang' }
+
+/** Kategori Dasbor Admin yang hanya punya foto etalase (belum ada model 3D-nya), jadi pemesanannya lewat konsultasi. */
+export const ACCESSORY_CATEGORIES = ['Topi', 'Selempang', 'Bendera', 'Aksesori lain']
+export const isAccessory = (category?: string) => ACCESSORY_CATEGORIES.includes(category ?? '')
 
 const DEFAULT_DISCOUNTS = { d12: 5000, d50: 10000, d100: 15000 }
 
@@ -178,8 +189,6 @@ interface ArtSeed {
   discounts?: Product['discounts']
   /** Selama harga dasarnya belum diisi (lihat Product.unpriced); kosong = 'hidden'. */
   unpriced?: Product['unpriced']
-  /** Tidak digantung di rak (lihat Product.offRack). */
-  offRack?: boolean
 }
 
 const hangerOf = (seed: ArtSeed, side: 'front' | 'side' | 'back') => seed.hanger && `/showrooms/${seed.hanger}_${side}_hanger.webp`
@@ -337,8 +346,7 @@ const ART_SEEDS: ArtSeed[] = [
     hanger: 'lanyard',
     // Potongan harga baju (Rp 5.000–15.000 per pcs) bisa melebihi harga lanyardnya: mulai dari nol, diisi di Dasbor Admin
     discounts: { d12: 0, d50: 0, d100: 0 },
-    unpriced: 'hidden',
-    offRack: true,
+    unpriced: 'consult',
   },
   {
     id: 'jas-lab',
@@ -393,7 +401,7 @@ function artProduct(seed: ArtSeed, record?: MockupTemplate): Product {
     details: seed.details,
     basePrice,
     unpriced: basePrice ? undefined : (seed.unpriced ?? 'hidden'),
-    offRack: seed.offRack,
+    shelf: SHELF[seed.category],
     source: { type: 'art', kind: seed.kind },
     model3d: model,
     sideScale: model ? sideScale3d(model) : undefined,
@@ -503,6 +511,8 @@ function catalogPhotosOf(m?: MockupTemplate): CatalogPhoto[] | undefined {
 }
 
 function knownCategoryOf(m: MockupTemplate): GarmentType | undefined {
+  // Dari kategorinya saja: "PDH bordir bendera" tetap PDH
+  if (isAccessory(m.category)) return m.category === 'Aksesori lain' ? 'aksesori' : (m.category.toLowerCase() as GarmentType)
   const c = `${m.category} ${m.name}`.toLowerCase()
   if (/lanyard|id ?card/.test(c)) return 'lanyard'
   if (/pdh|pdl|dinas/.test(c)) return 'pdh'
@@ -561,14 +571,15 @@ function showcaseProduct(m: MockupTemplate): Product {
     category,
     name: m.name,
     description: m.description ?? '',
-    details: [CATEGORY_LABEL[category], 'Desain 3D segera hadir'],
+    details: [CATEGORY_LABEL[category], isAccessory(m.category) ? 'Pesan lewat konsultasi' : 'Desain 3D segera hadir'],
     basePrice: m.basePrice || 0,
     source: { type: 'photo', mockup: m },
     colorSlots: [{ key: 'base', label: 'Seluruh kain', default: m.defaultBaseColor || '#ffffff' }],
     sides: ['front'],
     printZones: [],
     showcaseOnly: true,
-    rackFront: assetUrl(m.hangerFrontImg),
+    shelf: SHELF[category],
+    rackFront: assetUrl(m.hangerFrontImg || (isAccessory(m.category) ? m.frontImg : undefined)),
     rackSide: assetUrl(m.hangerSideImg),
     rackBack: assetUrl(m.hangerBackImg),
     catalogPhotos: catalogPhotosOf(m),
@@ -590,11 +601,11 @@ export function buildCatalog(mockups: MockupTemplate[]): Product[] {
   const models = mockups.filter((m) => m.model3d)
   const photoMockups = mockups.filter((m) => !m.model3d)
   const real = photoMockups.filter((m) => !m.id.startsWith('demo_'))
-  const usable = (real.length ? real : photoMockups).filter((m) => m.frontImg)
+  const usable = (real.length ? real : photoMockups).filter((m) => m.frontImg && !isAccessory(m.category))
   const replacing = new Set(ART_SEEDS.filter((s) => usable.some((m) => sameKind(s, m))).map((s) => s.id))
   const photos = usable.filter((m) => !replacedBy3D(m)).map(photoProduct)
   // Etalase saja (belum bisa didesain): paling ujung rak
-  const showcase = real.filter((m) => !m.frontImg && m.hangerFrontImg && !replacedBy3D(m)).map(showcaseProduct)
+  const showcase = real.filter((m) => (isAccessory(m.category) ? m.frontImg || m.hangerFrontImg : !m.frontImg && m.hangerFrontImg) && !replacedBy3D(m)).map(showcaseProduct)
   const arts = ART_SEEDS.filter((s) => s.model3d).map((s) =>
     artProduct(s, s.model3d ? models.find((m) => m.model3d === s.model3d) : undefined),
   )

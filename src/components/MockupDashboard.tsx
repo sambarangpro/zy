@@ -6,7 +6,7 @@ import { ProjectionPreview } from './ProjectionPreview'
 import { Mockup3DEditor, Mockup3DThumb } from './Mockup3DEditor'
 import { CatalogPhotosEditor } from './CatalogPhotosEditor'
 import { normalizeHangerPhoto } from '@/lib/photo'
-import { replacementOf } from '@/lib/catalog'
+import { ACCESSORY_CATEGORIES, isAccessory, replacementOf } from '@/lib/catalog'
 import { assetUrl } from '@/lib/assets'
 import {
   saveMockup,
@@ -357,7 +357,9 @@ interface MockupDashboardProps {
   onClearInitialEditTarget?: () => void
 }
 
-const CATEGORY_OPTIONS = ['Kemeja PDH/PDL', 'Kemeja Formal', 'Kaos / T-Shirt', 'Polo Shirt', 'Jaket / Hoodie', 'Rompi K3', 'Jas / Blazer', 'Jersey']
+const CATEGORY_OPTIONS = ['Kemeja PDH/PDL', 'Kemeja Formal', 'Kaos / T-Shirt', 'Polo Shirt', 'Jaket / Hoodie', 'Rompi K3', 'Jas / Blazer', 'Jersey', ...ACCESSORY_CATEGORIES]
+
+const HANGER_KEY = { front: 'hangerFrontImg', side: 'hangerSideImg', back: 'hangerBackImg' } as const
 
 export const MockupDashboard: React.FC<MockupDashboardProps> = ({
   mockups,
@@ -394,7 +396,7 @@ export const MockupDashboard: React.FC<MockupDashboardProps> = ({
 
   // File input ref for uploading showroom hanger photos (front and side with hanger)
   const hangerFileInputRef = useRef<HTMLInputElement>(null)
-  const [hangerUploadTarget, setHangerUploadTarget] = useState<'front' | 'side'>('front')
+  const [hangerUploadTarget, setHangerUploadTarget] = useState<'front' | 'side' | 'back'>('front')
 
   // Angle currently selected in the large interactive stage
   const [selectedSide, setSelectedSide] = useState<ViewSide>('front')
@@ -869,6 +871,8 @@ export const MockupDashboard: React.FC<MockupDashboardProps> = ({
     setSelectedSide('front')
     handleClearMaskDraft()
     setIsEditing(true)
+    // Aksesori tidak punya kanvas desain: langsung ke nama, harga & fotonya
+    setShowInfoModal(isAccessory(item.category))
   }
 
   const handleDelete = (id: string, name: string) => {
@@ -1886,9 +1890,11 @@ export const MockupDashboard: React.FC<MockupDashboardProps> = ({
     }
 
     // Produk etalase (baru foto gantungan, desain 3D menyusul) boleh disimpan tanpa foto Studio
-    const showcaseOnly = !editFormData.frontImg && !!editFormData.hangerFrontImg
+    // Aksesori (topi, selempang, dll.) selalu etalase saja: tidak didesain di Studio
+    const accessory = isAccessory(editFormData.category)
+    const showcaseOnly = accessory ? !!(editFormData.frontImg || editFormData.hangerFrontImg) : !editFormData.frontImg && !!editFormData.hangerFrontImg
     if (!editFormData.frontImg && !showcaseOnly) {
-      alert('Mohon upload minimal foto Tampak Depan untuk mockup ini!')
+      alert(accessory ? 'Mohon unggah foto depannya di kotak "Foto untuk etalase aksesori".' : 'Mohon upload minimal foto Tampak Depan untuk mockup ini!')
       return
     }
 
@@ -1927,7 +1933,7 @@ export const MockupDashboard: React.FC<MockupDashboardProps> = ({
     onMockupsChange(updated)
     if (showcaseOnly) {
       // Belum bisa didesain (3D menyusul): tetap di Dasbor, jangan buka Studio
-      alert(`"${newMockup.name}" tersimpan. Tampil di rak beranda.`)
+      alert(`"${newMockup.name}" tersimpan. Tampil di ${accessory ? 'etalase aksesori di bawah rak baju' : 'rak beranda'}.`)
       setIsEditing(false)
       return
     }
@@ -2001,7 +2007,12 @@ export const MockupDashboard: React.FC<MockupDashboardProps> = ({
     e.target.value = ''
   }
 
-  const triggerUploadHanger = (target: 'front' | 'side') => {
+  // Kotak foto kedua di form: tampak samping untuk rak baju, tampak belakang untuk etalase aksesori
+  const accessoryForm = isAccessory(editFormData.category)
+  const secondSide = accessoryForm ? 'back' : 'side'
+  const secondPhoto = editFormData[HANGER_KEY[secondSide]]
+
+  const triggerUploadHanger = (target: 'front' | 'side' | 'back') => {
     setHangerUploadTarget(target)
     hangerFileInputRef.current?.click()
   }
@@ -2010,7 +2021,7 @@ export const MockupDashboard: React.FC<MockupDashboardProps> = ({
     const file = e.target.files?.[0]
     e.target.value = ''
     if (!file) return
-    const key = hangerUploadTarget === 'front' ? 'hangerFrontImg' : 'hangerSideImg'
+    const key = HANGER_KEY[hangerUploadTarget]
     // dirapikan ke bingkai standar rak, jadi besarnya sama dengan baju lain
     normalizeHangerPhoto(file).then(
       (url) => setEditFormData((prev) => ({ ...prev, [key]: url })),
@@ -2018,8 +2029,8 @@ export const MockupDashboard: React.FC<MockupDashboardProps> = ({
     )
   }
 
-  const removeHangerPhoto = (target: 'front' | 'side') => {
-    const key = target === 'front' ? 'hangerFrontImg' : 'hangerSideImg'
+  const removeHangerPhoto = (target: 'front' | 'side' | 'back') => {
+    const key = HANGER_KEY[target]
     setEditFormData((prev) => ({
       ...prev,
       [key]: undefined,
@@ -4651,7 +4662,12 @@ export const MockupDashboard: React.FC<MockupDashboardProps> = ({
                       <select
                         value={editFormData.category}
                         onChange={(e) =>
-                          setEditFormData((prev) => ({ ...prev, category: e.target.value }))
+                          setEditFormData((prev) => ({
+                            ...prev,
+                            category: e.target.value,
+                            // Aksesori baru: angka bawaan Rp 85.000 tidak ikut terpasang, kosong = harga lewat konsultasi
+                            basePrice: isAccessory(e.target.value) && prev.basePrice === 85000 && !getMockupList().some((m) => m.id === prev.id) ? 0 : prev.basePrice,
+                          }))
                         }
                         className="w-full px-3 py-2 rounded-2xl border border-border focus:border-foreground/30 focus:ring-1 focus:ring-foreground/40 font-medium bg-white"
                       >
@@ -4666,6 +4682,13 @@ export const MockupDashboard: React.FC<MockupDashboardProps> = ({
                         <option value="Jaket / Hoodie">Jaket / Hoodie</option>
                         <option value="Rompi K3">Rompi K3</option>
                         <option value="Jas / Blazer">Jas / Blazer</option>
+                        <optgroup label="Etalase aksesori">
+                          {ACCESSORY_CATEGORIES.map((c) => (
+                            <option key={c} value={c}>
+                              {c}
+                            </option>
+                          ))}
+                        </optgroup>
                       </select>
                     </div>
 
@@ -4687,6 +4710,14 @@ export const MockupDashboard: React.FC<MockupDashboardProps> = ({
                       />
                     </div>
                   </div>
+
+                  {isAccessory(editFormData.category) && (
+                    <p className="rounded-xl border border-border bg-secondary px-3 py-2 text-[11px] font-semibold">
+                      Tampil di etalase aksesori di bawah rak baju
+                      {editFormData.category === 'Topi' ? ', berdiri di atas papan' : ', tergantung di bawah papan'}. Cukup nama dan foto depan. Harga
+                      boleh kosong: pembeli melihat tombol Konsultasi.
+                    </p>
+                  )}
 
                   {/* Diskon Lusinan */}
                   <div className="p-3 rounded-xl bg-secondary border border-border space-y-2">
@@ -4765,10 +4796,10 @@ export const MockupDashboard: React.FC<MockupDashboardProps> = ({
                         <span className="text-base">✨</span>
                         <div>
                           <span className="font-semibold text-foreground text-xs block">
-                            Foto untuk Rak Gantungan Showroom 3D
+                            {accessoryForm ? 'Foto untuk etalase aksesori' : 'Foto untuk Rak Gantungan Showroom 3D'}
                           </span>
                           <span className="text-[10px] text-muted-foreground block">
-                            Foto seragam tampak depan dan samping yang tergantung di hanger (PNG transparan).
+                            {accessoryForm ? 'PNG transparan. Belakang boleh kosong.' : 'Foto seragam tampak depan dan samping yang tergantung di hanger (PNG transparan).'}
                           </span>
                         </div>
                       </div>
@@ -4781,7 +4812,7 @@ export const MockupDashboard: React.FC<MockupDashboardProps> = ({
                       {/* Tampak Depan (+ Hanger) */}
                       <div className="bg-white p-2.5 rounded-2xl border border-border flex flex-col items-center">
                         <span className="text-[11px] font-bold text-foreground mb-1.5 self-start">
-                          Tampak Depan (+ Hanger)
+                          {accessoryForm ? 'Depan' : 'Tampak Depan (+ Hanger)'}
                         </span>
                         {editFormData.hangerFrontImg ? (
                           <div className="relative w-full h-28 bg-secondary rounded-lg overflow-hidden border border-border flex items-center justify-center group">
@@ -4815,7 +4846,7 @@ export const MockupDashboard: React.FC<MockupDashboardProps> = ({
                           >
                             <Upload className="w-5 h-5 text-foreground mb-1" />
                             <span className="text-[11px] font-bold text-foreground">Upload Depan</span>
-                            <span className="text-[9px] text-muted-foreground mt-0.5">PNG + Hanger</span>
+                            <span className="text-[9px] text-muted-foreground mt-0.5">{accessoryForm ? 'PNG transparan' : 'PNG + Hanger'}</span>
                           </button>
                         )}
                       </div>
@@ -4823,26 +4854,26 @@ export const MockupDashboard: React.FC<MockupDashboardProps> = ({
                       {/* Tampak Samping (+ Hanger) */}
                       <div className="bg-white p-2.5 rounded-2xl border border-border flex flex-col items-center">
                         <span className="text-[11px] font-bold text-foreground mb-1.5 self-start">
-                          Tampak Samping (+ Hanger)
+                          {accessoryForm ? 'Belakang' : 'Tampak Samping (+ Hanger)'}
                         </span>
-                        {editFormData.hangerSideImg ? (
+                        {secondPhoto ? (
                           <div className="relative w-full h-28 bg-secondary rounded-lg overflow-hidden border border-border flex items-center justify-center group">
                             <img
-                              src={assetUrl(editFormData.hangerSideImg)}
-                              alt="Showroom Samping"
+                              src={assetUrl(secondPhoto)}
+                              alt={accessoryForm ? 'Foto belakang' : 'Showroom Samping'}
                               className="w-full h-full object-contain p-1"
                             />
                             <div className="absolute inset-0 bg-foreground/50 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center gap-1.5">
                               <button
                                 type="button"
-                                onClick={() => triggerUploadHanger('side')}
+                                onClick={() => triggerUploadHanger(secondSide)}
                                 className="px-2 py-1 bg-white hover:bg-foreground/5 text-foreground rounded text-[10px] font-bold cursor-pointer"
                               >
                                 Ganti
                               </button>
                               <button
                                 type="button"
-                                onClick={() => removeHangerPhoto('side')}
+                                onClick={() => removeHangerPhoto(secondSide)}
                                 className="px-2 py-1 bg-destructive hover:bg-destructive text-white rounded text-[10px] font-bold cursor-pointer"
                               >
                                 Hapus
@@ -4852,19 +4883,21 @@ export const MockupDashboard: React.FC<MockupDashboardProps> = ({
                         ) : (
                           <button
                             type="button"
-                            onClick={() => triggerUploadHanger('side')}
+                            onClick={() => triggerUploadHanger(secondSide)}
                             className="w-full h-28 border-2 border-dashed border-border hover:border-foreground/30 rounded-lg bg-secondary/50 hover:bg-foreground/5 flex flex-col items-center justify-center p-2 text-center transition-colors cursor-pointer"
                           >
                             <Upload className="w-5 h-5 text-foreground mb-1" />
-                            <span className="text-[11px] font-bold text-foreground">Upload Samping</span>
-                            <span className="text-[9px] text-muted-foreground mt-0.5">PNG + Hanger</span>
+                            <span className="text-[11px] font-bold text-foreground">{accessoryForm ? 'Upload Belakang' : 'Upload Samping'}</span>
+                            <span className="text-[9px] text-muted-foreground mt-0.5">{accessoryForm ? 'PNG transparan' : 'PNG + Hanger'}</span>
                           </button>
                         )}
                       </div>
                     </div>
 
                     <p className="text-[10px] text-muted-foreground italic">
-                      * Foto ini digunakan khusus untuk Rak Gantungan Showroom 3D. Jika kosong, sistem otomatis memakai foto dari Studio Canvas.
+                      {accessoryForm
+                        ? '* Foto depan tampil di rak papan; foto belakang terlihat saat barangnya dibalik di jendela detail.'
+                        : '* Foto ini digunakan khusus untuk Rak Gantungan Showroom 3D. Jika kosong, sistem otomatis memakai foto dari Studio Canvas.'}
                     </p>
                   </div>
 
@@ -5033,8 +5066,9 @@ export const MockupDashboard: React.FC<MockupDashboardProps> = ({
               const isStored = !is3D || getMockupList().some((m) => m.id === item.id && m.model3d)
               // Mockup foto yang di katalog sudah diganti model 3D (mis. foto PDH → PDH 3D)
               const replaced = replacementOf(item)
-              // Etalase saja: baru punya foto gantungan, belum bisa didesain (model 3D menyusul)
-              const showcase = !is3D && !item.frontImg && !!item.hangerFrontImg
+              const accessory = isAccessory(item.category)
+              // Etalase saja: aksesori, atau baru punya foto gantungan dan belum bisa didesain (model 3D menyusul)
+              const showcase = !is3D && (accessory || (!item.frontImg && !!item.hangerFrontImg))
 
               return (
                 <div
@@ -5100,7 +5134,7 @@ export const MockupDashboard: React.FC<MockupDashboardProps> = ({
                             {item.colorParts.length} Bagian Warna
                           </span>
                         )}
-                        {item.model3d !== 'lanyard' && (item.hangerFrontImg || item.hangerSideImg) ? (
+                        {item.model3d !== 'lanyard' && !accessory && (item.hangerFrontImg || item.hangerSideImg) ? (
                           <span className="text-[10px] font-semibold text-foreground bg-secondary border border-border px-2 py-0.5 rounded flex items-center gap-1">
                             ✨ Hanger Showroom Aktif
                           </span>
@@ -5123,9 +5157,7 @@ export const MockupDashboard: React.FC<MockupDashboardProps> = ({
                           'Harga lewat konsultasi'
                         ) : item.model3d === 'jersey' && !item.basePrice ? (
                           'Belum tampil untuk pembeli: isi harga dasar'
-                        ) : item.model3d === 'lanyard' && !item.basePrice ? (
-                          'Menunggu etalase khusus'
-                        ) : ['polo', 'jaket', 'hoodie', 'sweater'].includes(item.model3d ?? '') && !item.basePrice ? (
+                        ) : ['polo', 'jaket', 'hoodie', 'sweater', 'lanyard'].includes(item.model3d ?? '') && !item.basePrice ? (
                           'Belum bisa didesain pembeli: isi harga dasar'
                         ) : (
                           <>
@@ -5146,7 +5178,7 @@ export const MockupDashboard: React.FC<MockupDashboardProps> = ({
                   <div className="pt-4 mt-3 border-t border-border flex flex-col gap-2">
                     {showcase ? (
                       <p className="w-full py-2.5 px-3 rounded-full text-xs text-center text-muted-foreground border border-dashed border-border">
-                        Tampil di rak · desain 3D menyusul
+                        {accessory ? 'Tampil di etalase aksesori' : 'Tampil di rak · desain 3D menyusul'}
                       </p>
                     ) : (
                       <button

@@ -636,7 +636,7 @@ export function Mockup3DEditor({ item, onClose, onSave }: Props) {
               </span>
               <div>
                 <p className="text-[12px] font-semibold">Identitas & harga</p>
-                <p className="text-[10px] text-muted-foreground">Tampil di {lanyard ? '' : 'rak, '}Studio{lanyard ? ' dan' : ', dan'} form pesanan</p>
+                <p className="text-[10px] text-muted-foreground">Tampil di {lanyard ? 'etalase aksesori' : 'rak'}, Studio, dan form pesanan</p>
               </div>
             </div>
 
@@ -674,15 +674,9 @@ export function Mockup3DEditor({ item, onClose, onSave }: Props) {
               </p>
             )}
 
-            {lanyard && (
+            {(model.polo || model.jaket || model.hoodie || model.sweater || model.lanyard) && !basePrice && (
               <p className="rounded-xl border border-border bg-secondary px-3 py-2 text-[11px] font-semibold">
-                Tidak digantung di rak: menunggu etalase khusus lanyard, topi, dan lainnya. Sementara itu dibuka dari Dasbor lewat “Buka di Kanvas Desain”.
-              </p>
-            )}
-
-            {(model.polo || model.jaket || model.hoodie || model.sweater) && !basePrice && (
-              <p className="rounded-xl border border-border bg-secondary px-3 py-2 text-[11px] font-semibold">
-                Pembeli baru melihat fotonya di rak. Isi harga dasar lalu simpan, {model.label} langsung bisa didesain.
+                Pembeli baru melihat fotonya di {lanyard ? 'etalase aksesori' : 'rak'}. Isi harga dasar lalu simpan, {model.label} langsung bisa didesain.
               </p>
             )}
 
@@ -771,23 +765,23 @@ export function Mockup3DEditor({ item, onClose, onSave }: Props) {
             </div>}
           </section>
 
-          {/* Foto & katalog hanya tampil lewat rak: lanyard menunggu etalasenya sendiri */}
-          {!lanyard && <section className="space-y-2.5 border-b border-border p-4">
+          <section className="space-y-2.5 border-b border-border p-4">
             <div>
-              <p className="text-[12px] font-semibold">Foto gantungan untuk rak beranda</p>
+              <p className="text-[12px] font-semibold">{lanyard ? 'Foto untuk etalase aksesori' : 'Foto gantungan untuk rak beranda'}</p>
               <p className="text-[10px] text-muted-foreground">
-                PNG transparan {model.label} di gantungan. Depan & samping untuk rak; belakang untuk tampilan detail
-                (kosong = pakai depan). Tanpa foto depan = ilustrasi bawaan.
+                {lanyard
+                  ? 'PNG transparan. Depan tampil di rak papan, belakang terlihat saat dibalik. Tanpa foto depan, lanyard tidak tampil di etalase.'
+                  : `PNG transparan ${model.label} di gantungan. Depan & samping untuk rak; belakang untuk tampilan detail (kosong = pakai depan). Tanpa foto depan = ilustrasi bawaan.`}
               </p>
             </div>
-            <div className="grid grid-cols-3 gap-2">
+            <div className={`grid gap-2 ${lanyard ? 'grid-cols-2' : 'grid-cols-3'}`}>
               {(
                 [
                   ['front', 'Depan', hangerFront, setHangerFront],
                   ['side', 'Samping', hangerSide, setHangerSide],
                   ['back', 'Belakang', hangerBack, setHangerBack],
                 ] as const
-              ).map(([target, label, src, set]) => (
+              ).filter(([target]) => !lanyard || target !== 'side').map(([target, label, src, set]) => (
                 <div key={target} className="rounded-xl border border-border bg-card p-2">
                   <span className="mb-1.5 block text-[11px] font-semibold">{label}</span>
                   {src ? (
@@ -810,15 +804,15 @@ export function Mockup3DEditor({ item, onClose, onSave }: Props) {
                     >
                       <Upload className="mb-1 size-5" />
                       <span className="text-[11px] font-bold">Unggah {label}</span>
-                      <span className="mt-0.5 text-[9px] text-muted-foreground">PNG + gantungan</span>
+                      <span className="mt-0.5 text-[9px] text-muted-foreground">{lanyard ? 'PNG transparan' : 'PNG + gantungan'}</span>
                     </button>
                   )}
                 </div>
               ))}
             </div>
-          </section>}
+          </section>
 
-          {!lanyard && <CatalogPhotosEditor value={catalogPhotos} onChange={setCatalogPhotos} />}
+          <CatalogPhotosEditor value={catalogPhotos} onChange={setCatalogPhotos} />
 
           {sleeves.length > 1 && (
             <section className="space-y-2 border-b border-border p-4">

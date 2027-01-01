@@ -31,6 +31,10 @@ export interface RailGarment {
   hanger?: HangerMaterial;
   /** Perbesaran dari pengaitnya, untuk foto yang ukurannya belum sebanding dengan baju lain; jatuhnya ke bawah. */
   scale?: number;
+  /** Barang yang berdiri di papan (topi): di pop-up tanpa tali penggantung dan berada di tengah. */
+  standing?: boolean;
+  /** Hanya punya foto depan: di pop-up tidak dibalik. */
+  oneSided?: boolean;
 }
 
 /** Kejadian di rak yang punya bunyi. pan: -1 (kiri) sampai 1 (kanan); strength & speed: 0 sampai 1. */
@@ -524,9 +528,9 @@ const DETAIL_ZOOM = 1.17;
 /** Berayun & membesar dari pengaitnya. `scale` terpisah dari `transform`, yang diisi terus oleh gerak ayunan. */
 const fromHook = (scale = 1): React.CSSProperties => ({ transformOrigin: `50% ${(HOOK_TOP / VB_H) * 100}%`, scale: String(scale) });
 
-function Photo({ src, alt, full }: { src: string; alt: string; full: boolean }) {
+function Photo({ src, alt, full, centered }: { src: string; alt: string; full: boolean; centered?: boolean }) {
   // crossOrigin sama dengan loadImage(), jadi foto yang sudah diunduh langsung dipakai, tidak diminta ulang
-  return <img crossOrigin="anonymous" src={src} alt={alt} draggable={false} className={`pointer-events-none absolute inset-x-0 bottom-0 size-auto w-full select-none object-contain object-top ${full ? "top-0 h-full" : "top-[8%] h-[92%]"}`} />;
+  return <img crossOrigin="anonymous" src={src} alt={alt} draggable={false} className={`pointer-events-none absolute inset-x-0 bottom-0 size-auto w-full select-none object-contain ${centered ? "object-center" : "object-top"} ${full ? "top-0 h-full" : "top-[8%] h-[92%]"}`} />;
 }
 
 type Sim = {
@@ -1305,7 +1309,9 @@ function Detail({ uid, item, index, total, hanger, labels, reduced, action, sour
     if (!a.raf) a.raf = requestAnimationFrame(loop);
   }, [reduced]);
 
-  const turnTo = React.useCallback((next: "front" | "back") => {
+  const oneSided = item.oneSided;
+  const turnTo = React.useCallback((wanted: "front" | "back") => {
+    const next = oneSided ? "front" : wanted;
     const a = angle.current;
     const base = Math.round(a.value / 360) * 360;
     a.target = base + (next === "back" ? 180 : 0);
@@ -1313,7 +1319,7 @@ function Detail({ uid, item, index, total, hanger, labels, reduced, action, sour
     if (Math.abs(a.target - a.value) > 20) onSound?.({ type: "touch", pan: 0 });
     setSide(next);
     spin();
-  }, [spin, onSound]);
+  }, [spin, onSound, oneSided]);
 
   React.useLayoutEffect(() => {
     const figure = figureRef.current;
@@ -1385,7 +1391,7 @@ function Detail({ uid, item, index, total, hanger, labels, reduced, action, sour
 
   const stage = (
     <div ref={figureRef} className="relative mx-auto aspect-[200/310] h-[min(44dvh,560px)] max-h-full origin-top md:h-[min(62vh,560px)]">
-      <div aria-hidden="true" className="absolute left-1/2 top-[-40vh] h-[40vh] w-[3px] -translate-x-1/2 rounded-full" style={{ background: "linear-gradient(to right, color-mix(in oklab, var(--color-muted-foreground) 50%, white), var(--color-muted-foreground), color-mix(in oklab, var(--color-muted-foreground) 50%, black))", top: `calc(-40vh + ${(HOOK_TOP / VB_H) * 100}%)` }} />
+      {!item.standing && <div aria-hidden="true" className="absolute left-1/2 top-[-40vh] h-[40vh] w-[3px] -translate-x-1/2 rounded-full" style={{ background: "linear-gradient(to right, color-mix(in oklab, var(--color-muted-foreground) 50%, white), var(--color-muted-foreground), color-mix(in oklab, var(--color-muted-foreground) 50%, black))", top: `calc(-40vh + ${(HOOK_TOP / VB_H) * 100}%)` }} />}
       <div
         className="absolute inset-0 cursor-grab touch-pan-y active:cursor-grabbing"
         style={{ perspective: "1400px", ...fromHook(zoom) }}
@@ -1399,7 +1405,7 @@ function Detail({ uid, item, index, total, hanger, labels, reduced, action, sour
             <div key={face} className="absolute inset-0 [backface-visibility:hidden]" style={{ transform: face === "back" ? "rotateY(180deg)" : undefined, ["--garment-color" as string]: color, ["--garment-under" as string]: mix(color, -0.42) }}>
               <Hanger uid={uid} side={face} kind={item.image ? null : kind} material={hanger} />
               {item.image
-                ? <Photo src={(face === "back" ? item.backImage : undefined) ?? item.image} alt={face === "front" ? item.name : ""} full={hanger === "none"} />
+                ? <Photo src={(face === "back" ? item.backImage : undefined) ?? item.image} alt={face === "front" ? item.name : ""} full={hanger === "none"} centered={item.standing} />
                 : <Fabric uid={uid} kind={kind} side={face} color={color} trim={trim} />}
             </div>
           ))}
@@ -1418,7 +1424,7 @@ function Detail({ uid, item, index, total, hanger, labels, reduced, action, sour
       <div className="relative grid w-full max-w-5xl items-center gap-5 pt-8 md:gap-10 md:pt-10 md:grid-cols-[minmax(0,1fr)_minmax(0,22rem)]">
         {stage}
         <div className={`flex flex-col gap-3 text-center md:gap-4 transition-[opacity,transform] delay-150 duration-500 motion-reduce:transition-none md:text-left ${shown ? "translate-y-0 opacity-100" : "translate-y-2 opacity-0"}`}>
-          <p className="tabular-nums text-[11px] tracking-[0.2em] text-muted-foreground">{String(index + 1).padStart(2, "0")} / {String(total).padStart(2, "0")}</p>
+          {total > 1 && <p className="tabular-nums text-[11px] tracking-[0.2em] text-muted-foreground">{String(index + 1).padStart(2, "0")} / {String(total).padStart(2, "0")}</p>}
           <h3 id={titleId} className="text-2xl font-medium tracking-tight sm:text-3xl">{item.name}</h3>
           {item.description && <p className="text-sm leading-relaxed text-muted-foreground">{item.description}</p>}
           {item.details && item.details.length > 0 && (
@@ -1426,14 +1432,14 @@ function Detail({ uid, item, index, total, hanger, labels, reduced, action, sour
               {item.details.map((detail) => <li key={detail} className="rounded-full border border-border px-3 py-1 text-xs text-muted-foreground">{detail}</li>)}
             </ul>
           )}
-          <div role="group" aria-label={`${labels.front} / ${labels.back}`} className="mt-2 inline-flex justify-center gap-6 md:justify-start">
+          {!oneSided && <div role="group" aria-label={`${labels.front} / ${labels.back}`} className="mt-2 inline-flex justify-center gap-6 md:justify-start">
             {(["front", "back"] as const).map((face) => (
               <button key={face} type="button" aria-pressed={side === face} onClick={() => turnTo(face)} className={`relative pb-1.5 text-sm outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring ${side === face ? "text-foreground" : "text-muted-foreground hover:text-foreground"}`}>
                 {face === "front" ? labels.front : labels.back}
                 <span aria-hidden="true" className={`absolute inset-x-0 bottom-0 h-px origin-left bg-foreground transition-transform duration-300 motion-reduce:transition-none ${side === face ? "scale-x-100" : "scale-x-0"}`} />
               </button>
             ))}
-          </div>
+          </div>}
           {action && <div className="mt-2 flex flex-wrap justify-center gap-3 md:justify-start">{action}</div>}
         </div>
       </div>
@@ -1442,4 +1448,6 @@ function Detail({ uid, item, index, total, hanger, labels, reduced, action, sour
   );
 }
 
+/** Pop-up satu barang, dipakai juga oleh etalase aksesori. */
+export { Detail as GarmentDetail };
 export default ClothingRailHero;

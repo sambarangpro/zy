@@ -12,7 +12,8 @@ import { waLink } from '@/app/Shell'
 import type { Product } from '@/lib/catalog'
 import { rupiah } from '@/lib/format'
 import { loadImage } from '@/lib/assets'
-import { fitPhotoSet } from './fitPhotos'
+import { fitPhotoSet, trimPhotoSet } from './fitPhotos'
+import { AccessoryShelf, type ShelfItem } from './AccessoryShelf'
 import { armRackSound, playRail, setRackSound, useRackSound, useRackVolume } from './rackSound'
 import { garmentSvg, svgDataUrl } from '@/features/garment-art/art-svg'
 import { usePortfolio } from '@/features/portfolio/usePortfolio'
@@ -53,9 +54,18 @@ async function toRailItem(p: Product, colors: Record<string, string>): Promise<R
   return { ...base, image, sideImage, backImage, hanger: p.rackFront ? 'none' : undefined, scale: p.rackFront ? p.rackScale : undefined }
 }
 
+/** Barang di etalase aksesori (lanyard, topi, dll.). */
+async function toShelfItem(p: Product): Promise<ShelfItem | null> {
+  if (!p.rackFront) return null
+  const [image, backImage] = await trimPhotoSet(p.rackFront, p.rackBack, p.shelf === 'stand')
+  if (!image || !(await loadImage(image).then(() => true, () => false))) return null
+  return { id: p.id, name: p.name, description: p.description, details: p.details, image, backImage, standing: p.shelf === 'stand', oneSided: !backImage }
+}
+
 export function RackPage() {
   const { catalog, design, ready, setLastProductId } = useApp()
   const [items, setItems] = useState<RailGarment[] | null>(null)
+  const [accessories, setAccessories] = useState<ShelfItem[]>([])
   const sound = useRackSound()
   const volume = useRackVolume()
   useEffect(armRackSound, [])
@@ -64,10 +74,17 @@ export function RackPage() {
   useEffect(() => {
     if (!ready) return
     let alive = true
-    // Produk baru yang harganya belum diisi & yang bukan pakaian (lanyard): tidak digantung di rak, juga saat Admin sedang masuk
-    Promise.all(catalog.filter((p) => p.unpriced !== 'hidden' && !p.offRack).map((p) => toRailItem(p, design(p).colors))).then((list) => {
-      if (alive) setItems(list.filter((i): i is RailGarment => i !== null))
-    })
+    // Produk baru yang harganya belum diisi: tidak dipajang, juga saat Admin sedang masuk
+    const shown = catalog.filter((p) => p.unpriced !== 'hidden')
+    Promise.all(shown.filter((p) => !p.shelf).map((p) => toRailItem(p, design(p).colors)))
+      .then((list) => {
+        if (alive) setItems(list.filter((i): i is RailGarment => i !== null))
+        // Sesudah rak bajunya tampil, supaya fotonya tidak berebut unduhan
+        return Promise.all(shown.filter((p) => p.shelf).map(toShelfItem))
+      })
+      .then((list) => {
+        if (alive) setAccessories(list.filter((i): i is ShelfItem => i !== null))
+      })
     return () => {
       alive = false
     }
@@ -103,6 +120,33 @@ export function RackPage() {
   const open = (item: RailGarment) => {
     setLastProductId(item.id)
     navigate({ name: 'studio', productId: item.id })
+  }
+
+  /** Tombol di pop-up satu barang, sama untuk rak baju dan etalase aksesori. */
+  const detailAction = (item: RailGarment) => {
+    const p = byId.get(item.id)
+    if (p?.showcaseOnly)
+      return (
+        <>
+          <a href={waLink(`Halo ZY Clothes, saya mau tanya ${p.name}.`)} target="_blank" rel="noreferrer">
+            <Button size="lg">
+              <MessageCircle /> Konsultasi
+            </Button>
+          </a>
+          {moreButtons(p)}
+          {p.basePrice > 0 && <span className="self-center text-xs text-muted-foreground">mulai {rupiah(p.basePrice)} / pcs</span>}
+        </>
+      )
+    return (
+      <>
+        <Button size="lg" onClick={() => open(item)} className="group">
+          {p && design(p).updatedAt > 0 ? 'Lanjutkan desain' : p?.model3d?.lanyard ? 'Desain lanyard ini' : 'Desain seragam ini'}
+          <ArrowRight className="transition-transform duration-300 group-hover:translate-x-1" />
+        </Button>
+        {moreButtons(p)}
+        {p && p.basePrice > 0 && <span className="self-center text-xs text-muted-foreground">mulai {rupiah(p.basePrice)} / pcs</span>}
+      </>
+    )
   }
 
   const logo = (
@@ -146,37 +190,14 @@ export function RackPage() {
               {current && moreButtons(byId.get(current.id))}
             </div>
           )}
-          detailAction={(item) => {
-            const p = byId.get(item.id)
-            if (p?.showcaseOnly)
-              return (
-                <>
-                  <a href={waLink(`Halo ZY Clothes, saya mau tanya ${p.name}.`)} target="_blank" rel="noreferrer">
-                    <Button size="lg">
-                      <MessageCircle /> Konsultasi
-                    </Button>
-                  </a>
-                  {moreButtons(p)}
-                  {p.basePrice > 0 && <span className="self-center text-xs text-muted-foreground">mulai {rupiah(p.basePrice)} / pcs</span>}
-                </>
-              )
-            return (
-              <>
-                <Button size="lg" onClick={() => open(item)} className="group">
-                  {p && design(p).updatedAt > 0 ? 'Lanjutkan desain' : p?.model3d?.lanyard ? 'Desain lanyard ini' : 'Desain seragam ini'}
-                  <ArrowRight className="transition-transform duration-300 group-hover:translate-x-1" />
-                </Button>
-                {moreButtons(p)}
-                {p && p.basePrice > 0 && <span className="self-center text-xs text-muted-foreground">mulai {rupiah(p.basePrice)} / pcs</span>}
-              </>
-            )
-          }}
+          detailAction={detailAction}
         />
       ) : (
         <div className="flex h-[560px] justify-center pt-12" aria-hidden="true">
           {logo}
         </div>
       )}
+      {items && <AccessoryShelf items={accessories} labels={LABELS} detailAction={detailAction} onSound={playRail} />}
       {catalogOf?.catalogPhotos && <CatalogViewer name={catalogOf.name} photos={catalogOf.catalogPhotos} onClose={() => setCatalogOf(null)} />}
     </div>
   )

@@ -3,7 +3,7 @@ import type { Design, Finish } from '@/lib/design'
 // 4 Sudut Pandang (Depan, Belakang, Kiri, Kanan)
 export type ViewSide = 'front' | 'back' | 'left' | 'right'
 
-export type GarmentType = 'pdh' | 'kaos' | 'rompi' | 'kemeja' | 'polo' | 'jaket' | 'hoodie' | 'jas' | 'jersey' | 'lanyard'
+export type GarmentType = 'pdh' | 'kaos' | 'rompi' | 'kemeja' | 'polo' | 'jaket' | 'hoodie' | 'jas' | 'jersey' | 'lanyard' | 'topi' | 'selempang' | 'bendera' | 'aksesori'
 
 export interface GarmentColorParts {
   body: string

@@ -117,10 +117,85 @@ export function findHook(img: HTMLImageElement): HookSpot {
   }
 }
 
+const keyOf = (srcs: (string | undefined)[]) => srcs.map((s) => (s ? `${s.length}:${s.slice(0, 64)}:${s.slice(-64)}` : '')).join('|')
+
+/** Batas barang di foto (px asli) dan tengah bagian teratasnya, yaitu tempat pasaknya. Dibaca dari salinan kecil supaya ringan di HP. */
+function boundsOf(img: HTMLImageElement, standing: boolean) {
+  const k = Math.min(1, 400 / Math.max(img.naturalWidth, img.naturalHeight))
+  const w = Math.max(1, Math.round(img.naturalWidth * k))
+  const h = Math.max(1, Math.round(img.naturalHeight * k))
+  const all = { x: img.naturalWidth / 2, top: 0, bottom: img.naturalHeight, left: 0, right: img.naturalWidth }
+  const canvas = document.createElement('canvas')
+  canvas.width = w
+  canvas.height = h
+  const ctx = canvas.getContext('2d', { willReadFrequently: true })
+  if (!ctx) return all
+  ctx.drawImage(img, 0, 0, w, h)
+  const { data } = ctx.getImageData(0, 0, w, h)
+  let [left, right, top, bottom] = [w, 0, h, 0]
+  let [sum, n] = [0, 0]
+  for (let y = 0; y < h; y++)
+    for (let x = 0; x < w; x++) {
+      if (data[(y * w + x) * 4 + 3] < 24) continue
+      if (top === h) top = y
+      left = Math.min(left, x)
+      right = Math.max(right, x + 1)
+      bottom = y + 1
+      if (y < top + h * 0.03) {
+        sum += x + 0.5
+        n++
+      }
+    }
+  if (!n) return all
+  return { x: (standing ? (left + right) / 2 : sum / n) / k, top: top / k, bottom: bottom / k, left: left / k, right: right / k }
+}
+
+/**
+ * Etalase aksesori: buang bagian kosong di sekeliling barangnya, supaya jaraknya di rak rapi dan topi benar-benar duduk
+ * di papan. Depan & belakang dipotong sama besar dengan pengait di tengah, jadi tidak berubah ukuran saat dibalik.
+ * Foto bawaan di public/showrooms sudah dipotong.
+ */
+export function trimPhotoSet(front: string, back: string | undefined, standing: boolean) {
+  const srcs = [front, back]
+  if (srcs.every((s) => !s || isStandard(s))) return preloadStandard(srcs)
+  const key = `pas${standing ? '-berdiri' : ''}|${keyOf(srcs)}`
+  const cached = fittedCache.get(key)
+  if (cached) return cached
+  const job = (async () => {
+    try {
+      const real = await Promise.all(srcs.map(async (s) => (s ? loadImage(s).then((img) => ({ img, spot: boundsOf(img, standing) })) : null)))
+      const found = real.filter((r) => r !== null)
+      const half = Math.max(...found.map(({ spot }) => Math.max(spot.x - spot.left, spot.right - spot.x)))
+      const h = Math.max(...found.map(({ spot }) => spot.bottom - spot.top))
+      const k = Math.min(1, MAX_FIT_H / h)
+      return await Promise.all(
+        real.map(async (r, i) => {
+          if (!r) return undefined
+          const canvas = document.createElement('canvas')
+          canvas.width = Math.max(1, Math.round(half * 2 * k))
+          canvas.height = Math.max(1, Math.round(h * k))
+          const ctx = canvas.getContext('2d')
+          if (!ctx) return srcs[i]
+          ctx.imageSmoothingQuality = 'high'
+          const y = standing ? h - r.spot.bottom : -r.spot.top
+          ctx.drawImage(r.img, (half - r.spot.x) * k, y * k, r.img.naturalWidth * k, r.img.naturalHeight * k)
+          const blob = await (await fetch(canvas.toDataURL('image/png'))).blob()
+          return URL.createObjectURL(blob)
+        }),
+      )
+    } catch {
+      fittedCache.delete(key)
+      return srcs
+    }
+  })()
+  fittedCache.set(key, job)
+  return job
+}
+
 /** Seragamkan foto satu baju; urutannya depan, samping, belakang. */
 export function fitPhotoSet(srcs: (string | undefined)[]) {
   if (srcs.every((s) => !s || isStandard(s))) return preloadStandard(srcs)
-  const key = srcs.map((s) => (s ? `${s.length}:${s.slice(0, 64)}:${s.slice(-64)}` : '')).join('|')
+  const key = keyOf(srcs)
   const cached = fittedCache.get(key)
   if (cached) return cached
   const job = (async () => {
