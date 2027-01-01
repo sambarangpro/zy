@@ -22,13 +22,15 @@ import {
 } from 'lucide-react'
 import type { BisPrices, ColorPrices, PrintZone, ViewSide } from '@/types'
 import { SWATCHES, swatchOf } from '@/lib/colorGroups'
-import { SIDE_LABEL, type ColorSlot, type Product } from '@/lib/catalog'
+import { SIDE_LABEL, sideName, type ColorSlot, type Product } from '@/lib/catalog'
+import { lanyardMaxCm, nearestCopy, onStrap } from '@/lib/lanyard'
 import {
   DEFAULT_PATCH,
   FINISHES,
   FINISH_LABEL,
   isBrand,
   isEmbroidery,
+  layerAspect,
   STITCH_LABEL,
   stitchColorsOf,
   techniqueLabel,
@@ -665,7 +667,7 @@ export function LayersPanel({
               <span className="min-w-0 flex-1">
                 <span className="block truncate text-sm">{l.type === 'text' ? l.text.split('\n')[0] : l.name}</span>
                 <span className="block truncate text-[0.7rem] text-muted-foreground">
-                  {SIDE_LABEL[l.side]} · {l.type === 'pita' ? `${cmLabel(l.lengthCm)} ${l.orient}` : techniqueLabel(l)} · {rupiah(price.price)}
+                  {sideName(product, l.side)} · {l.type === 'pita' ? `${cmLabel(l.lengthCm)} ${l.orient}` : techniqueLabel(l)}{!product.model3d?.lanyard && ` · ${rupiah(price.price)}`}
                 </span>
               </span>
               {isBrand(l) ? (
@@ -796,6 +798,7 @@ export function LayerProps({
   onBlend,
   onFinish,
   onPlace,
+  onSide,
 }: {
   layer: DesignLayer
   product: Product
@@ -810,9 +813,12 @@ export function LayerProps({
   onFinish?: (finish?: Finish) => void
   /** Pindahkan desain ke titik cetak. */
   onPlace: (zone: PrintZone) => void
+  /** Lanyard: pindahkan desain ke bidang lain. */
+  onSide: (side: ViewSide) => void
 }) {
   const [advanced, setAdvanced] = useState(false)
   const steps = !!onFinish
+  const lanyard = !!product.model3d?.lanyard
   const price = layerPrice(layer, product)
   const cmPerUnit = product.model3d ? polaWidth(product.model3d, layer) : 0
   if (isBrand(layer))
@@ -889,8 +895,8 @@ export function LayerProps({
         />
       ) : (
         <>
-          {/* Jersey: semuanya ikut tercetak bersama kainnya, tidak ada teknik lain */}
-          {!product.model3d?.jersey && (
+          {/* Jersey & lanyard: semuanya ikut tercetak bersama kainnya, tidak ada teknik lain */}
+          {!product.model3d?.jersey && !lanyard && (
             <div className="flex rounded-full border border-foreground/12 p-0.5">
               {tech('sablon')}
               {tech('bordir')}
@@ -899,7 +905,9 @@ export function LayerProps({
 
           {layer.type === 'text' && <TextFields layer={layer} cmPerUnit={cmPerUnit} onPreview={onPreview} onCommit={onCommit} onPatch={onPatch} />}
 
-          {cmPerUnit ? (
+          {lanyard ? (
+            <LanyardSize layer={layer} cmPerUnit={cmPerUnit} onPreview={onPreview} onCommit={onCommit} onPatch={onPatch} />
+          ) : cmPerUnit ? (
             // Model 3D: ukuran dalam cm sesungguhnya (1,0 = selebar pola sisi itu)
             <Slider label="Lebar" value={Math.round(layer.w * cmPerUnit)} min={2} max={Math.round(cmPerUnit)} suffix=" cm" onChange={(v) => onPreview({ w: v / cmPerUnit })} onCommit={onCommit} />
           ) : (
@@ -910,12 +918,18 @@ export function LayerProps({
         </>
       )}
 
-      <ZoneSelect zones={product.printZones} layer={layer} onPlace={onPlace} />
+      {lanyard ? (
+        <Choice label="Letak" value={layer.side} options={product.sides.map((s) => [s, sideName(product, s)])} onPick={onSide} />
+      ) : (
+        <>
+          <ZoneSelect zones={product.printZones} layer={layer} onPlace={onPlace} />
 
-      <div className="flex items-center justify-between rounded-2xl bg-foreground/[0.04] px-3.5 py-3 text-sm">
-        <span className="min-w-0 truncate text-muted-foreground">{price.label}</span>
-        <span className="shrink-0 font-medium tabular-nums">{rupiah(price.price)}/pcs</span>
-      </div>
+          <div className="flex items-center justify-between rounded-2xl bg-foreground/[0.04] px-3.5 py-3 text-sm">
+            <span className="min-w-0 truncate text-muted-foreground">{price.label}</span>
+            <span className="shrink-0 font-medium tabular-nums">{rupiah(price.price)}/pcs</span>
+          </div>
+        </>
+      )}
 
       <div>
         <button onClick={() => setAdvanced((a) => !a)} className="flex w-full cursor-pointer items-center justify-between py-1 text-xs font-medium tracking-[0.18em] text-muted-foreground uppercase hover:text-foreground">
@@ -924,7 +938,7 @@ export function LayerProps({
         </button>
         {advanced && (
           <div className="mt-3 space-y-4 animate-in fade-in slide-in-from-top-1 duration-200">
-            {!steps && <Slider label="Putar" value={Math.round(layer.rotation)} min={-180} max={180} suffix="°" onChange={(v) => onPreview({ rotation: v })} onCommit={onCommit} />}
+            {!steps && !lanyard && <Slider label="Putar" value={Math.round(layer.rotation)} min={-180} max={180} suffix="°" onChange={(v) => onPreview({ rotation: v })} onCommit={onCommit} />}
             <Slider label="Transparansi" value={Math.round(layer.opacity * 100)} min={10} max={100} suffix="%" onChange={(v) => onPreview({ opacity: v / 100 })} onCommit={onCommit} />
             <div className="flex gap-2">
               <Button variant="outline" size="sm" className="flex-1" onClick={() => onPatch({ flipX: !layer.flipX })}>
@@ -946,6 +960,40 @@ export function LayerProps({
         )}
       </div>
     </div>
+  )
+}
+
+/** Ukuran, putaran & pengulangan gambar di lanyard. Gambarnya dijaga tetap utuh di tali yang hanya 2 cm atau di kartunya. */
+function LanyardSize({ layer: l, cmPerUnit, onPreview, onCommit, onPatch }: { layer: DesignLayer; cmPerUnit: number; onPreview: (patch: Partial<DesignLayer>) => void; onCommit: () => void; onPatch: (patch: Partial<DesignLayer>) => void }) {
+  const tenth = (n: number) => Math.round(n * 10) / 10
+  const aspect = layerAspect(l)
+  const width = l.w * cmPerUnit
+  const limit = (rotation: number) => Math.min(30, Math.floor(lanyardMaxCm(l.side, aspect, rotation) * 10) / 10)
+  /** Lebar baru; salinannya tetap tidak bertumpuk. */
+  const size = (cm: number): Partial<DesignLayer> => ({ w: cm / cmPerUnit, ...(l.repeatCm && { repeatCm: Math.max(l.repeatCm, Math.ceil(cm + 1)) }) })
+  return (
+    <>
+      <Slider label="Lebar" value={tenth(width)} min={0.5} max={Math.max(limit(l.rotation), tenth(width))} step={0.1} format={cmText} onChange={(v) => onPreview(size(v))} onCommit={onCommit} />
+      <Slider label="Putar" value={Math.round(l.rotation)} min={-180} max={180} suffix="°" onChange={(v) => onPreview({ rotation: v, w: Math.min(width, limit(v)) / cmPerUnit })} onCommit={onCommit} />
+      {onStrap(l.side) && (
+        <>
+          <Choice
+            label="Di sepanjang tali"
+            value={l.repeatCm ? 'ulang' : 'sekali'}
+            options={[
+              ['ulang', 'Berulang'],
+              ['sekali', 'Sekali saja'],
+            ]}
+            onPick={(v) => {
+              if (v === 'ulang') onPatch({ repeatCm: l.repeatCm || Math.max(10, Math.ceil(width + 4)) })
+              // Salinan yang tetap ada = yang terlihat di dada, bukan yang di tengkuk
+              else if (l.repeatCm) onPatch({ repeatCm: 0, x: (70 - nearestCopy(l, 70 - l.x * cmPerUnit)) / cmPerUnit })
+            }}
+          />
+          {!!l.repeatCm && <Slider label="Jarak antar gambar" value={l.repeatCm} min={Math.ceil(width + 1)} max={45} step={1} format={cmText} onChange={(v) => onPreview({ repeatCm: v })} onCommit={onCommit} />}
+        </>
+      )}
+    </>
   )
 }
 

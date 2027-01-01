@@ -11,11 +11,11 @@ import { isBrand, isPita, upgradeDesign, type Design, type DesignLayer } from '@
 
 /** Pita, bis kain, dan logo ZY bukan milik klien, itu bagian dari model bajunya. */
 const ours = (l: DesignLayer) => isPita(l) || isBrand(l)
-/** Ada logo atau tulisan klien? Berkas pola jersey juga: isinya bisa memuat logo mereka. */
-export const hasMarks = (d: Design) => !!d.jersey?.pola || d.layers.some((l) => !ours(l))
+/** Ada logo atau tulisan klien? Berkas pola jersey & desain jadi lanyard juga: isinya bisa memuat logo mereka. */
+export const hasMarks = (d: Design) => !!d.jersey?.pola || Object.keys(d.lanyard?.desain ?? {}).length > 0 || d.layers.some((l) => !ours(l))
 export function withoutMarks(d: Design): Design {
   const pola = d.jersey?.pola
-  return { ...d, layers: d.layers.filter(ours), ...(pola && { colors: pola.colors, jersey: { ...d.jersey!, pola: undefined } }) }
+  return { ...d, layers: d.layers.filter(ours), ...(pola && { colors: pola.colors, jersey: { ...d.jersey!, pola: undefined } }), ...(d.lanyard && { lanyard: { ...d.lanyard, desain: undefined } }) }
 }
 
 /** Produk Studio untuk desain di pesanan ini; undefined = tanpa desain, atau modelnya sudah tidak ada di Studio. */
@@ -26,7 +26,12 @@ export function designProduct(catalog: Product[], item: PortfolioItem): Product 
 
 /** Desain siap dibuka di Studio, seolah baru disimpan. Gambar yang tersimpan di folder situs dicari dari alamat situsnya. */
 export const reusable = (d: Design): Design =>
-  upgradeDesign({ ...d, updatedAt: Date.now(), layers: d.layers.map((l) => (l.type === 'image' ? { ...l, src: assetUrl(l.src)! } : l)) })
+  upgradeDesign({
+    ...d,
+    updatedAt: Date.now(),
+    layers: d.layers.map((l) => (l.type === 'image' ? { ...l, src: assetUrl(l.src)! } : l)),
+    ...(d.lanyard?.desain && { lanyard: { ...d.lanyard, desain: Object.fromEntries(Object.entries(d.lanyard.desain).map(([side, art]) => [side, { ...art, src: assetUrl(art.src) }])) } }),
+  })
 
 /** Isinya sama? Kapan disimpannya tidak dihitung. */
 export const sameDesign = (a: Design, b: Design) => fingerprint({ ...a, updatedAt: 0 }) === fingerprint({ ...b, updatedAt: 0 })

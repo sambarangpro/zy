@@ -75,6 +75,8 @@ interface LayerBase {
   name: string
   hidden?: boolean
   locked?: boolean
+  /** Lanyard: gambar di tali diulang tiap sekian cm (titik tengah ke titik tengah); kosong = sekali saja. */
+  repeatCm?: number
 }
 
 /**
@@ -95,6 +97,8 @@ export interface ImageLayer extends LayerBase {
   home?: Pick<LayerBase, 'side' | 'pola' | 'x' | 'y' | 'w'>
   /** Seluruh gambarnya diberi warna ini (logo satu warna). */
   tint?: string
+  /** Lanyard: desain jadi pelanggan yang memenuhi bidangnya (dibuat fullArt(), tidak disimpan di `layers`). */
+  full?: boolean
 }
 
 export interface TextLayer extends LayerBase {
@@ -505,6 +509,23 @@ export interface DesignSweater {
   saku: string
 }
 
+// ---------------------------------------------------------------
+// Pilihan lanyard (penampil lanyard3d.js 1.1); daftarnya di info.pilihan.
+// ---------------------------------------------------------------
+/** Desain jadi untuk satu bidang: gambar yang tampil (`name` = nama berkasnya), dan berkas cetak yang tidak bisa ditampilkan (CDR, EPS, PSD, TIFF). */
+export interface LanyardArt {
+  name?: string
+  src?: string
+  print?: string
+}
+export interface DesignLanyard {
+  kait: string
+  /** '' = tanpa stopper. */
+  stopper: string
+  /** Desain jadi kiriman pelanggan per bidang; kosong = memakai logo & teks dari Studio saja. */
+  desain?: Partial<Record<ViewSide, LanyardArt>>
+}
+
 export interface Design {
   productId: string
   colors: Record<string, string>
@@ -535,6 +556,8 @@ export interface Design {
   hoodie?: DesignHoodie
   /** Hanya sweater: tanpa saku / saku kanguru; kosong = bawaan. */
   sweater?: DesignSweater
+  /** Hanya lanyard: kait, stopper & desain jadi tiap bidang; kosong = bawaan. */
+  lanyard?: DesignLanyard
   updatedAt: number
 }
 

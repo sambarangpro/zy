@@ -1,5 +1,5 @@
 // ==========================================================
-// Mesin gambar 3D: lapisan desain → kanvas atlas model (kaos / PDH / kemeja / jas / rompi / jersey / polo / jaket / hoodie / sweater), dan tangkapan
+// Mesin gambar 3D: lapisan desain → kanvas atlas model (kaos / PDH / kemeja / jas / rompi / jersey / polo / jaket / hoodie / sweater / lanyard), dan tangkapan
 // layar tiap sisi (unduhan & pratinjau pesanan) lewat penampil tersembunyi.
 // Dipakai Stage3D (layar), exportSheet, dan Dasbor Admin, jadi hasilnya sama.
 // ==========================================================
@@ -11,6 +11,7 @@ import { calm, easeOut, mixHex, tween } from '@/lib/motion'
 import { fitOf } from '@/lib/fit'
 import { notePrint, type Mark } from '@/lib/lightPrint'
 import { shownLayers } from '@/lib/jersey'
+import { fullArt } from '@/lib/lanyard'
 import { bisOf, clipPola, layerCm, polaFor, polaTurn, seamInfo, SEAM_SIDES, SIDE_VIEW, slotColors, YOKE_KEY, type Model3DSpec, type SleeveId, type View3D, type Viewer3D } from '@/lib/model3d'
 import type { DesignFit } from '@/lib/fit'
 import { drawCutMap } from './cutMap'
@@ -19,6 +20,7 @@ import { applyFit, fitLines, paintFitLines, shapeOf } from './fit3d'
 import { applyHoodie } from './hoodieOps'
 import { applyJaket, jaketStart } from './jaketOps'
 import { applyJersey, drawJersey, jerseyStart, loadJerseyAssets, type JerseyAssets } from './jerseyOps'
+import { applyLanyard, createLanyard, drawLanyard } from './lanyardOps'
 import { applyPolo, fullShadow, poloStart } from './poloOps'
 import { applyPockets } from './pocketOps'
 import { applyShirt, shirtStart, type ShirtDesign } from './shirtOps'
@@ -34,7 +36,7 @@ export interface ViewerOptions {
   /** Pop-up Koleksi: baju 3D seukuran frame 360 (lihat RackPage). */
   hangerFit?: { garmentHeight: number; garmentTop?: number; top?: number }
   /** Rompi, PDH, kemeja, jersey, polo, jaket, hoodie & sweater: kerah, kupluk, saku, potongan warna, … desain ini langsung dimuat (kosong = susunan awal). */
-  start?: Pick<Design, 'vest' | 'jersey' | 'polo' | 'jaket' | 'hoodie' | 'sweater'> & ShirtDesign
+  start?: Pick<Design, 'vest' | 'jersey' | 'polo' | 'jaket' | 'hoodie' | 'sweater' | 'lanyard'> & ShirtDesign
 }
 
 /** Buat penampil 3D di dalam `container` (three.js & modul model dimuat saat pertama kali dibutuhkan). */
@@ -95,6 +97,7 @@ export async function createViewer(container: HTMLElement, model: Model3DSpec, {
     const { hanger: _h, hangerFit: _f, ...rest } = common
     return createSweater3D(container, { ...rest, pilihan: start?.sweater ?? model.sweater })
   }
+  if (model.viewer === 'lanyard') return createLanyard(container, model, start?.lanyard, options.shadows)
   const { createKaos3D } = await import('@/lib/kaos3d')
   // Model (O-neck / raglan) dari produknya, lengan dari desain; JSON tiap pilihan dimuat modul dari baseUrl
   const v: Viewer3D = await createKaos3D(container, { ...common, model: model.kaosModel ?? 'kaos', sleeve: (model.sleeve ?? 'pendek') as Exclude<SleeveId, 'gulung' | 'tanpa_manset'> })
@@ -175,7 +178,7 @@ function setLevelView(v: Viewer3D & { setViewNow: (name: View3D) => void }, name
   const el = Math.asin(Math.max(-1, Math.min(1, front.y / (Math.hypot(front.x, front.y, front.z) || 1))))
   if (name === 'depan') return
   v.setViewNow(name)
-  if (name === 'belahan') return // tampak dekat: arah pustaka apa adanya
+  if (name === 'belahan' || name === 'kait') return // tampak dekat: arah pustaka apa adanya
   const t = controls.target
   const x = camera.position.x - t.x
   const y = camera.position.y - t.y
@@ -491,6 +494,10 @@ export function drawDesign3D(
   assets: LayerAssets,
   { mask, zones = [], selectedId = null, outlines = [], viewer, draft = false, fit, shirt, jersey }: DrawDesignOptions,
 ) {
+  if (model.lanyard) {
+    if (viewer) drawLanyard(viewer, model, layers, (l) => layerSource(l, assets), selectedId)
+    return
+  }
   const used = fitOf(model, fit, shirt)
   const shape = used && shapeOf(model, used, shirt)
   /** Skala kain mendatar & tegak di tempat lapisan ini. */
@@ -687,6 +694,7 @@ async function dress(v: Viewer3D, model: Model3DSpec, design: ViewerOptions['sta
   else if (model.jaket) await applyJaket(v, model, design)
   else if (model.hoodie) await applyHoodie(v, model, design.hoodie)
   else if (model.sweater) await applySweater(v, model, design.sweater)
+  else if (model.lanyard) applyLanyard(v, model, design.lanyard)
   else applyPockets(v, model, design.pockets)
   applyFit(v, model, person?.fit, design.shirt, person?.lines)
   // Warna potongannya disiapkan di latar; tanpa menunggu, bajunya terpotret masih polos
@@ -731,7 +739,7 @@ export function render3DSides(product: Product, design: Design, height: number, 
     const { kaos, box } = await hiddenViewer(model, shown)
     await dress(kaos, model, shown)
     applyColors(kaos, model, design)
-    const layers = shownLayers(model, design).filter((l) => !l.hidden)
+    const layers = [...fullArt(model, design), ...shownLayers(model, design).filter((l) => !l.hidden)]
     const assets = await loadLayerAssets(layers)
     const jersey = model.jersey && { value: design.jersey, assets: await loadJerseyAssets(kaos, design.jersey ?? model.jersey) }
     drawDesign3D(kaos.designCtx, kaos.designCanvas.width, model, layers, assets, { mask: kaos.maskImage, viewer: kaos, jersey })

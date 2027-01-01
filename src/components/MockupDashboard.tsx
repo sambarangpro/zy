@@ -5088,7 +5088,7 @@ export const MockupDashboard: React.FC<MockupDashboardProps> = ({
                         <span className="text-[10px] font-semibold uppercase tracking-wider text-foreground bg-secondary px-2 py-0.5 rounded">
                           {item.category}
                         </span>
-                        {is3D && (
+                        {is3D && item.model3d !== 'lanyard' && (
                           <span className="text-[10px] font-semibold text-foreground bg-secondary px-2 py-0.5 rounded flex items-center gap-1">
                             <Frame className="w-2.5 h-2.5" />
                             {(item.printZones || []).length} Titik Cetak
@@ -5123,7 +5123,7 @@ export const MockupDashboard: React.FC<MockupDashboardProps> = ({
                           'Harga lewat konsultasi'
                         ) : item.model3d === 'jersey' && !item.basePrice ? (
                           'Belum tampil untuk pembeli: isi harga dasar'
-                        ) : ['polo', 'jaket', 'hoodie', 'sweater'].includes(item.model3d ?? '') && !item.basePrice ? (
+                        ) : ['polo', 'jaket', 'hoodie', 'sweater', 'lanyard'].includes(item.model3d ?? '') && !item.basePrice ? (
                           'Belum bisa didesain pembeli: isi harga dasar'
                         ) : (
                           <>

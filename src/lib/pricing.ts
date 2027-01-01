@@ -9,6 +9,7 @@ import { fabricGroups } from '@/lib/colorGroups'
 import { cutsOf, visibleCuts } from '@/lib/cuts'
 import { jerseyOf, TEAM, usedMotifs } from '@/lib/jersey'
 import { cm, jerseyNeck, reflectivePlacements } from '@/lib/model3d'
+import { lanyardInfo, lanyardOf } from '@/lib/lanyard'
 import { HOODIE_FABRICS, hoodieName, hoodieOf } from '@/lib/hoodie'
 import { sweaterOf, sweaterPocket } from '@/lib/sweater'
 import { jaketFabrics, jaketName, jaketOf } from '@/lib/jaket'
@@ -55,6 +56,8 @@ export function fabricsFor(product: Product): FabricOption[] {
     }))
   // Jersey: toko belum menentukan daftar kainnya
   if (product.model3d?.jersey) return [{ id: 'jersey', name: 'Bahan jersey', category: 'jersey', description: 'Jenis kainnya dipastikan bersama admin lewat WhatsApp.', basePrice: product.basePrice }]
+  // Lanyard: satu bahan saja, jadi tidak ditawarkan sebagai pilihan (lihat OrderPage)
+  if (product.model3d?.lanyard) return [{ id: 'lanyard', name: 'Lanyard', category: 'lanyard', description: '', basePrice: product.basePrice }]
   const list = FABRICS.filter((f) => f.category === product.category)
   return list.length ? list : FABRICS.filter((f) => f.category === 'kemeja')
 }
@@ -118,6 +121,8 @@ export function layerPrice(layer: DesignLayer, product: Product): LayerPrice {
 
 /** Harga menurut letak & ukuran saja (tanpa tambahan teknik). */
 function placementPrice(layer: DesignLayer, product: Product): LayerPrice {
+  // Lanyard: cetak tali & kartunya sudah termasuk harga dasarnya
+  if (product.model3d?.lanyard) return { price: 0, label: product.model3d.sideNames![layer.side] }
   const zone = zoneAt(layer, product.printZones)
   // Jersey: gambarnya ikut tercetak bersama kainnya, jadi hanya harga titik dari Admin yang dihitung; logo ZY selalu ada
   if (product.model3d?.jersey) return { price: isBrand(layer) ? 0 : (zone?.price ?? 0), label: zone?.name ?? (layer.pola ? 'Celana' : 'Letak bebas') }
@@ -264,6 +269,19 @@ export function sweaterCosts(product: Product, design: Pick<Design, 'sweater'>):
   return s && sweaterPocket(s) ? [{ label: 'Saku kanguru', price: product.sweaterPrices?.pocket ?? 0 }] : []
 }
 
+/** Kait & stopper lanyard yang menambah harga per pcs. */
+export function lanyardCosts(product: Product, design: Pick<Design, 'lanyard'>): LayerPrice[] {
+  const model = product.model3d
+  const l = lanyardOf(model, design.lanyard)
+  if (!model || !l) return []
+  const info = lanyardInfo(model)
+  const stopper = info.stopper.find((s) => s.id === l.stopper)
+  return [
+    { label: info.kait.find((k) => k.id === l.kait)?.nama ?? 'Kait', price: product.lanyardPrices?.hooks?.[l.kait] ?? 0 },
+    ...(stopper ? [{ label: `Stopper ${stopper.nama.toLowerCase()}`, price: product.lanyardPrices?.stoppers?.[stopper.id] ?? 0 }] : []),
+  ]
+}
+
 /** Tambahan harga menurut jumlah warna kain (3 warna tidak pernah lebih murah dari 2 warna). */
 export function colorPriceFor(product: Product, count: number) {
   const { two = 0, more = 0 } = product.colorPrices ?? {}
@@ -277,10 +295,10 @@ export function fabricColors(product: Product, design: Pick<Design, 'colors' | '
 }
 
 /** Bagian desain yang memengaruhi harga baju (di luar sablon/bordir). */
-export type GarmentDesign = Pick<Design, 'colors' | 'seams' | 'reflective' | 'bis' | 'pockets' | 'vest' | 'shirt' | 'cuts' | 'jersey' | 'polo' | 'jaket' | 'hoodie' | 'sweater'>
+export type GarmentDesign = Pick<Design, 'colors' | 'seams' | 'reflective' | 'bis' | 'pockets' | 'vest' | 'shirt' | 'cuts' | 'jersey' | 'polo' | 'jaket' | 'hoodie' | 'sweater' | 'lanyard'>
 
-/** Pilihan model yang menambah harga (rompi / PDH / kemeja / jersey / polo / jaket / hoodie / sweater) dan potongan warnanya. */
-const modelCosts = (product: Product, design: GarmentDesign) => [...vestCosts(product, design), ...shirtCosts(product, design), ...cutCosts(product, design), ...jerseyCosts(product, design), ...poloCosts(product, design), ...jaketCosts(product, design), ...hoodieCosts(product, design), ...sweaterCosts(product, design)]
+/** Pilihan model yang menambah harga (rompi / PDH / kemeja / jersey / polo / jaket / hoodie / sweater / lanyard) dan potongan warnanya. */
+const modelCosts = (product: Product, design: GarmentDesign) => [...vestCosts(product, design), ...shirtCosts(product, design), ...cutCosts(product, design), ...jerseyCosts(product, design), ...poloCosts(product, design), ...jaketCosts(product, design), ...hoodieCosts(product, design), ...sweaterCosts(product, design), ...lanyardCosts(product, design)]
 
 /** Tambahan pada baju (warna kain, pita reflektif melingkar, saku, bis, pilihan model, potongan warna), masuk harga baju per pcs. */
 export function trimCostPerPcs(product: Product, design: GarmentDesign) {

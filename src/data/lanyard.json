@@ -1,0 +1,25 @@
+{
+  "nama": "Lanyard",
+  "atlas": { "sisi_cm": 90 },
+  "kanvas": { "w_cm": 90, "h_cm": 14.6 },
+  "pola": {
+    "depan": { "rect_cm": [0, 0.3, 90, 2] },
+    "belakang": { "rect_cm": [0, 2.9, 90, 2] },
+    "lengan_kiri": { "rect_cm": [0, 6, 5.4, 8.6] },
+    "lengan_kanan": { "rect_cm": [6, 6, 5.4, 8.6] }
+  },
+  "area_cetak": [],
+  "model": { "glb": "", "glb_draco": "" },
+  "tekstur": {},
+  "pilihan": {
+    "kait": [
+      { "id": "standar", "nama": "Kait standar" },
+      { "id": "oval", "nama": "Kait oval" },
+      { "id": "kotak", "nama": "Kait tebal" }
+    ],
+    "stopper": [
+      { "id": "lingkaran", "nama": "Lingkaran di tengah" },
+      { "id": "gesper", "nama": "Jepit samping" }
+    ]
+  }
+}

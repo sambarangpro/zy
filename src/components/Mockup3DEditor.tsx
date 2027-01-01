@@ -7,9 +7,10 @@
 // ==========================================================
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Box, Eye, Move, Plus, RotateCcw, Save, Trash2, Upload, X } from 'lucide-react'
-import type { BisPrices, CatalogPhoto, ColorPrices, CutPrices, HoodiePrices, JaketPrices, JerseyPrices, MockupTemplate, PocketPrices, PoloPrices, PrintZone, ShirtPrices, SweaterPrices, VestPrices, ViewSide } from '@/types'
+import type { BisPrices, CatalogPhoto, ColorPrices, CutPrices, HoodiePrices, JaketPrices, JerseyPrices, LanyardPrices, MockupTemplate, PocketPrices, PoloPrices, PrintZone, ShirtPrices, SweaterPrices, VestPrices, ViewSide } from '@/types'
 import { baseColors, MODELS_3D, modelVariant, NON_FABRIC_SLOTS, placeOf, polaFor, SIDE_POLA, SIDE_VIEW, SLEEVE_LABEL, sleevesOf, zoneOnSleeve, zones3d, type Model3DKey, type Place, type SleeveId, type Viewer3D } from '@/lib/model3d'
-import { SIDE_LABEL, zonesOf3D, zonesOnSleeve } from '@/lib/catalog'
+import { sideName, zonesOf3D, zonesOnSleeve } from '@/lib/catalog'
+import { LANYARD_SIZE, lanyardInfo } from '@/lib/lanyard'
 import { cutPiping } from '@/lib/cuts'
 import { pocketInfo, pocketName, priceZone } from '@/lib/pockets'
 import { shirtInfo } from '@/lib/shirt'
@@ -35,7 +36,7 @@ interface Props {
 
 const SIDES: ViewSide[] = ['front', 'back', 'left', 'right']
 
-const CATEGORIES = ['Kaos / T-Shirt', 'Polo Shirt', 'Kemeja PDH/PDL', 'Kemeja Formal', 'Jaket / Hoodie', 'Rompi K3', 'Jas / Blazer', 'Jersey']
+const CATEGORIES = ['Kaos / T-Shirt', 'Polo Shirt', 'Kemeja PDH/PDL', 'Kemeja Formal', 'Jaket / Hoodie', 'Rompi K3', 'Jas / Blazer', 'Jersey', 'Lanyard']
 
 const rupiah = (n: number) => 'Rp ' + (n || 0).toLocaleString('id-ID')
 const cmNum = (v: number) => Math.round(v * 10) / 10
@@ -174,6 +175,9 @@ export function Mockup3DEditor({ item, onClose, onSave }: Props) {
   const [hoodiePrices, setHoodiePrices] = useState<HoodiePrices>(item.hoodiePrices ?? {})
   // Sweater: tambahan harga saku kanguru
   const [sweaterPrices, setSweaterPrices] = useState<SweaterPrices>(item.sweaterPrices ?? {})
+  // Lanyard: tambahan harga kait & stopper
+  const lanyard = model.lanyard ? lanyardInfo(model) : null
+  const [lanyardPrices, setLanyardPrices] = useState<LanyardPrices>(item.lanyardPrices ?? {})
   // Potongan warna: per potongan kain & bis di garisnya
   const [cutPrices, setCutPrices] = useState<CutPrices>(item.cutPrices ?? {})
   const lockIds = pockets ? Object.keys(pockets.kunci).filter((id) => id !== 'tanpa') : []
@@ -260,12 +264,12 @@ export function Mockup3DEditor({ item, onClose, onSave }: Props) {
     const k = kaosRef.current
     if (!k || status !== 'ready' || switching) return
     const id = requestAnimationFrame(() => {
-      drawDesign3D(k.designCtx, k.designCanvas.width, view, [], { images: new Map() }, { mask: k.maskImage, zones: shownZones })
+      drawDesign3D(k.designCtx, k.designCanvas.width, view, [], { images: new Map() }, { mask: k.maskImage, zones: shownZones, viewer: model.lanyard && k })
       if (selZone && aids) drawZoneAids(k.designCtx, k.designCanvas.width, view, selZone, aids)
       k.updateDesign()
     })
     return () => cancelAnimationFrame(id)
-  }, [status, switching, view, shownZones, selZone, aids])
+  }, [status, switching, model.lanyard, view, shownZones, selZone, aids])
 
   const updateZone = (id: string, patch: Partial<PrintZone>) =>
     setZones((prev) => prev.map((z) => (z.id === id ? { ...z, ...patch } : z)))
@@ -512,6 +516,12 @@ export function Mockup3DEditor({ item, onClose, onSave }: Props) {
           : item.jaketPrices,
         hoodiePrices: hoodie ? { models: Object.fromEntries(hoodie.pilihan.model.map((k) => [k.id, Number(hoodiePrices.models?.[k.id]) || 0])) } : item.hoodiePrices,
         sweaterPrices: model.sweater ? { pocket: Number(sweaterPrices.pocket) || 0 } : item.sweaterPrices,
+        lanyardPrices: lanyard
+          ? {
+              hooks: Object.fromEntries(lanyard.kait.map((k) => [k.id, Number(lanyardPrices.hooks?.[k.id]) || 0])),
+              stoppers: Object.fromEntries(lanyard.stopper.map((s) => [s.id, Number(lanyardPrices.stoppers?.[s.id]) || 0])),
+            }
+          : item.lanyardPrices,
         cutPrices: model.cuts ? { piece: Number(cutPrices.piece) || 0, piping: Number(cutPrices.piping) || 0 } : item.cutPrices,
         colorPrices: { two: Number(colorPrices.two) || 0, more: Number(colorPrices.more) || 0 },
         createdAt: item.createdAt || Date.now(),
@@ -535,7 +545,7 @@ export function Mockup3DEditor({ item, onClose, onSave }: Props) {
         </button>
         <div className="min-w-0 flex-1 lg:flex-none lg:shrink">
           <p className="truncate text-[10px] font-medium tracking-[0.2em] text-muted-foreground uppercase">
-            Mockup 3D · {category} · {zones.length} titik cetak
+            Mockup 3D · {category}{!lanyard && ` · ${zones.length} titik cetak`}
           </p>
           <h1 className="truncate font-display text-lg leading-tight">{name || model.title}</h1>
         </div>
@@ -555,7 +565,7 @@ export function Mockup3DEditor({ item, onClose, onSave }: Props) {
                 side === s ? 'bg-foreground text-background' : 'text-muted-foreground hover:text-foreground'
               }`}
             >
-              {SIDE_LABEL[s]}
+              {sideName({ model3d: model }, s)}
             </button>
           ))}
         </div>
@@ -612,7 +622,7 @@ export function Mockup3DEditor({ item, onClose, onSave }: Props) {
                 ? 'Seret kotak titik untuk memindahkannya · seret di luar kotak untuk memutar baju'
                 : isTouch
                   ? 'Geser untuk memutar · dua jari untuk menggeser · ketuk titik di daftar untuk mengatur letaknya'
-                  : 'Seret untuk memutar · klik kanan untuk menggeser · klik titik di daftar untuk mengatur letaknya'}
+                  : `Seret untuk memutar · klik kanan untuk menggeser${lanyard ? '' : ' · klik titik di daftar untuk mengatur letaknya'}`}
             </div>
           )}
         </main>
@@ -664,7 +674,7 @@ export function Mockup3DEditor({ item, onClose, onSave }: Props) {
               </p>
             )}
 
-            {(model.polo || model.jaket || model.hoodie || model.sweater) && !basePrice && (
+            {(model.polo || model.jaket || model.hoodie || model.sweater || model.lanyard) && !basePrice && (
               <p className="rounded-xl border border-border bg-secondary px-3 py-2 text-[11px] font-semibold">
                 Pembeli baru melihat fotonya di rak. Isi harga dasar lalu simpan, {model.label} langsung bisa didesain.
               </p>
@@ -683,7 +693,7 @@ export function Mockup3DEditor({ item, onClose, onSave }: Props) {
 
             <label className="flex items-center justify-between gap-3">
               <span>
-                <span className="block text-[11px] font-semibold">Warna dasar kain</span>
+                <span className="block text-[11px] font-semibold">Warna dasar {lanyard ? 'tali' : 'kain'}</span>
                 <span className="block text-[10px] text-muted-foreground">Warna awal saat pelanggan membuka {model.label}</span>
               </span>
               <span className="flex items-center gap-2 rounded-full border border-border bg-card py-1 pr-3 pl-1">
@@ -723,7 +733,7 @@ export function Mockup3DEditor({ item, onClose, onSave }: Props) {
               </div>
             </div>
 
-            <div className="space-y-2 rounded-xl border border-border bg-secondary p-3">
+            {!lanyard && <div className="space-y-2 rounded-xl border border-border bg-secondary p-3">
               <div>
                 <span className="block text-[11px] font-semibold">Tambahan harga kain lebih dari 1 warna</span>
                 <span className="block text-[10px] text-muted-foreground">
@@ -752,7 +762,7 @@ export function Mockup3DEditor({ item, onClose, onSave }: Props) {
                   </label>
                 ))}
               </div>
-            </div>
+            </div>}
           </section>
 
           <section className="space-y-2.5 border-b border-border p-4">
@@ -1054,6 +1064,18 @@ export function Mockup3DEditor({ item, onClose, onSave }: Props) {
             />
           )}
 
+          {lanyard && (
+            <OptionPrices
+              title="Harga pilihan lanyard"
+              hint={`Ditambahkan ke harga dasar per pcs bila dipilih pelanggan. ${LANYARD_SIZE}; cetak di semua sisinya sudah termasuk harga dasar.`}
+              note="Rp 0 = tanpa tambahan."
+              groups={[
+                optionGroup('Kait', lanyard.kait.map((k) => [k.nama, lanyardPrices.hooks?.[k.id], (v) => setLanyardPrices((p) => ({ ...p, hooks: { ...p.hooks, [k.id]: v } }))])),
+                optionGroup('Stopper', lanyard.stopper.map((s) => [s.nama, lanyardPrices.stoppers?.[s.id], (v) => setLanyardPrices((p) => ({ ...p, stoppers: { ...p.stoppers, [s.id]: v } }))])),
+              ]}
+            />
+          )}
+
           {model.cuts && (
             <OptionPrices
               title="Harga potongan warna"
@@ -1118,7 +1140,7 @@ export function Mockup3DEditor({ item, onClose, onSave }: Props) {
             </section>
           )}
 
-          <section className="space-y-2 p-4">
+          {!lanyard && <section className="space-y-2 p-4">
             <div>
               <p className="text-[12px] font-semibold">Titik cetak & harga</p>
               <p className="text-[10px] text-muted-foreground">
@@ -1130,11 +1152,11 @@ export function Mockup3DEditor({ item, onClose, onSave }: Props) {
               return (
                 <div key={s} className="space-y-1.5">
                   <div className="flex items-end justify-between gap-2 pt-1.5">
-                    <p className="text-[10px] font-medium tracking-[0.18em] text-muted-foreground uppercase">{SIDE_LABEL[s]}</p>
+                    <p className="text-[10px] font-medium tracking-[0.18em] text-muted-foreground uppercase">{sideName({ model3d: model }, s)}</p>
                     <button
                       type="button"
                       onClick={() => addZone(s)}
-                      aria-label={`Tambah titik di sisi ${SIDE_LABEL[s]}`}
+                      aria-label={`Tambah titik di sisi ${sideName({ model3d: model }, s)}`}
                       className="flex shrink-0 cursor-pointer items-center gap-1 rounded-full border border-border bg-card px-2.5 py-1 text-[10px] font-medium hover:border-foreground/35"
                     >
                       <Plus className="size-3" /> Tambah
@@ -1276,7 +1298,7 @@ export function Mockup3DEditor({ item, onClose, onSave }: Props) {
                 </div>
               )
             })}
-          </section>
+          </section>}
         </aside>
       </div>
     </div>

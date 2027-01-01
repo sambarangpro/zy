@@ -11,7 +11,7 @@
 // modelVariant(model, lengan) memberi spesifikasi dengan info lengan itu.
 // ==========================================================
 import type { PrintZone, ViewSide } from '@/types'
-import { isPiece, layerAspect, type BackFlap, type ClothBis, type CutLine, type Design, type DesignBis, type DesignCuts, type DesignLayer, type DesignJersey, type DesignPockets, type DesignPolo, type DesignJaket, type DesignHoodie, type DesignSweater, type DesignReflective, type DesignShirt, type DesignVest, type HoodState, type JerseyCuff, type JerseyCut, type JerseyPart, type JerseyShow, type Join, type JoinEnd, type VestTape, type PocketArea, type PocketJoin, type PocketColorKey, type PocketEntry, type SavedBis, type ReflectiveLayer, type ReflectiveOrient, type Finish, type PatchStyle, type ReflectiveEdgePosition, type ReflectivePlacement, type ShirtHem, type StitchColor, type ThreadSize } from '@/lib/design'
+import { isPiece, layerAspect, type BackFlap, type ClothBis, type CutLine, type Design, type DesignBis, type DesignCuts, type DesignLayer, type DesignJersey, type DesignPockets, type DesignPolo, type DesignJaket, type DesignHoodie, type DesignSweater, type DesignLanyard, type DesignReflective, type DesignShirt, type DesignVest, type HoodState, type JerseyCuff, type JerseyCut, type JerseyPart, type JerseyShow, type Join, type JoinEnd, type VestTape, type PocketArea, type PocketJoin, type PocketColorKey, type PocketEntry, type SavedBis, type ReflectiveLayer, type ReflectiveOrient, type Finish, type PatchStyle, type ReflectiveEdgePosition, type ReflectivePlacement, type ShirtHem, type StitchColor, type ThreadSize } from '@/lib/design'
 import kaosPendek from '@/data/kaos/kaos_oneck.json'
 import kaos34 from '@/data/kaos/kaos_oneck_34.json'
 import kaosPanjang from '@/data/kaos/kaos_oneck_lp.json'
@@ -36,12 +36,13 @@ import poloRaw from '@/data/polo.json'
 import jaketRaw from '@/data/jaket.json'
 import hoodieRaw from '@/data/hoodie.json'
 import sweaterRaw from '@/data/sweater.json'
+import lanyardRaw from '@/data/lanyard.json'
 
 /** Nama pola di atlas (depan, belakang, lengan_kiri, lengan_kanan, kerah, manset_kiri, …). */
 export type Pola = string
 /** Bagian model kaos (PDH punya lebih banyak; lihat pdh3d.d.ts). */
 export type Part = 'Badan' | 'LenganKanan' | 'LenganKiri' | 'Kerah'
-export type View3D = 'depan' | 'belakang' | 'kiri' | 'kanan' | 'belahan'
+export type View3D = 'depan' | 'belakang' | 'kiri' | 'kanan' | 'belahan' | 'kait'
 /** Pilihan lengan (kaos3d.js 8+, pdh3d.js 5.1+, kemeja3d.js); 'gulung' = lengan panjang digulung (PDH & kemeja), 'tanpa_manset' = lengan panjang berkelim lurus (kemeja). */
 export type SleeveId = 'tanpa_manset' | 'gulung' | 'pendek' | '34' | 'panjang'
 export const SLEEVE_IDS: SleeveId[] = ['tanpa_manset', 'gulung', 'pendek', '34', 'panjang']
@@ -215,7 +216,7 @@ export interface Viewer3D {
   updateDesign(): void
   /** `badan`: menembus saku ke kain badan di bawahnya (model dengan pilihan saku). */
   pick(clientX: number, clientY: number, opt?: { badan?: boolean }): PickHit3D | null
-  /** 'belahan' = belahan samping kemeja, dari dekat. */
+  /** Tampak dekat: 'belahan' = belahan samping kemeja, 'kait' = kait & stopper lanyard. */
   setView(name: View3D, ms?: number): void
   /** Pindah sudut pandang seketika (kaos3d.js, pdh3d.js 4.8+). */
   setViewNow?(name: View3D): void
@@ -405,7 +406,7 @@ export interface Model3DSpec {
   /** Judul pendek ("Kaos 3D"). */
   title: string
   /** Modul penampil yang dipakai. */
-  viewer: 'kaos' | 'pdh' | 'kemeja' | 'alma' | 'rompi' | 'jersey' | 'polo' | 'jaket' | 'hoodie' | 'sweater'
+  viewer: 'kaos' | 'pdh' | 'kemeja' | 'alma' | 'rompi' | 'jersey' | 'polo' | 'jaket' | 'hoodie' | 'sweater' | 'lanyard'
   /** Folder aset model di public/ (diawali "/", disesuaikan dengan BASE_URL saat dimuat). */
   baseUrl: string
   info: Model3DInfo
@@ -445,6 +446,10 @@ export interface Model3DSpec {
   hoodie?: DesignHoodie
   /** Sweater: tanpa saku / saku kanguru; ini susunan awalnya. */
   sweater?: DesignSweater
+  /** Lanyard: kait & stopper; ini susunan awalnya. Semua gambarnya ikut tercetak (printing), dan dipesan per buah tanpa ukuran. */
+  lanyard?: DesignLanyard
+  /** Nama keempat sisinya bila bukan Depan, Belakang, Kiri, Kanan (lihat sideName di catalog.ts). */
+  sideNames?: Record<ViewSide, string>
   /** Kaos: model yang dibuka penampil ('kaos' = O-neck, 'raglan'). */
   kaosModel?: 'kaos' | 'raglan'
   /** Info tiap pilihan lengan (`info` = lengan bawaan). Kosong = tanpa pilihan lengan. */
@@ -1078,6 +1083,28 @@ export const SWEATER: Model3DSpec = {
   zoneMeta: HOODIE.zoneMeta,
 }
 
+// ---------------------------------------------------------------
+// Lanyard (lanyard3d.js 1.1)
+// ---------------------------------------------------------------
+/** Lanyard tali 2 × 90 cm dengan kartu: putih polos, kait standar, tanpa stopper. Bentuknya dibuat langsung oleh penampilnya, tanpa berkas model. */
+export const LANYARD: Model3DSpec = {
+  label: 'lanyard',
+  title: 'Lanyard 3D',
+  viewer: 'lanyard',
+  baseUrl: '',
+  info: asInfo(lanyardRaw),
+  slots: [
+    { key: 'body', label: 'Tali', default: '#ffffff', fabric: true },
+    { key: 'card', label: 'Kartu', default: '#ffffff', fabric: false },
+  ],
+  parts: { body: ['Tali'], card: ['Kartu'] },
+  effects: false,
+  lanyard: { kait: 'standar', stopper: '' },
+  sideNames: { front: 'Tali luar', back: 'Tali dalam', left: 'Kartu depan', right: 'Kartu belakang' },
+  // Seluruh tali & kartunya bidang cetak, sudah termasuk harga lanyardnya: tanpa titik cetak
+  zoneMeta: {},
+}
+
 /** Semua model 3D yang tersedia; kuncinya disimpan di MockupTemplate.model3d. */
 export const MODELS_3D = {
   'kaos-oneck': KAOS_ONECK,
@@ -1091,6 +1118,7 @@ export const MODELS_3D = {
   jaket: JAKET,
   hoodie: HOODIE,
   sweater: SWEATER,
+  lanyard: LANYARD,
 } as const
 export type Model3DKey = keyof typeof MODELS_3D
 
@@ -1155,7 +1183,7 @@ export function remapLayers<T extends DesignLayer>(from: Model3DSpec, to: Model3
 }
 
 /** Bagian berwarna yang bukan kain baju (tidak dihitung sebagai warna kain tambahan). */
-export const NON_FABRIC_SLOTS = ['buttons', 'snaps', 'zipper', 'lining', 'hoodCord', 'shortsCord']
+export const NON_FABRIC_SLOTS = ['buttons', 'snaps', 'zipper', 'lining', 'hoodCord', 'shortsCord', 'card']
 
 /**
  * Titik yang letaknya diatur di satu lengan (z.sleeve), dipakai di lengan `to`: jarak dari titik leher / bahu
@@ -1311,10 +1339,11 @@ export function cmToLayer(model: Model3DSpec, at: ViewSide | Place, xCm: number,
 export function layerAtCm(model: Model3DSpec, layers: DesignLayer[], pola: Pola, xCm: number, yCm: number, padCm = 0.6) {
   for (let i = layers.length - 1; i >= 0; i--) {
     const l = layers[i]!
-    if (l.hidden || polaFor(model, l) !== pola) continue
+    if (l.hidden || (l.type === 'image' && l.full) || polaFor(model, l) !== pola) continue
     const b = layerCm(model, l)
     const a = (-(l.rotation + polaTurn(model, l)) * Math.PI) / 180
-    const dx = xCm - b.cx
+    // Gambar yang berulang di tali lanyard: salinan terdekat
+    const dx = l.repeatCm ? xCm - b.cx - Math.round((xCm - b.cx) / l.repeatCm) * l.repeatCm : xCm - b.cx
     const dy = yCm - b.cy
     const lx = dx * Math.cos(a) - dy * Math.sin(a)
     const ly = dx * Math.sin(a) + dy * Math.cos(a)

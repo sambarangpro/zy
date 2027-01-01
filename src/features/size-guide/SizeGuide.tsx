@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { SIZE_CHART } from '@/data/garments'
 import { Dialog } from '@/components/ui/dialog'
 import { Chip } from '@/components/ui/button'
+import { LANYARD_SIZE } from '@/lib/lanyard'
 import type { GarmentType } from '@/types'
 
 type ChartKey = keyof typeof SIZE_CHART
@@ -19,8 +20,8 @@ export function chartFor(category?: GarmentType): ChartKey {
 }
 
 export function SizeGuide({ open, onClose, category }: { open: boolean; onClose: () => void; category?: GarmentType }) {
-  // Jersey belum punya tabel ukuran sendiri: tabel produk lain hanya tampil bila dipilih
-  const [tab, setTab] = useState<ChartKey | null>(() => (category === 'jersey' ? null : chartFor(category)))
+  // Jersey belum punya tabel ukuran sendiri & lanyard tidak berukuran: tabel produk lain hanya tampil bila dipilih
+  const [tab, setTab] = useState<ChartKey | null>(() => (category === 'jersey' || category === 'lanyard' ? null : chartFor(category)))
   const rows = (tab ? SIZE_CHART[tab] : []) as { size: string; chest: number; length: number; sleeve?: number; shoulder?: number }[]
   const hasSleeve = rows.some((r) => r.sleeve)
   const hasShoulder = rows.some((r) => r.shoulder)
@@ -34,7 +35,11 @@ export function SizeGuide({ open, onClose, category }: { open: boolean; onClose:
             </Chip>
           ))}
         </div>
-        {!tab && <p className="rounded-2xl border border-border bg-card px-4 py-3 text-sm">Tabel ukuran jersey belum tersedia di sini. Tanyakan ukurannya lewat WhatsApp sebelum memesan.</p>}
+        {!tab && (
+          <p className="rounded-2xl border border-border bg-card px-4 py-3 text-sm">
+            {category === 'lanyard' ? `Lanyard satu ukuran. ${LANYARD_SIZE}.` : 'Tabel ukuran jersey belum tersedia di sini. Tanyakan ukurannya lewat WhatsApp sebelum memesan.'}
+          </p>
+        )}
         <div className={tab ? 'overflow-hidden rounded-2xl border border-border bg-card' : 'hidden'}>
           <table className="w-full text-sm tabular-nums">
             <thead className="bg-foreground/[0.03] text-left text-xs text-muted-foreground">

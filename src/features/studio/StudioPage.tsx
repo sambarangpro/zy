@@ -1,13 +1,13 @@
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { ArrowLeft, ArrowRight, createLucideIcon, Download, Palette, RectangleHorizontal, Redo2, Ruler, Scissors, Shapes, Shirt, Spline, Undo2, X, Grid2x2Check, Info, Image as ImageIcon } from 'lucide-react'
+import { ArrowLeft, ArrowRight, createLucideIcon, Download, IdCardLanyard, Palette, RectangleHorizontal, Redo2, Ruler, Scissors, Shapes, Shirt, Spline, Undo2, X, Grid2x2Check, Info, Image as ImageIcon } from 'lucide-react'
 import type { PrintZone, ViewSide } from '@/types'
 import { lazyPart } from '@/app/lazyPart'
 import { useApp } from '@/app/store'
 import { navigate } from '@/app/router'
 import { Button } from '@/components/ui/button'
 import { Glide } from '@/components/ui/glide'
-import { CATEGORY_LABEL, productFor, SIDE_LABEL, type Product } from '@/lib/catalog'
-import { finishFamily, isBrand, isEmbroidery, isPiece, isPita, layerAspect, teamWidthCm, techniqueLabel, type Design, type DesignBis, type DesignHoodie, type DesignJaket, type DesignLayer, type DesignPolo, type DesignReflective, type DesignSeam, type DesignSweater, type ReflectiveLayer, type Finish, type ImageLayer, type ImageBlend, type TextLayer } from '@/lib/design'
+import { CATEGORY_LABEL, productFor, sideName, type Product } from '@/lib/catalog'
+import { finishFamily, isBrand, isEmbroidery, isPiece, isPita, layerAspect, teamWidthCm, techniqueLabel, type Design, type DesignBis, type DesignHoodie, type DesignJaket, type DesignLanyard, type DesignLayer, type DesignPolo, type DesignReflective, type DesignSeam, type DesignSweater, type ReflectiveLayer, type Finish, type ImageLayer, type LanyardArt, type ImageBlend, type TextLayer } from '@/lib/design'
 import { designFabric, fabricColors, fabricsFor, garmentExtras, garmentPrice, layerPrice, pocketCostPerPcs, printCostPerPcs, trimCostPerPcs, zoneAt } from '@/lib/pricing'
 import { fromCenter, isArm, mirrored, newPocketKind, pocketGroup, pocketKind, pocketName, pocketPlace, pocketSide, pocketsOf, recolorStrips, slitPocket, wideChoice } from '@/lib/pockets'
 import { readImageFile } from '@/lib/assets'
@@ -17,6 +17,7 @@ import { fitFields, fitWarning } from '@/lib/fit'
 import { brandLast, inkOn, jerseyOf, patchLayer, shownLayers, TEAM, teamY, type TeamSpot } from '@/lib/jersey'
 import { besideZip, hoodieOf, zippedLayers } from '@/lib/hoodie'
 import { sweaterOf } from '@/lib/sweater'
+import { addToStrap, fullArt, lanyardDrop, lanyardOf, lanyardSpot } from '@/lib/lanyard'
 import { jaketOf, withJaket } from '@/lib/jaket'
 import { poloOf } from '@/lib/polo'
 import { shirtInfo } from '@/lib/shirt'
@@ -32,6 +33,7 @@ import { FitPanel } from './FitPanel'
 import { JerseyPanel, MotifPanel } from './JerseyPanel'
 import { HoodiePanel } from './HoodiePanel'
 import { SweaterPanel } from './SweaterPanel'
+import { ArtPanel, LanyardPanel } from './LanyardPanel'
 import { JaketPanel } from './JaketPanel'
 import { PoloPanel } from './PoloPanel'
 import { useJersey } from './useJersey'
@@ -135,6 +137,8 @@ function Studio({ product: baseProduct, initial, startPerson }: { product: Produ
 
   /** Lapisan yang ikut dibuat; jersey: tanpa yang ada di baju / celana yang tidak dipesan. */
   const layers = useMemo(() => shownLayers(product.model3d, d), [product.model3d, d])
+  /** Yang digambar di 3D: desain jadi lanyard (paling bawah), lalu lapisannya. */
+  const drawn = useMemo(() => [...fullArt(product.model3d, { lanyard: d.lanyard }), ...layers], [product.model3d, d.lanyard, layers])
   const selected = layers.find((l) => l.id === selectedId) ?? null
   /** Sisi tempat gambar baru dipasang: rompi tidak punya kain samping, jadi dari tampak kiri/kanan masuk ke depan. */
   const drawSide = drawSideOf(product.model3d, side)
@@ -162,9 +166,11 @@ function Studio({ product: baseProduct, initial, startPerson }: { product: Produ
     [setLayers, history, baseProduct.model3d],
   )
 
-  const defaultTechnique = product.model3d?.jersey ? 'printing' : ['kaos', 'hoodie'].includes(product.category) ? 'sablon' : 'bordir'
+  const defaultTechnique = product.model3d?.jersey || product.model3d?.lanyard ? 'printing' : ['kaos', 'hoodie'].includes(product.category) ? 'sablon' : 'bordir'
   const bodyColor = d.colors.body ?? d.colors.base ?? '#ffffff'
-  const contrast = luminance(bodyColor) > 0.45 ? '#0a0a0c' : '#ffffff'
+  /** Warna bahan di sisi ini (kartu lanyard bukan kain talinya). */
+  const ground = product.model3d?.lanyard && (drawSide === 'left' || drawSide === 'right') ? (d.colors.card ?? '#ffffff') : bodyColor
+  const contrast = luminance(ground) > 0.45 ? '#0a0a0c' : '#ffffff'
 
   /** Lebar terbesar (0–1) agar logo muat di kotak titik cetak. */
   const fitInZone = (zone: PrintZone, aspect: number, maxW = 1) =>
@@ -190,7 +196,7 @@ function Studio({ product: baseProduct, initial, startPerson }: { product: Produ
       if (layer.type === 'image' && isEmbroidery(layer.finish)) layer = { ...layer, stitchColors: await analyzeFor(layer) }
       if (layer.side !== side) setSide(layer.side)
     }
-    setLayers((ls) => brandLast([...ls, layer]))
+    setLayers((ls) => brandLast(product.model3d?.lanyard ? addToStrap(product.model3d, ls, layer) : [...ls, layer]))
     setSelectedId(layer.id)
     setSheet(null)
   }
@@ -238,7 +244,7 @@ function Studio({ product: baseProduct, initial, startPerson }: { product: Produ
           type: 'image',
           src: img.src,
           aspect,
-          ...(zone && i === 0 ? { side: zone.side, pola: zone.pola, x: zone.x / 100, y: zone.y / 100, w: fitInZone(zone, aspect, 0.3), rotation: zone.rotationZ ?? 0 } : { y: (shortsOnly ? 0.55 : 0.32) + i * 0.04 }),
+          ...(product.model3d?.lanyard ? lanyardSpot(product.model3d, drawSide, aspect) : zone && i === 0 ? { side: zone.side, pola: zone.pola, x: zone.x / 100, y: zone.y / 100, w: fitInZone(zone, aspect, 0.3), rotation: zone.rotationZ ?? 0 } : { y: (shortsOnly ? 0.55 : 0.32) + i * 0.04 }),
         }
         await addLayer(layer)
       }
@@ -263,6 +269,7 @@ function Studio({ product: baseProduct, initial, startPerson }: { product: Produ
     const opening = side === 'front' && product.model3d?.slots.some((s) => s.key === 'buttons' || s.key === 'zipper')
     const zone = chosenZone ?? (opening ? sideZones.find((z) => !d.layers.some((l) => l.side === side && zoneAt(l, sideZones)?.id === z.id)) : undefined)
     const t = textLayer('TEKS ANDA', { w: 0.34, ...(!shortsOnly && { y: 0.3 }) })
+    if (product.model3d?.lanyard) return void addLayer({ ...t, ...lanyardSpot(product.model3d, drawSide, layerAspect(t)) })
     addLayer(zone ? { ...t, x: zone.x / 100, y: zone.y / 100, w: fitInZone(zone, layerAspect(t), 0.34), rotation: zone.rotationZ ?? 0 } : t)
   }
   const onName = () => {
@@ -337,6 +344,15 @@ function Studio({ product: baseProduct, initial, startPerson }: { product: Produ
     setSheet(null)
   }
 
+  /** Lanyard: pindah ke tengah tali atau kartu lain. */
+  const onSide = (to: ViewSide) => {
+    const model = product.model3d
+    if (!selected || !model || to === selected.side) return
+    setSide(to)
+    const moved = { ...selected, side: to, x: 0.5, y: 0.5, ...lanyardDrop(model, selected, to) }
+    setLayers((ls) => addToStrap(model, ls.filter((l) => l.id !== selected.id), moved))
+  }
+
   const onPlace = (zone: PrintZone) => {
     if (!selected) return
     if (zone.side !== side) setSide(zone.side)
@@ -362,11 +378,12 @@ function Studio({ product: baseProduct, initial, startPerson }: { product: Produ
     (id: string) => {
       const src = d.layers.find((l) => l.id === id)
       if (!src || isBrand(src)) return
-      const copy = { ...src, id: uid('ly'), x: Math.min(1, src.x + 0.04), y: Math.min(1, src.y + 0.04) }
-      setLayers((ls) => brandLast([...ls, copy]))
+      const on = baseProduct.model3d
+      const copy = { ...src, id: uid('ly'), x: Math.min(1, src.x + 0.04), ...(!on?.lanyard && { y: Math.min(1, src.y + 0.04) }) }
+      setLayers((ls) => brandLast(on?.lanyard ? addToStrap(on, ls, copy) : [...ls, copy]))
       setSelectedId(copy.id)
     },
-    [d.layers, setLayers],
+    [d.layers, setLayers, baseProduct.model3d],
   )
 
   const move = (id: string, dir: 1 | -1) =>
@@ -514,6 +531,23 @@ function Studio({ product: baseProduct, initial, startPerson }: { product: Produ
   const setSweater = (p: Partial<DesignSweater>) => {
     history.update((prev) => ({ ...prev, sweater: { ...sweaterOf(model, prev.sweater)!, ...p } }))
     setSide('front')
+  }
+
+  // ---------- Pilihan lanyard ----------
+  const lanyard = lanyardOf(model, d.lanyard)
+  const setLanyard = (p: Partial<DesignLanyard>) => {
+    history.update((prev) => ({ ...prev, lanyard: { ...lanyardOf(model, prev.lanyard)!, ...p } }))
+    // Kait & stopper kecil: dilihat dari dekat
+    setView((v) => ({ side: 'front', turn: v.turn + 1, closeUp: 'kait' }))
+  }
+  /** Desain jadi satu bidang diganti atau ditambah berkas cetaknya; tanpa `p` = dihapus. */
+  const setArt = (to: ViewSide, p?: LanyardArt) => {
+    history.update((prev) => {
+      const now = lanyardOf(model, prev.lanyard)!
+      const { [to]: old, ...others } = now.desain ?? {}
+      return { ...prev, lanyard: { ...now, desain: p ? { ...others, [to]: { ...old, ...p } } : others } }
+    })
+    setSide(to)
   }
 
   // ---------- Saku (jas almamater, rompi, PDH, jaket): diubah lewat penampil 3D, hasilnya disalin ke desain ----------
@@ -758,6 +792,13 @@ function Studio({ product: baseProduct, initial, startPerson }: { product: Produ
         setSheet(null)
       } else if (e.key.startsWith('Arrow') && selected && !selected.locked) {
         e.preventDefault()
+        if (product.model3d?.lanyard) {
+          // Talinya 90 × 2 cm: langkahnya 1 mm ke segala arah (Shift: 5 mm)
+          const cm = e.shiftKey ? 0.5 : 0.1
+          const w = polaWidth(product.model3d, selected)
+          const [mx, my] = { ArrowLeft: [-cm, 0], ArrowRight: [cm, 0], ArrowUp: [0, -cm], ArrowDown: [0, cm] }[e.key] ?? [0, 0]
+          return patch(selected.id, { x: clamp(selected.x + mx! / w, 0, 1), y: clamp(selected.y + my! / (w * polaAspect(product.model3d, selected)), 0, 1) })
+        }
         const step = e.shiftKey ? 0.02 : 0.004
         const dx = e.key === 'ArrowLeft' ? -step : e.key === 'ArrowRight' ? step : 0
         const dy = e.key === 'ArrowUp' ? -step : e.key === 'ArrowDown' ? step : 0
@@ -766,7 +807,7 @@ function Studio({ product: baseProduct, initial, startPerson }: { product: Produ
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [history, selectedId, selected, duplicate, remove, patch, pocketId])
+  }, [history, selectedId, selected, duplicate, remove, patch, pocketId, product.model3d])
 
   // Pilih lapisan di sisi lain → pindah sisi
   const selectLayer = (l: DesignLayer) => {
@@ -821,6 +862,7 @@ function Studio({ product: baseProduct, initial, startPerson }: { product: Produ
         if (model && hoodie)
           return <HoodiePanel model={model} hoodie={hoodie} prices={product.hoodiePrices ?? {}} zipped={!!besideZipZone && zippedLayers(model, hoodie, d.layers).length > 0} onMoveLogo={moveOffZip} onChange={setHoodie} />
         if (model && sweater) return <SweaterPanel model={model} sweater={sweater} prices={product.sweaterPrices ?? {}} onChange={setSweater} />
+        if (model && lanyard) return <LanyardPanel model={model} lanyard={lanyard} prices={product.lanyardPrices ?? {}} onChange={setLanyard} />
         return model && vest.vest ? <VestPanel model={model} vest={vest.vest} actions={vest} prices={product.vestPrices ?? {}} note={pocketNote} /> : null
       case 'warna':
         return (
@@ -953,13 +995,14 @@ function Studio({ product: baseProduct, initial, startPerson }: { product: Produ
       case 'desain':
         return (
           <div className="space-y-8">
+            {model && lanyard && <ArtPanel model={model} art={lanyard.desain ?? {}} onChange={setArt} />}
             <AddPanel
               onUpload={onUpload}
               onText={onText}
               onName={onName}
               onFlag={onFlag}
               place={effects ? { zones: product.printZones, value: chosenZone ? placeAt : '', onChange: setPlaceAt } : undefined}
-              team={jersey.jersey && (Object.keys(TEAM) as TeamSpot[]).filter((s) => product.printZones.some((z) => z.id === TEAM[s].zone)).map((s) => ({ label: TEAM[s].label, number: TEAM[s].team.kind === 'nomor', onClick: () => void onTeam(s) }))}
+              team={lanyard ? [] : jersey.jersey && (Object.keys(TEAM) as TeamSpot[]).filter((s) => product.printZones.some((z) => z.id === TEAM[s].zone)).map((s) => ({ label: TEAM[s].label, number: TEAM[s].team.kind === 'nomor', onClick: () => void onTeam(s) }))}
             />
             {layers.some((l) => !isPita(l)) && (
               <LayersPanel
@@ -1004,6 +1047,7 @@ function Studio({ product: baseProduct, initial, startPerson }: { product: Produ
             onBlend={setBlend}
             onFinish={effects ? (f) => setFinish(selected, f) : undefined}
             onPlace={onPlace}
+            onSide={onSide}
           />
         ) : null
     }
@@ -1011,7 +1055,7 @@ function Studio({ product: baseProduct, initial, startPerson }: { product: Produ
 
   const taped = !!reflective || !!vest.vest
   const has: Record<Tool, boolean> = {
-    model: !!vest.vest || !!shirt.shirt || !!jersey.jersey || !!polo || !!jaket || !!hoodie || !!sweater,
+    model: !!vest.vest || !!shirt.shirt || !!jersey.jersey || !!polo || !!jaket || !!hoodie || !!sweater || !!lanyard,
     warna: true,
     motif: !!jersey.jersey,
     potong: !!model?.cuts, // garis jahitan bawaannya juga di sini
@@ -1019,9 +1063,9 @@ function Studio({ product: baseProduct, initial, startPerson }: { product: Produ
     saku: !!pockets,
     bis: !!bis,
     desain: true,
-    ukuran: !!model && !model.jersey, // jersey dipesan per ukuran
+    ukuran: !!model && !model.jersey && !model.lanyard, // jersey dipesan per ukuran, lanyard satu ukuran
   }
-  const TOOLS = ALL_TOOLS.filter((t) => has[t.key]).map((t) => (t.key === 'pita' && !taped ? { ...t, label: 'Bis', icon: Spline } : t))
+  const TOOLS = ALL_TOOLS.filter((t) => has[t.key]).map((t) => (t.key === 'pita' && !taped ? { ...t, label: 'Bis', icon: Spline } : t.key === 'model' && lanyard ? { ...t, icon: IdCardLanyard } : t))
 
   /** Menu lain dibuka: alat potong, pilihan bagian warna & kabar dari menu sebelumnya tidak ikut terbawa. */
   const leaveMenu = (to: Tool) => {
@@ -1029,7 +1073,7 @@ function Studio({ product: baseProduct, initial, startPerson }: { product: Produ
     setColorPick(undefined)
     setPocketNote('')
   }
-  const layerCount = (s: ViewSide) => layers.filter((l) => l.side === s).length
+  const layerCount = (s: ViewSide) => drawn.filter((l) => l.side === s).length
 
   return (
     <div className="studio flex h-dvh min-h-[480px] flex-col overflow-hidden md:h-[calc(100dvh-4rem)] md:min-h-[520px] lg:flex-row">
@@ -1079,16 +1123,18 @@ function Studio({ product: baseProduct, initial, startPerson }: { product: Produ
             <Button variant="ghost" size="icon-sm" title="Ulangi (Ctrl+Y)" aria-label="Ulangi" disabled={!history.canRedo || loading} onClick={history.redo}>
               <Redo2 />
             </Button>
-            <Button
-              variant={showZones ? 'primary' : 'ghost'}
-              size="icon-sm"
-              title="Tampilkan titik cetak"
-              aria-label="Tampilkan titik cetak"
-              aria-pressed={showZones}
-              onClick={() => setShowZones((v) => !v)}
-            >
-              <Grid2x2Check />
-            </Button>
+            {product.printZones.length > 0 && (
+              <Button
+                variant={showZones ? 'primary' : 'ghost'}
+                size="icon-sm"
+                title="Tampilkan titik cetak"
+                aria-label="Tampilkan titik cetak"
+                aria-pressed={showZones}
+                onClick={() => setShowZones((v) => !v)}
+              >
+                <Grid2x2Check />
+              </Button>
+            )}
             {product.model3d && (
               <LightControl light={light} onLight={setLight} night={night} onNight={model?.reflective || model?.vest ? setNight : undefined} />
             )}
@@ -1184,6 +1230,7 @@ function Studio({ product: baseProduct, initial, startPerson }: { product: Produ
               jaket={d.jaket}
               hoodie={d.hoodie}
               sweater={d.sweater}
+              lanyard={d.lanyard}
               onOptionsFailed={(shown) => {
                 const base = baseProduct.model3d!
                 history.amend((prev) => ({
@@ -1204,7 +1251,7 @@ function Studio({ product: baseProduct, initial, startPerson }: { product: Produ
               onViewer={setViewer}
               night={night}
               light={light}
-              layers={layers}
+              layers={drawn}
               selectedId={selectedId}
               onSelect={(id) => {
                 setSelectedId(id)
@@ -1252,11 +1299,12 @@ function Studio({ product: baseProduct, initial, startPerson }: { product: Produ
                     if (selected?.side !== s) setSelectedId(null)
                   }}
                   className={cn(
-                    'relative h-8 cursor-pointer rounded-full px-3.5 text-xs transition-colors sm:px-4',
+                    'relative h-8 cursor-pointer rounded-full text-xs whitespace-nowrap transition-colors sm:px-4',
+                    model?.sideNames ? 'px-2.5' : 'px-3.5',
                     side === s ? 'text-background' : 'text-foreground/60 hover:text-foreground',
                   )}
                 >
-                  {SIDE_LABEL[s]}
+                  {sideName(product, s)}
                   {layerCount(s) > 0 && <span className={cn('ml-1.5 tabular-nums', side === s ? 'text-background/60' : 'text-foreground/40')}>{layerCount(s)}</span>}
                 </button>
               ))}
@@ -1295,7 +1343,7 @@ function Studio({ product: baseProduct, initial, startPerson }: { product: Produ
               <p className="font-display text-2xl leading-tight">Ketuk logo atau teks</p>
               <p className="mt-2 text-sm text-muted-foreground">
                 {product.model3d
-                  ? `untuk mengubah ukuran${product.model3d.jersey ? '' : ', teknik (sablon/bordir),'} dan putarannya. Seret logo di ${product.model3d.label} untuk memindahkannya; seret kain untuk memutar ${product.model3d.label}, gulir untuk memperbesar.`
+                  ? `untuk mengubah ukuran${product.model3d.jersey || product.model3d.lanyard ? '' : ', teknik (sablon/bordir),'} dan putarannya. Seret logo di ${product.model3d.label} untuk memindahkannya; seret ${lanyard ? 'bagian lain' : 'kain'} untuk memutar ${product.model3d.label}, gulir untuk memperbesar.`
                   : 'untuk mengubah ukuran, teknik (sablon/bordir), dan posisinya. Seret pojok untuk memperbesar, tombol bulat untuk memutar.'}
               </p>
             </div>
@@ -1310,7 +1358,7 @@ function Studio({ product: baseProduct, initial, startPerson }: { product: Produ
           <div className="flex items-center gap-2 border-b border-border px-3 py-1.5">
             <span className="min-w-0 flex-1 truncate text-sm">
               {selected.type === 'text' ? selected.text.split('\n')[0] : selected.name}
-              <span className="ml-2 text-xs text-muted-foreground">{isBrand(selected) ? 'Selalu ada' : rupiah(layerPrice(selected, product).price)}</span>
+              <span className="ml-2 text-xs text-muted-foreground">{isBrand(selected) ? 'Selalu ada' : lanyard ? sideName(product, selected.side) : rupiah(layerPrice(selected, product).price)}</span>
             </span>
             <Button variant={sheet === 'ubah' ? 'primary' : 'outline'} size="sm" onClick={() => setSheet(sheet === 'ubah' ? null : 'ubah')}>
               Ubah
@@ -1368,19 +1416,21 @@ function Studio({ product: baseProduct, initial, startPerson }: { product: Produ
 }
 
 function PriceSummary({ product, layers, garment, extras, perPcs, onOrder, onExport }: { product: Product; layers: DesignLayer[]; garment: number; extras: { label: string; price: number }[]; perPcs: number; onOrder: () => void; onExport: () => void }) {
-  const visible = layers.filter((l) => !l.hidden && !isBrand(l))
+  // Lanyard: cetaknya sudah termasuk, jadi logo & teksnya tidak dirinci
+  const lanyard = !!product.model3d?.lanyard
+  const visible = lanyard ? [] : layers.filter((l) => !l.hidden && !isBrand(l))
   return (
     <div className="border-t border-border bg-card/60 p-4 xl:p-5">
       <p className="text-[0.68rem] font-medium tracking-[0.18em] text-muted-foreground uppercase">Rincian per pcs</p>
       <div className="mt-3 space-y-1.5 text-sm">
         <div className="flex justify-between gap-3">
-          <span className="text-muted-foreground">Kain & jahit</span>
+          <span className="text-muted-foreground">{lanyard ? 'Lanyard & cetak' : 'Kain & jahit'}</span>
           <span className="tabular-nums">{rupiah(garment - extras.reduce((n, e) => n + e.price, 0))}</span>
         </div>
         {extras.map((e) => (
           <div key={e.label} className="flex justify-between gap-3">
             <span className="text-muted-foreground">{e.label}</span>
-            <span className="tabular-nums">+{rupiah(e.price)}</span>
+            <span className="shrink-0 tabular-nums">+{rupiah(e.price)}</span>
           </div>
         ))}
         {visible.map((l) => {
@@ -1399,7 +1449,7 @@ function PriceSummary({ product, layers, garment, extras, perPcs, onOrder, onExp
         <span className="text-sm text-muted-foreground">Total / pcs</span>
         <span className="font-display text-3xl leading-none tabular-nums">{rupiah(perPcs)}</span>
       </div>
-      <p className="mt-1.5 text-xs text-muted-foreground">Diskon lusinan & partai dihitung di halaman pesanan.</p>
+      {Object.values(product.discounts).some(Boolean) && <p className="mt-1.5 text-xs text-muted-foreground">Diskon lusinan & partai dihitung di halaman pesanan.</p>}
       <div className="mt-4 flex gap-2">
         <Button variant="outline" size="icon" aria-label="Unduh gambar desain" title="Unduh gambar desain" onClick={onExport}>
           <Download />

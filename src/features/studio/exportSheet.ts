@@ -1,6 +1,5 @@
 // Unduh gambar desain: semua sisi dalam satu lembar PNG (untuk dikirim ke pelanggan / produksi).
-import type { ViewSide } from '@/types'
-import { productLabel, SIDE_LABEL, type Product } from '@/lib/catalog'
+import { productLabel, sideName, type Product } from '@/lib/catalog'
 import type { Design } from '@/lib/design'
 import { colorGroups } from '@/lib/colorGroups'
 import { productRig, renderToCanvas, sidesShowing } from './render'
@@ -80,7 +79,7 @@ export async function exportDesignSheet(product: Product, design: Design) {
     g.fillStyle = '#6b6b6b'
     g.font = '500 26px Inter, sans-serif'
     g.textAlign = 'center'
-    g.fillText(SIDE_LABEL[side as ViewSide].toUpperCase(), x + canvas.width / 2, top + H + 70)
+    g.fillText(sideName(product, side).toUpperCase(), x + canvas.width / 2, top + H + 70)
     g.textAlign = 'left'
     x += canvas.width + gap
   }

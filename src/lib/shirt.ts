@@ -9,6 +9,7 @@ import { cutTexts, twoColors } from '@/lib/cuts'
 import { jerseyTexts } from '@/lib/jersey'
 import { hoodieTexts } from '@/lib/hoodie'
 import { sweaterTexts } from '@/lib/sweater'
+import { lanyardTexts } from '@/lib/lanyard'
 import { jaketTexts } from '@/lib/jaket'
 import { poloTexts } from '@/lib/polo'
 import { cm, piecesText, REFLECTIVE_OPTIONS, type Model3DSpec } from '@/lib/model3d'
@@ -189,5 +190,5 @@ export function shirtTexts(model: Model3DSpec | undefined, design: Pick<Design, 
   ].filter((t): t is string => !!t)
 }
 
-/** Pilihan model (rompi, PDH, kemeja, jersey, polo, jaket, hoodie, sweater) dan potongan warnanya untuk ringkasan pesanan, WhatsApp & lembar produksi; model lain kosong. */
-export const modelTexts = (model: Model3DSpec | undefined, design: Pick<Design, 'vest' | 'shirt' | 'cuts' | 'layers' | 'jersey' | 'polo' | 'jaket' | 'hoodie' | 'sweater'>) => [...(model?.sweater ? sweaterTexts(model, design) : model?.hoodie ? hoodieTexts(model, design) : model?.jaket ? jaketTexts(model, design) : model?.jersey ? jerseyTexts(model, design) : model?.polo ? poloTexts(model, design) : model?.vest ? vestTexts(model, design) : shirtTexts(model, design)), ...cutTexts(model, design.cuts)]
+/** Pilihan model (rompi, PDH, kemeja, jersey, polo, jaket, hoodie, sweater, lanyard) dan potongan warnanya untuk ringkasan pesanan, WhatsApp & lembar produksi; model lain kosong. */
+export const modelTexts = (model: Model3DSpec | undefined, design: Pick<Design, 'vest' | 'shirt' | 'cuts' | 'layers' | 'jersey' | 'polo' | 'jaket' | 'hoodie' | 'sweater' | 'lanyard'>) => [...(model?.lanyard ? lanyardTexts(model, design) : model?.sweater ? sweaterTexts(model, design) : model?.hoodie ? hoodieTexts(model, design) : model?.jaket ? jaketTexts(model, design) : model?.jersey ? jerseyTexts(model, design) : model?.polo ? poloTexts(model, design) : model?.vest ? vestTexts(model, design) : shirtTexts(model, design)), ...cutTexts(model, design.cuts)]

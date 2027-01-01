@@ -163,7 +163,7 @@ export function RackPage() {
             return (
               <>
                 <Button size="lg" onClick={() => open(item)} className="group">
-                  {p && design(p).updatedAt > 0 ? 'Lanjutkan desain' : 'Desain seragam ini'}
+                  {p && design(p).updatedAt > 0 ? 'Lanjutkan desain' : p?.model3d?.lanyard ? 'Desain lanyard ini' : 'Desain seragam ini'}
                   <ArrowRight className="transition-transform duration-300 group-hover:translate-x-1" />
                 </Button>
                 {moreButtons(p)}

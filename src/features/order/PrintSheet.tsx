@@ -6,11 +6,11 @@ import { Printer, X } from 'lucide-react'
 import { isOrdered, personName, type OrderDraft } from '@/app/store'
 import { ZyLogo } from '@/components/brand/ZyLogo'
 import { Button, Chip } from '@/components/ui/button'
-import { productLabel, SIDE_LABEL, type Product } from '@/lib/catalog'
+import { productLabel, sideName, type Product } from '@/lib/catalog'
 import { finishNotes, techniqueLabel, type Design } from '@/lib/design'
 import { cutTexts } from '@/lib/cuts'
 import type { fitRows } from '@/lib/fit'
-import { jerseyFiles } from '@/lib/jersey'
+import { designFiles } from '@/lib/lanyard'
 import { activeSeams, cm, pitaText, reflectiveText } from '@/lib/model3d'
 import { bisText, pocketTexts } from '@/lib/pockets'
 import { modelTexts } from '@/lib/shirt'
@@ -54,7 +54,8 @@ export function PrintSheet({ mode, onMode, onClose, number, product, design, ord
 
   const layers = design.layers.filter((l) => !l.hidden)
   const jersey = product.category === 'jersey'
-  const files = jerseyFiles(product.model3d, design)
+  const lanyard = product.category === 'lanyard'
+  const files = designFiles(product.model3d, design)
   const spk = mode === 'spk'
   const map = useCutMap(product, design, spk)
   const cuts = cutTexts(product.model3d, design.cuts)
@@ -119,7 +120,7 @@ export function PrintSheet({ mode, onMode, onClose, number, product, design, ord
               <p>
                 Model: <b>{productLabel(product)}</b>
               </p>
-              <p>Bahan: {fabricName}</p>
+              {!lanyard && <p>Bahan: {fabricName}</p>}
               <p>Jumlah: {q.qty} pcs</p>
               <p>
                 Target selesai: <b>{fmtDate(order.targetDate)}</b>
@@ -133,13 +134,13 @@ export function PrintSheet({ mode, onMode, onClose, number, product, design, ord
             {previews.map((p) => (
               <figure key={p.side} className="min-w-0 text-center" style={{ flex: `${p.aspect} 1 0`, maxWidth: `${p.aspect * 115}mm` }}>
                 <img src={p.src} alt="" className="block h-auto w-full" />
-                <figcaption className="mt-1 text-[9px] tracking-widest text-neutral-500 uppercase">{SIDE_LABEL[p.side]}</figcaption>
+                <figcaption className="mt-1 text-[9px] tracking-widest text-neutral-500 uppercase">{sideName(product, p.side)}</figcaption>
               </figure>
             ))}
           </div>
 
           <div className="mt-5 grid grid-cols-[1fr_1.3fr] gap-6">
-            <Info title="Warna kain">
+            <Info title={lanyard ? 'Warna & pilihan' : 'Warna kain'}>
               {colorGroups(product, design).map((g) => (
                 <div key={g.hex} className="mb-1.5 flex items-start gap-2">
                   <span className="mt-[3px] inline-block size-3 shrink-0 rounded-full border border-neutral-300" style={{ background: g.hex }} />
@@ -183,8 +184,8 @@ export function PrintSheet({ mode, onMode, onClose, number, product, design, ord
                 </div>
               ))}
             </Info>
-            <Info title={jersey ? 'Nama, nomor & logo' : 'Detail sablon / bordir'}>
-              {layers.length === 0 && <p>Polos.</p>}
+            <Info title={jersey ? 'Nama, nomor & logo' : lanyard ? 'Logo & teks' : 'Detail sablon / bordir'}>
+              {layers.length === 0 && <p>{lanyard && files.length ? 'Memakai desain jadi.' : 'Polos.'}</p>}
               <table className="w-full">
                 <tbody>
                   {layers.map((l, i) => {
@@ -195,7 +196,7 @@ export function PrintSheet({ mode, onMode, onClose, number, product, design, ord
                         <td className="py-0.5 pr-2">
                           <b>{techniqueLabel(l)}</b> {l.type === 'text' ? `“${l.text.replace(/\n/g, ' ')}” (${l.font}${l.box ? ', berkotak' : ''})` : l.type === 'pita' ? pitaText(l) : l.name}
                           <span className="block text-neutral-500">
-                            {SIDE_LABEL[l.side]} · {p.label}
+                            {lanyard ? p.label : `${sideName(product, l.side)} · ${p.label}`}
                           </span>
                           {finishNotes(l).map((n) => (
                             <span key={n} className="block text-neutral-500">
@@ -203,7 +204,7 @@ export function PrintSheet({ mode, onMode, onClose, number, product, design, ord
                             </span>
                           ))}
                         </td>
-                        {!spk && <td className="py-0.5 text-right tabular-nums">{rupiah(p.price)}</td>}
+                        {!spk && !lanyard && <td className="py-0.5 text-right tabular-nums">{rupiah(p.price)}</td>}
                       </tr>
                     )
                   })}
@@ -213,7 +214,7 @@ export function PrintSheet({ mode, onMode, onClose, number, product, design, ord
           </div>
 
           {/* Ukuran */}
-          <Info title="Rincian ukuran" className="mt-5">
+          {!lanyard && <Info title="Rincian ukuran" className="mt-5">
             <table className="w-full border-collapse text-center">
               <thead>
                 <tr>
@@ -236,7 +237,7 @@ export function PrintSheet({ mode, onMode, onClose, number, product, design, ord
                 </tr>
               </tbody>
             </table>
-          </Info>
+          </Info>}
 
           {names.length > 0 && (
             <Info title={`Daftar nama (${names.length})`} className="mt-5">
@@ -317,7 +318,7 @@ export function PrintSheet({ mode, onMode, onClose, number, product, design, ord
                   </tr>
                 </thead>
                 <tbody>
-                  {['Potong kain', 'Sablon / bordir', 'Jahit', 'Pasang kancing & finishing', 'QC & lipat', 'Packing & kirim'].map((t) => (
+                  {(lanyard ? ['Cetak tali & kartu', 'Potong & jahit tali', 'Pasang kait & stopper', 'QC', 'Packing & kirim'] : ['Potong kain', 'Sablon / bordir', 'Jahit', 'Pasang kancing & finishing', 'QC & lipat', 'Packing & kirim']).map((t) => (
                     <tr key={t}>
                       <td className="border border-neutral-300 px-2 py-2.5">{t}</td>
                       {[0, 1, 2, 3].map((i) => (
@@ -330,7 +331,7 @@ export function PrintSheet({ mode, onMode, onClose, number, product, design, ord
             </Info>
           ) : (
             <div className="mt-5 ml-auto max-w-[90mm]">
-              <QuoteTable q={q} fabricName={fabricName} printLabel={jersey ? 'Nama, nomor & logo' : undefined} />
+              <QuoteTable q={q} fabricName={fabricName} product={product} />
               <p className="mt-4 text-[10px] text-neutral-500">DP 50% untuk mulai produksi. Pelunasan sebelum barang dikirim.</p>
             </div>
           )}

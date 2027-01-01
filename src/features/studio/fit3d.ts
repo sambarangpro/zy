@@ -29,7 +29,7 @@ interface Marks {
   /** Tengah ujung lengan panjang; kosong = tanpa lengan. */
   wrist?: P3
 }
-const MARKS: Record<Exclude<Model3DSpec['viewer'], 'jersey'>, Marks> = {
+const MARKS: Record<Exclude<Model3DSpec['viewer'], 'jersey' | 'lanyard'>, Marks> = {
   kaos: { neck: 145.9, shoulder: [26, 137], armpit: [19.3, 112.2], apart: 0.27, bulge: 1.1, half: [19, 18.4, 18.2, 18.2, 20.2], wrist: [40.5, 79.5, 0.5] },
   pdh: { neck: 148.1, shoulder: [22.3, 140.4], armpit: [19.3, 115.8], apart: 0.27, bulge: 1.1, half: [18.8, 18.8, 19.6, 20, 20.7], wrist: [37.8, 82, 4] },
   kemeja: { neck: 148.1, shoulder: [22.3, 140.4], armpit: [19.3, 115.8], apart: 0.27, bulge: 1.1, half: [18.8, 18.8, 19.6, 20, 20.7], wrist: [37.8, 82, 4] },
@@ -89,7 +89,7 @@ export interface Shape {
 
 /** Bentuk baju untuk satu susunan ukuran (kosong = ukuran bawaan, dipakai garis ukurnya saja). */
 export function shapeOf(model: Model3DSpec, used: DesignFit, shirt?: DesignShirt): Shape {
-  // Jersey tidak pernah sampai di sini: tidak punya ukuran penjahit (fitFields kosong)
+  // Jersey & lanyard tidak pernah sampai di sini: tidak punya ukuran penjahit (fitFields kosong)
   const m = MARKS[model.viewer as keyof typeof MARKS]
   const base = modelFit(model, shirt)
   const size = (id: FitId) => used[id] ?? base[id] ?? 1

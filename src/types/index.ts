@@ -3,7 +3,7 @@ import type { Design, Finish } from '@/lib/design'
 // 4 Sudut Pandang (Depan, Belakang, Kiri, Kanan)
 export type ViewSide = 'front' | 'back' | 'left' | 'right'
 
-export type GarmentType = 'pdh' | 'kaos' | 'rompi' | 'kemeja' | 'polo' | 'jaket' | 'hoodie' | 'jas' | 'jersey'
+export type GarmentType = 'pdh' | 'kaos' | 'rompi' | 'kemeja' | 'polo' | 'jaket' | 'hoodie' | 'jas' | 'jersey' | 'lanyard'
 
 export interface GarmentColorParts {
   body: string
@@ -235,6 +235,14 @@ export interface SweaterPrices {
   pocket?: number
 }
 
+/** Lanyard: tambahan harga pilihannya per pcs, diisi di Dasbor Admin. Kosong = Rp 0. */
+export interface LanyardPrices {
+  /** Kuncinya = id di info.pilihan.kait ('standar', 'oval', 'kotak'). */
+  hooks?: Partial<Record<string, number>>
+  /** Kuncinya = id di info.pilihan.stopper ('lingkaran', 'gesper'). */
+  stoppers?: Partial<Record<string, number>>
+}
+
 /** Ukuran satu foto sisi pada model badan (semua dalam pecahan 0–1). */
 export interface RigView {
   /** Garis tengah badan (pecahan lebar foto). */
@@ -321,6 +329,8 @@ export interface MockupTemplate {
   hoodiePrices?: HoodiePrices
   /** Sweater: tambahan harga saku kanguru. */
   sweaterPrices?: SweaterPrices
+  /** Lanyard: tambahan harga kait & stopper. */
+  lanyardPrices?: LanyardPrices
   /** Model 3D: tambahan harga kain lebih dari satu warna per pcs. Kosong = Rp 0. */
   colorPrices?: ColorPrices
   /** Katalog model & varian (pop-up rak → "Lihat katalog"). Path "/catalog/…" atau data URL (belum terbit). */

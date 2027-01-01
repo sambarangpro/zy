@@ -1,5 +1,5 @@
 // ==========================================================
-// Panggung Studio 3D: kaos / PDH / kemeja / jas / rompi / jersey / polo / jaket yang bisa diputar; logo/teks diseret langsung di kain.
+// Panggung Studio 3D: kaos / PDH / kemeja / jas / rompi / jersey / polo / jaket / lanyard yang bisa diputar; logo/teks diseret langsung di kain.
 // Dipakai untuk produk yang punya model 3D (product.model3d); produk foto & ilustrasi
 // tetap memakai Stage (2D). Ukuran & putaran lapisan diatur lewat panel "Ubah".
 // ==========================================================
@@ -19,6 +19,8 @@ import { loadLayerAssets, type LayerAssets } from './render'
 import { refreshedCuts } from './cutOps'
 import { applyFit, fitLines, onFitFrame, paintFitLines } from './fit3d'
 import { applyJersey, applyJerseyLook, jerseyApplied, jerseyAssetKey, jerseyShown, loadJerseyAssets, NO_JERSEY_ASSETS } from './jerseyOps'
+import { applyLanyard } from './lanyardOps'
+import { lanyardDrop, nearestCopy } from '@/lib/lanyard'
 import { applyPolo, applyPoloLook, poloApplied, poloShown } from './poloOps'
 import { applyShirt, applyTapes, applyTapesAndPockets, shirtApplied } from './shirtOps'
 import { applyJaket, jaketApplied, jaketShown } from './jaketOps'
@@ -65,6 +67,8 @@ interface Stage3DProps {
   hoodie?: Design['hoodie']
   /** Sweater: tanpa saku / saku kanguru desain ini. */
   sweater?: Design['sweater']
+  /** Lanyard: kait & stopper desain ini. */
+  lanyard?: Design['lanyard']
   /** Berkas pilihan jersey / polo / jaket / hoodie / sweater gagal dimuat (mis. sinyal putus): pilihan yang masih terpasang di penampil. */
   onOptionsFailed?: (shown: ReturnType<typeof jerseyShown> | ReturnType<typeof poloShown> | ReturnType<typeof jaketShown> | ReturnType<typeof hoodieShown> | ReturnType<typeof sweaterShown>) => void
   /** Ukuran penjahit: baju dibentuk mengikuti angkanya; `fitLinesOn` = garis ukurnya ditampilkan (menu Ukuran terbuka). */
@@ -106,7 +110,7 @@ interface Drag {
   oy: number
 }
 
-export function Stage3D({ product, model, side, turn = 0, closeUp, colors, seams, reflective, bis, pockets, vest, shirt, cuts, jersey, polo, jaket, hoodie, sweater, onOptionsFailed, fit, fitLinesOn = false, onCuts, loading, onSyncing, onSettled, onViewer, night = false, light = 1, layers, selectedId, onSelect, onPreview, onCommit, showZones, onDropFiles, draft = false, className, hintClassName }: Stage3DProps) {
+export function Stage3D({ product, model, side, turn = 0, closeUp, colors, seams, reflective, bis, pockets, vest, shirt, cuts, jersey, polo, jaket, hoodie, sweater, lanyard, onOptionsFailed, fit, fitLinesOn = false, onCuts, loading, onSyncing, onSettled, onViewer, night = false, light = 1, layers, selectedId, onSelect, onPreview, onCommit, showZones, onDropFiles, draft = false, className, hintClassName }: Stage3DProps) {
   const wrap = useRef<HTMLDivElement>(null)
   const box = useRef<HTMLDivElement>(null)
   const kaosRef = useRef<Viewer3D | null>(null)
@@ -155,7 +159,7 @@ export function Stage3D({ product, model, side, turn = 0, closeUp, colors, seams
     let stopFraming = () => {}
     let stopSmooth = () => {}
     setStatus('loading')
-    createViewer(el, model, { start: { vest, shirt, jersey, polo, jaket, hoodie, sweater, pockets: pockets?.value, reflective, layers, cuts, seams } })
+    createViewer(el, model, { start: { vest, shirt, jersey, polo, jaket, hoodie, sweater, lanyard, pockets: pockets?.value, reflective, layers, cuts, seams } })
       .then((k) => {
         if (!alive) {
           k.dispose()
@@ -279,6 +283,12 @@ export function Stage3D({ product, model, side, turn = 0, closeUp, colors, seams
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [status, model, vest, shirt, jersey, polo, jaket, hoodie, sweater, placed, cuts])
   useEffect(() => onSyncing?.(syncing), [syncing, onSyncing])
+
+  // Kait & stopper lanyard: bentuknya dibuat langsung oleh penampilnya, tanpa memuat berkas
+  useEffect(() => {
+    const k = kaosRef.current
+    if (k && status === 'ready' && model.lanyard) applyLanyard(k, model, lanyard)
+  }, [status, model, lanyard])
 
   // Warna kain & garis jahitan (PDH: warna lidah punggung bergantung pada ada tidaknya lidah bahu; jersey: bagian kedua kerah pada kerah & berkas polanya)
   const colorKey = JSON.stringify([colors, seams, bis, shirt?.lidahBahu, jersey?.kerah, jersey?.pola?.collar, jersey?.pola?.collar2])
@@ -494,7 +504,7 @@ export function Stage3D({ product, model, side, turn = 0, closeUp, colors, seams
     // Logo belum dipilih: tekanan ini hanya memilih (saat dilepas) atau memutar baju (bila diseret)
     if (!hit || !target || target.id !== selectedId || target.locked || e.shiftKey) return
     const b = layerCm(model, target)
-    drag.current = { id: target.id, pointerId: e.pointerId, ox: hit.xCm - b.cx, oy: hit.yCm - b.cy }
+    drag.current = { id: target.id, pointerId: e.pointerId, ox: nearestCopy(target, hit.xCm - b.cx), oy: hit.yCm - b.cy }
     k.controls.enabled = false
     wrap.current?.setPointerCapture(e.pointerId)
     setDragging(true)
@@ -549,7 +559,7 @@ export function Stage3D({ product, model, side, turn = 0, closeUp, colors, seams
       d.ox = 0
       d.oy = 0
       const p = cmToLayer(model, to, hit.xCm, hit.yCm)
-      onPreview(d.id, { ...to, x: clamp(p.x, 0, 1), y: clamp(p.y, 0, 1), w: (layer.w * wFrom) / wTo })
+      onPreview(d.id, { ...to, x: clamp(p.x, 0, 1), y: clamp(p.y, 0, 1), w: (layer.w * wFrom) / wTo, ...(model.lanyard && lanyardDrop(model, layer, to.side)) })
     }
   }
 

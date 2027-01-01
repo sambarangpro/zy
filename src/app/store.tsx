@@ -30,6 +30,8 @@ export const personName = (r: NameRow, i: number) => r.name.trim() || `Orang ${i
 export interface OrderDraft {
   fabricId?: string
   sizes: Partial<Record<Size, number>>
+  /** Jumlah untuk produk yang dipesan per buah tanpa ukuran (lanyard). */
+  pieces: number
   useNames: boolean
   names: NameRow[]
   customer: { name: string; company: string; phone: string; address: string }
@@ -39,6 +41,7 @@ export interface OrderDraft {
 
 export const EMPTY_ORDER: OrderDraft = {
   sizes: { S: 2, M: 4, L: 4, XL: 2 },
+  pieces: 12,
   useNames: false,
   names: [],
   customer: { name: '', company: '', phone: '', address: '' },

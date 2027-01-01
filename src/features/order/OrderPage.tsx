@@ -4,10 +4,11 @@ import { isOrdered, personName, useApp, type NameRow, type OrderDraft } from '@/
 import { navigate } from '@/app/router'
 import { waLink } from '@/app/Shell'
 import { Button, Chip, Eyebrow } from '@/components/ui/button'
-import { CATEGORY_LABEL, productFor, productLabel, SIDE_LABEL, type Product } from '@/lib/catalog'
+import { CATEGORY_LABEL, productFor, productLabel, sideName, type Product } from '@/lib/catalog'
 import { finishNotes, techniqueLabel, type Design } from '@/lib/design'
 import { fitRows } from '@/lib/fit'
-import { jerseyFiles, shownLayers } from '@/lib/jersey'
+import { shownLayers } from '@/lib/jersey'
+import { designFiles } from '@/lib/lanyard'
 import { jaketOf, withJaket } from '@/lib/jaket'
 import { poloOf } from '@/lib/polo'
 import { activeSeams, pitaText, reflectiveText } from '@/lib/model3d'
@@ -24,8 +25,9 @@ import { useDesignPreviews, useFitPhotos } from './useDesignPreviews'
 import { PrintSheet } from './PrintSheet'
 import { QuoteTable } from './QuoteTable'
 
-/** Jumlah per ukuran: dari daftar nama (bila dipakai) atau dari isian langsung. */
-export function sizesOf(order: OrderDraft): Partial<Record<Size, number>> {
+/** Jumlah per ukuran: dari daftar nama (bila dipakai) atau dari isian langsung. `single` = per buah tanpa ukuran (L tidak menambah harga). */
+export function sizesOf(order: OrderDraft, single = false): Partial<Record<Size, number>> {
+  if (single) return { L: order.pieces }
   if (!order.useNames) return order.sizes
   const out: Partial<Record<Size, number>> = {}
   for (const row of order.names) if (isOrdered(row)) out[row.size] = (out[row.size] ?? 0) + 1
@@ -53,7 +55,9 @@ export function OrderPage() {
       </div>
     )
   }
-  return <OrderForm product={product} design={design} onDesign={saveDesign} order={order} setOrder={setOrder} />
+  // Lanyard tidak berukuran: daftar nama & ukuran dari pesanan baju tidak ikut
+  const mine = product.model3d?.lanyard ? { ...order, useNames: false, names: [] } : order
+  return <OrderForm product={product} design={design} onDesign={saveDesign} order={mine} setOrder={setOrder} />
 }
 
 function OrderForm({ product, design, onDesign, order, setOrder }: { product: Product; design: Design; onDesign: (d: Design) => void; order: OrderDraft; setOrder: (fn: (o: OrderDraft) => OrderDraft) => void }) {
@@ -64,12 +68,13 @@ function OrderForm({ product, design, onDesign, order, setOrder }: { product: Pr
   const polo = poloOf(product.model3d, design.polo)
   const jaket = jaketOf(product.model3d, design.jaket)
   const choices = modelTexts(product.model3d, design)
-  const files = jerseyFiles(product.model3d, design)
+  const files = designFiles(product.model3d, design)
+  const lanyard = !!product.model3d?.lanyard
   const seams = activeSeams(product.model3d, design).filter((g) => g.text)
   const wanted = designFabric(product, design) ?? order.fabricId
   const fabricId = fabrics.some((f) => f.id === wanted) ? wanted! : fabrics[0]!.id
   const fabric = fabrics.find((f) => f.id === fabricId)!
-  const sizes = sizesOf(order)
+  const sizes = sizesOf(order, lanyard)
   const q = quote(product, design.layers, sizes, fabricId, design)
   const previews = useDesignPreviews(product, design)
   const [print, setPrint] = useState<'spk' | 'invoice' | null>(null)
@@ -127,8 +132,8 @@ function OrderForm({ product, design, onDesign, order, setOrder }: { product: Pr
               {previews.length === 0 && <div className="h-44 w-32 animate-pulse rounded-2xl bg-foreground/5" />}
               {previews.map((p) => (
                 <figure key={p.side} className="shrink-0 text-center">
-                  <img src={p.src} alt={`Tampak ${SIDE_LABEL[p.side]}`} className="h-44 w-auto rounded-2xl bg-[radial-gradient(circle,white,transparent_75%)] object-contain sm:h-52" />
-                  <figcaption className="mt-1 text-xs text-muted-foreground">{SIDE_LABEL[p.side]}</figcaption>
+                  <img src={p.src} alt={`Tampak ${sideName(product, p.side)}`} className="h-44 w-auto rounded-2xl bg-[radial-gradient(circle,white,transparent_75%)] object-contain sm:h-52" />
+                  <figcaption className="mt-1 text-xs text-muted-foreground">{sideName(product, p.side)}</figcaption>
                 </figure>
               ))}
             </div>
@@ -180,7 +185,7 @@ function OrderForm({ product, design, onDesign, order, setOrder }: { product: Pr
                 ))}
               </div>
               <ul className="space-y-1 text-sm">
-                {design.layers.filter((l) => !l.hidden).length === 0 && <li className="text-muted-foreground">Polos, tanpa logo.</li>}
+                {design.layers.filter((l) => !l.hidden).length === 0 && <li className="text-muted-foreground">{lanyard && files.length ? 'Memakai desain jadi.' : 'Polos, tanpa logo.'}</li>}
                 {design.layers
                   .filter((l) => !l.hidden)
                   .map((l) => {
@@ -191,7 +196,7 @@ function OrderForm({ product, design, onDesign, order, setOrder }: { product: Pr
                           {techniqueLabel(l)} {l.type === 'text' ? `“${l.text.split('\n')[0]}”${l.box ? ' berkotak' : ''}` : l.type === 'pita' ? pitaText(l) : l.name}
                           <span className="text-muted-foreground"> · {p.label.replace(/\s*\(.*\)/, '')}</span>
                         </span>
-                        <span className="shrink-0 tabular-nums">{rupiah(p.price)}</span>
+                        {!lanyard && <span className="shrink-0 tabular-nums">{rupiah(p.price)}</span>}
                       </li>
                     )
                   })}
@@ -200,6 +205,7 @@ function OrderForm({ product, design, onDesign, order, setOrder }: { product: Pr
           </Section>
 
           {/* Bahan */}
+          {!lanyard && (
           <Section title="Bahan kain">
             <div className="grid gap-2 sm:grid-cols-2">
               {fabrics.map((f) => (
@@ -217,12 +223,13 @@ function OrderForm({ product, design, onDesign, order, setOrder }: { product: Pr
               ))}
             </div>
           </Section>
+          )}
 
           {/* Ukuran */}
           <Section
-            title="Jumlah & ukuran"
+            title={lanyard ? 'Jumlah' : 'Jumlah & ukuran'}
             action={
-              <div className="flex gap-1.5">
+              !lanyard && <div className="flex gap-1.5">
                 <Chip active={!order.useNames} onClick={() => update({ useNames: false })}>
                   <Ruler /> Per ukuran
                 </Chip>
@@ -232,7 +239,11 @@ function OrderForm({ product, design, onDesign, order, setOrder }: { product: Pr
               </div>
             }
           >
-            {order.useNames ? (
+            {lanyard ? (
+              <div className="max-w-52">
+                <Stepper label="Lanyard" value={order.pieces} onChange={(pieces) => update({ pieces })} />
+              </div>
+            ) : order.useNames ? (
               <>
                 <NamesTable jersey={product.category === 'jersey'} rows={order.names} onChange={(names) => update({ names })} />
                 {measured.length > 0 && (
@@ -275,7 +286,7 @@ function OrderForm({ product, design, onDesign, order, setOrder }: { product: Pr
               </div>
             )}
             <p className="mt-3 text-xs text-muted-foreground">
-              Total {q.qty} pcs{q.qty > 0 && q.qty < SHOP.minOrder && ` · minimal pemesanan ${SHOP.minOrder} pcs`} · Diskon mulai 12 pcs (lusinan), 50 pcs, dan 100 pcs.
+              Total {q.qty} pcs{q.qty > 0 && q.qty < SHOP.minOrder && ` · minimal pemesanan ${SHOP.minOrder} pcs`}{Object.values(product.discounts).some(Boolean) && ' · Diskon mulai 12 pcs (lusinan), 50 pcs, dan 100 pcs.'}
             </p>
           </Section>
 
@@ -293,7 +304,7 @@ function OrderForm({ product, design, onDesign, order, setOrder }: { product: Pr
                   value={order.notes}
                   onChange={(e) => update({ notes: e.target.value })}
                   rows={3}
-                  placeholder="Mis. kancing hitam, lengan pendek untuk 5 pcs…"
+                  placeholder={lanyard ? 'Mis. nama tiap kartu menyusul…' : 'Mis. kancing hitam, lengan pendek untuk 5 pcs…'}
                   className="w-full resize-none rounded-2xl border border-border bg-card px-4 py-3 text-sm outline-none focus:border-foreground/50"
                 />
               </label>
@@ -305,12 +316,12 @@ function OrderForm({ product, design, onDesign, order, setOrder }: { product: Pr
         <aside className="min-w-0 lg:sticky lg:top-20">
           <div className="paper p-6">
             <Eyebrow>Ringkasan biaya</Eyebrow>
-            <QuoteTable q={q} fabricName={fabric.name} printLabel={product.category === 'jersey' ? 'Nama, nomor & logo' : undefined} />
+            <QuoteTable q={q} fabricName={fabric.name} product={product} />
             <Button size="lg" className="mt-5 w-full" disabled={!canSend || sending} onClick={send}>
               <Send /> {sending ? 'Menyiapkan…' : 'Kirim pesanan via WhatsApp'}
             </Button>
             {!canSend && <p className="mt-2 text-center text-xs text-muted-foreground">Isi jumlah, nama, dan nomor WhatsApp dulu.</p>}
-            {canSend && <p className="mt-2 text-center text-xs text-muted-foreground">Gambar desain ikut terunduh — lampirkan di chat{files.length > 0 && ', bersama berkas motif aslinya'}.</p>}
+            {canSend && <p className="mt-2 text-center text-xs text-muted-foreground">Gambar desain ikut terunduh — lampirkan di chat{files.length > 0 && (lanyard ? ', bersama berkas desain aslinya' : ', bersama berkas motif aslinya')}.</p>}
             <div className="mt-4 grid grid-cols-2 gap-2 border-t border-border pt-4">
               <Button variant="outline" size="sm" disabled={q.qty === 0} onClick={() => setPrint('spk')}>
                 <ClipboardList /> SPK produksi
@@ -479,10 +490,11 @@ const fitText = (rows: ReturnType<typeof fitRows>) => rows.map((r) => `${r.short
 
 function buildMessage({ product, design, order, sizes, q, fabricName, number }: { product: Product; design: Design; order: OrderDraft; sizes: Partial<Record<Size, number>>; q: Quote; fabricName: string; number: string }) {
   const lines: string[] = []
-  lines.push(`*PESANAN SERAGAM — ${number}*`)
+  const lanyard = !!product.model3d?.lanyard
+  lines.push(`*PESANAN ${lanyard ? 'LANYARD' : 'SERAGAM'} — ${number}*`)
   lines.push('')
   lines.push(`Model: ${productLabel(product)}`)
-  lines.push(`Bahan: ${fabricName}`)
+  if (!lanyard) lines.push(`Bahan: ${fabricName}`)
   lines.push('Warna:')
   for (const g of colorGroups(product, design)) lines.push(`• ${colorName(g)}: ${g.parts.join(', ')}`)
   for (const e of q.extras) lines.push(`${e.label}: +${rupiah(e.price)}/pcs`)
@@ -503,13 +515,15 @@ function buildMessage({ product, design, order, sizes, q, fabricName, number }: 
     lines.push('*Desain:*')
     for (const l of layers) {
       const p = layerPrice(l, product)
-      lines.push(`• ${techniqueLabel(l)} ${l.type === 'text' ? `"${l.text.replace(/\n/g, ' ')}"${l.box ? ' berkotak' : ''}` : l.type === 'pita' ? pitaText(l) : l.name} — ${SIDE_LABEL[l.side]}, ${p.label} (${rupiah(p.price)})`)
+      lines.push(`• ${techniqueLabel(l)} ${l.type === 'text' ? `"${l.text.replace(/\n/g, ' ')}"${l.box ? ' berkotak' : ''}` : l.type === 'pita' ? pitaText(l) : l.name} — ${lanyard ? p.label : `${sideName(product, l.side)}, ${p.label} (${rupiah(p.price)})`}`)
       for (const n of finishNotes(l)) lines.push(`   - ${n}`)
     }
   }
-  lines.push('')
-  lines.push('*Ukuran:*')
-  lines.push(SIZES.filter((s) => sizes[s]).map((s) => `${s}: ${sizes[s]}`).join(' · ') || '-')
+  if (!lanyard) {
+    lines.push('')
+    lines.push('*Ukuran:*')
+    lines.push(SIZES.filter((s) => sizes[s]).map((s) => `${s}: ${sizes[s]}`).join(' · ') || '-')
+  }
   if (order.useNames && order.names.some(isOrdered)) {
     lines.push('')
     const own = order.names.some((n) => fitRows(product.model3d, n.fit, design.shirt).length)
@@ -534,7 +548,7 @@ function buildMessage({ product, design, order, sizes, q, fabricName, number }: 
   if (order.targetDate) lines.push(`Target selesai: ${new Date(order.targetDate).toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' })}`)
   if (order.notes) lines.push(`Catatan: ${order.notes}`)
   lines.push('')
-  const files = jerseyFiles(product.model3d, design)
+  const files = designFiles(product.model3d, design)
   lines.push(files.length ? `(Gambar desain dan berkas aslinya saya lampirkan: ${files.join(', ')}.)` : '(Gambar desain saya lampirkan.)')
   return lines.join('\n')
 }

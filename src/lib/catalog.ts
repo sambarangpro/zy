@@ -5,7 +5,7 @@
 // Model 3D (kaos) juga tampil di Dasbor Admin sebagai mockup bawaan: nama, harga,
 // diskon, dan harga titik cetaknya diambil dari rekaman admin bila sudah disimpan.
 // ==========================================================
-import type { BisPrices, CatalogPhoto, ColorPrices, CutPrices, GarmentType, HoodiePrices, JaketPrices, JerseyPrices, MockupTemplate, PocketPrices, PoloPrices, PrintZone, ShirtPrices, SweaterPrices, VestPrices, ViewSide } from '@/types'
+import type { BisPrices, CatalogPhoto, ColorPrices, CutPrices, GarmentType, HoodiePrices, JaketPrices, JerseyPrices, LanyardPrices, MockupTemplate, PocketPrices, PoloPrices, PrintZone, ShirtPrices, SweaterPrices, VestPrices, ViewSide } from '@/types'
 import type { Design, Finish } from '@/lib/design'
 import type { GarmentKind } from '@/features/garment-art/art-data'
 import { FABRICS, PRINT_ZONES } from '@/data/garments'
@@ -77,6 +77,8 @@ export interface Product {
   hoodiePrices?: HoodiePrices
   /** Sweater: tambahan harga saku kanguru. */
   sweaterPrices?: SweaterPrices
+  /** Lanyard: tambahan harga kait & stopper. */
+  lanyardPrices?: LanyardPrices
   /** Model 3D: tambahan harga kain lebih dari satu warna per pcs (diisi di Dasbor Admin). */
   colorPrices?: ColorPrices
   /** Kaos, PDH & kemeja: lengan yang dipakai produk ini (diisi productFor). */
@@ -112,6 +114,7 @@ export const CATEGORY_LABEL: Record<GarmentType, string> = {
   rompi: 'Rompi',
   jas: 'Jas & Almamater',
   jersey: 'Jersey',
+  lanyard: 'Lanyard',
 }
 
 const DEFAULT_DISCOUNTS = { d12: 5000, d50: 10000, d100: 15000 }
@@ -169,6 +172,8 @@ interface ArtSeed {
   hanger?: string
   /** Perbesaran foto gantungan di rak, supaya ukurannya sebanding dengan baju lain. */
   rackScale?: number
+  /** Potongan harga partai bawaan; kosong = DEFAULT_DISCOUNTS. */
+  discounts?: Product['discounts']
   /** Selama harga dasarnya belum diisi (lihat Product.unpriced); kosong = 'hidden'. */
   unpriced?: Product['unpriced']
 }
@@ -316,6 +321,21 @@ const ART_SEEDS: ArtSeed[] = [
     unpriced: 'consult',
   },
   {
+    id: 'lanyard',
+    category: 'lanyard',
+    kind: 'tee',
+    name: 'Lanyard & ID Card',
+    description: 'Tali lanyard 2 cm dengan kartu ID, dicetak sesuai desain Anda di kedua sisinya.',
+    details: ['Tali 2 × 90 cm', 'Kartu 5,4 × 8,6 cm', 'Pratinjau 3D'],
+    body: '#ffffff',
+    trim: '#ffffff',
+    model3d: 'lanyard',
+    hanger: 'lanyard',
+    // Potongan harga baju (Rp 5.000–15.000 per pcs) bisa melebihi harga lanyardnya: mulai dari nol, diisi di Dasbor Admin
+    discounts: { d12: 0, d50: 0, d100: 0 },
+    unpriced: 'consult',
+  },
+  {
     id: 'jas-lab',
     category: 'jaket',
     kind: 'coat',
@@ -356,6 +376,7 @@ export function zonesOnSleeve(model: Model3DSpec, all: PrintZone[]): PrintZone[]
 const seedPrice = (seed: ArtSeed) => (seed.unpriced ? 0 : cheapestFabric(seed.category))
 
 function artProduct(seed: ArtSeed, record?: MockupTemplate): Product {
+  const discounts = seed.discounts ?? DEFAULT_DISCOUNTS
   const model = seed.model3d ? MODELS_3D[seed.model3d] : undefined
   const base = record?.defaultBaseColor
   const basePrice = record?.basePrice || seedPrice(seed)
@@ -389,6 +410,7 @@ function artProduct(seed: ArtSeed, record?: MockupTemplate): Product {
     jaketPrices: model?.jaket ? record?.jaketPrices : undefined,
     hoodiePrices: model?.hoodie ? record?.hoodiePrices : undefined,
     sweaterPrices: model?.sweater ? record?.sweaterPrices : undefined,
+    lanyardPrices: model?.lanyard ? record?.lanyardPrices : undefined,
     colorPrices: model ? record?.colorPrices : undefined,
     // Foto gantungan dari admin menggantikan ilustrasi di rak
     rackFront: assetUrl(record ? record.hangerFrontImg : hangerOf(seed, 'front')),
@@ -398,11 +420,11 @@ function artProduct(seed: ArtSeed, record?: MockupTemplate): Product {
     catalogPhotos: catalogPhotosOf(record),
     discounts: record
       ? {
-          d12: record.discount12 ?? DEFAULT_DISCOUNTS.d12,
-          d50: record.discount50 ?? DEFAULT_DISCOUNTS.d50,
-          d100: record.discount100 ?? DEFAULT_DISCOUNTS.d100,
+          d12: record.discount12 ?? discounts.d12,
+          d50: record.discount50 ?? discounts.d50,
+          d100: record.discount100 ?? discounts.d100,
         }
-      : DEFAULT_DISCOUNTS,
+      : discounts,
   }
 }
 
@@ -431,6 +453,7 @@ export function builtinMockups(stored: MockupTemplate[] = []): MockupTemplate[] 
   return ART_SEEDS.filter((s) => s.model3d).map((s) => {
     const photos = stored.filter((m) => sameKind(s, m))
     const donor = photos.find((m) => !m.id.startsWith('demo_')) ?? photos[0]
+    const discounts = s.discounts ?? DEFAULT_DISCOUNTS
     return {
       id: s.id,
       model3d: s.model3d,
@@ -445,9 +468,9 @@ export function builtinMockups(stored: MockupTemplate[] = []): MockupTemplate[] 
       hangerSideImg: donor ? donor.hangerSideImg : hangerOf(s, 'side'),
       hangerBackImg: donor ? donor.hangerBackImg : hangerOf(s, 'back'),
       catalogPhotos: donor?.catalogPhotos,
-      discount12: donor?.discount12 ?? DEFAULT_DISCOUNTS.d12,
-      discount50: donor?.discount50 ?? DEFAULT_DISCOUNTS.d50,
-      discount100: donor?.discount100 ?? DEFAULT_DISCOUNTS.d100,
+      discount12: donor?.discount12 ?? discounts.d12,
+      discount50: donor?.discount50 ?? discounts.d50,
+      discount100: donor?.discount100 ?? discounts.d100,
       createdAt: 0,
     }
   })
@@ -475,6 +498,7 @@ function catalogPhotosOf(m?: MockupTemplate): CatalogPhoto[] | undefined {
 
 function knownCategoryOf(m: MockupTemplate): GarmentType | undefined {
   const c = `${m.category} ${m.name}`.toLowerCase()
+  if (/lanyard|id ?card/.test(c)) return 'lanyard'
   if (/pdh|pdl|dinas/.test(c)) return 'pdh'
   if (/jersey|futsal/.test(c)) return 'jersey'
   if (/almamater|blazer|\bjas\b/.test(c)) return 'jas'
@@ -746,3 +770,5 @@ export const SIDE_LABEL: Record<ViewSide, string> = {
   left: 'Kiri',
   right: 'Kanan',
 }
+/** Nama satu sisi produk ini (lanyard: Tali luar, Kartu depan, …). */
+export const sideName = (product: Pick<Product, 'model3d'>, side: ViewSide) => (product.model3d?.sideNames ?? SIDE_LABEL)[side]
