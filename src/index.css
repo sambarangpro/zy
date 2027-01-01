@@ -151,6 +151,10 @@
 .stage-wall {
   background: radial-gradient(ellipse 78% 64% at 50% 42%, var(--stage-glow) 10%, var(--stage-wall) 100%);
 }
+.stage-floor,
+.stage-pool {
+  will-change: transform;
+}
 .stage-floor {
   background: linear-gradient(to bottom, transparent, var(--stage-floor) 7%);
 }

@@ -9,6 +9,7 @@ import { layerAspect, stitchColorsOf, type Design, type DesignLayer, type Design
 import { assetUrl } from '@/lib/assets'
 import { calm, easeOut, mixHex, tween } from '@/lib/motion'
 import { fitOf } from '@/lib/fit'
+import { notePrint, type Mark } from '@/lib/lightPrint'
 import { shownLayers } from '@/lib/jersey'
 import { bisOf, clipPola, layerCm, polaFor, polaTurn, seamInfo, SEAM_SIDES, SIDE_VIEW, slotColors, YOKE_KEY, type Model3DSpec, type SleeveId, type View3D, type Viewer3D } from '@/lib/model3d'
 import type { DesignFit } from '@/lib/fit'
@@ -318,6 +319,96 @@ export function keepFraming(viewer: Viewer3D) {
   return () => watch.disconnect()
 }
 
+/** Batas ketajaman kanvas selagi bajunya bergerak (piksel gambar per piksel layar): turun setingkat bila perangkatnya tidak sanggup. */
+const SHARPNESS = [Infinity, 1, 0.75]
+/** Tingkat yang cocok untuk perangkat ini, diingat selama situsnya terbuka. `fixed`: sudah dicoba dan tidak menolong. `good` / `bad`: berapa kali lancar / tetap berat di tingkat itu. */
+const pace = { level: 0, before: 0, fixed: false, good: 0, bad: 0 }
+
+/**
+ * Gerakan tetap lancar di HP: bila gambarnya tersendat, kanvas digambar lebih ringan selama bergerak,
+ * lalu sekali lagi dengan ketajaman penuh begitu berhenti. Perangkat yang sudah lancar tidak berubah. Mengembalikan fungsi untuk berhenti.
+ */
+export function keepSmooth(viewer: Viewer3D) {
+  const r = viewer.renderer as Viewer3D['renderer'] & { setPixelRatio(n: number): void; render(scene: unknown, camera: unknown): void }
+  const { camera } = viewer
+  const full = r.getPixelRatio()
+  const draw = r.render
+  let ratio = full
+  // Jarak antar gambar layar selagi kameranya bergerak
+  let gaps: number[] = []
+  let at = { x: 0, y: 0, z: 0 }
+  let last = -Infinity
+  let slow = 0
+  let still = false
+  let timer = 0
+  const eased = () => Math.min(full, SHARPNESS[pace.level]!)
+  const sharpen = (to: number) => {
+    if (ratio === to) return
+    ratio = to
+    gaps = []
+    r.setPixelRatio(ratio)
+  }
+  let before = 0
+  let turned = 0
+  let beat = 0
+  const judge = (gap: number) => {
+    gaps.push(gap)
+    if (gaps.length < 12) return
+    const mean = gaps.sort((a, b) => a - b).slice(0, 10).reduce((a, b) => a + b) / 10
+    gaps = []
+    if (mean < 21) {
+      pace.bad = 0
+      // Sempat berat hanya karena sedang memuat: sesudah lama lancar, dicoba naik lagi (satu kali saja)
+      if (pace.level && ++pace.good === 8) pace.level--
+      return
+    }
+    if (!pace.level) pace.before = mean
+    if (pace.level < SHARPNESS.length - 1) pace.level++
+    else if (mean > pace.before * 0.85 && ++pace.bad > 2) Object.assign(pace, { level: 0, fixed: true })
+  }
+  const tick = (t: number) => {
+    // Gambar yang sengaja tajam (putaran hampir berhenti) tidak ikut dinilai
+    if (before && turned > 0 && !pace.fixed && ratio === eased()) judge(t - before)
+    before = t
+    beat = --turned > -10 ? requestAnimationFrame(tick) : 0
+  }
+  r.render = (scene, cam) => {
+    // Tangkapan layar memakai ketajamannya sendiri
+    if (cam !== camera || r.getPixelRatio() !== ratio) return draw.call(r, scene, cam)
+    const now = performance.now()
+    const { x, y, z } = camera.position
+    const moved = Math.hypot(x - at.x, y - at.y, z - at.z) / (Math.hypot(x, y, z) || 1)
+    const next = now - last < 150
+    at = { x, y, z }
+    last = now
+    if (moved && next) {
+      turned = 2
+      if (!beat) {
+        before = 0
+        beat = requestAnimationFrame(tick)
+      }
+    }
+    // Putaran yang hampir berhenti sudah digambar tajam: gerakannya tidak terlihat lagi
+    slow = moved && moved < 0.001 ? slow + 1 : 0
+    if (still || slow > 3) sharpen(full)
+    else if (next && !slow) sharpen(eased())
+    if (still) last = -Infinity
+    still = false
+    draw.call(r, scene, cam)
+    clearTimeout(timer)
+    if (ratio !== full)
+      timer = window.setTimeout(() => {
+        still = true
+        viewer.requestRender()
+      }, 180)
+  }
+  return () => {
+    clearTimeout(timer)
+    cancelAnimationFrame(beat)
+    r.render = draw
+  }
+}
+
 /** Putar kamera langsung ke satu arah (untuk tangkapan layar). */
 async function viewNow(v: Viewer3D, view: View3D) {
   if (v.setViewNow) {
@@ -405,6 +496,18 @@ export function drawDesign3D(
   /** Skala kain mendatar & tegak di tempat lapisan ini. */
   const stretchAt = (l: DesignLayer): [number, number] => shape?.scaleAt(model, l.side, layerCm(model, l).cy) ?? [1, 1]
   const k = size / (model.info.kanvas?.w_cm ?? model.info.atlas.sisi_cm)
+  // Catatan untuk lightPrint(): kotak longgar di sekeliling tiap gambar (bingkai emblem & garis bantu ikut di dalamnya)
+  const marks: Mark[] = []
+  const mark = (cx: number, cy: number, w: number, h: number, ...of: unknown[]) => {
+    const r = (Math.hypot(w, h) * 0.6 + 2.5) * k
+    marks.push({ box: [cx * k - r, cy * k - r, cx * k + r, cy * k + r], of: [marks.length, ...of] })
+  }
+  const markLayer = (l: DesignLayer, ...of: unknown[]) => {
+    const b = layerCm(model, l)
+    const grow = 1 / Math.min(1, ...stretchAt(l))
+    mark(b.cx, b.cy, b.w * grow, b.h * grow, l, ...of)
+  }
+  for (const l of layers) if (!l.hidden && l.type !== 'pita') markLayer(l, draft)
   ctx.setTransform(1, 0, 0, 1, 0, 0)
   ctx.globalAlpha = 1
   ctx.globalCompositeOperation = 'source-over'
@@ -486,6 +589,7 @@ export function drawDesign3D(
     const h = (z.height / 100) * rh * k
     ctx.save()
     ctx.translate((rx + (z.x / 100) * rw) * k, (ry + (z.y / 100) * rh) * k)
+    mark(rx + (z.x / 100) * rw, ry + (z.y / 100) * rh, w / k, h / k, z)
     ctx.rotate((((z.rotationZ ?? 0) + polaTurn(model, z)) * Math.PI) / 180)
     guide(() => ctx.strokeRect(-w / 2, -h / 2, w, h))
     ctx.restore()
@@ -494,6 +598,8 @@ export function drawDesign3D(
     // Sedikit di luar tepi saku, jadi garisnya jatuh di kain badan
     const cx = poly.reduce((n, p) => n + p[0], 0) / poly.length
     const cy = poly.reduce((n, p) => n + p[1], 0) / poly.length
+    const far = Math.max(...poly.map(([x, y]) => Math.hypot(x - cx, y - cy)))
+    mark(cx, cy, far * 2, far * 2, poly.join())
     guide(() => {
       ctx.beginPath()
       for (const [x, y] of poly) ctx.lineTo((x + Math.sign(x - cx) * 0.45) * k, (y + Math.sign(y - cy) * 0.45) * k)
@@ -504,6 +610,7 @@ export function drawDesign3D(
   const sel = selectedId ? layers.find((l) => l.id === selectedId && !l.hidden) : null
   if (sel) {
     const b = layerCm(model, sel)
+    markLayer(sel, 'dipilih')
     ctx.save()
     ctx.translate(b.cx * k, b.cy * k)
     const [kx, ky] = stretchAt(sel)
@@ -513,6 +620,10 @@ export function drawDesign3D(
     guide(() => ctx.strokeRect(-b.w / 2 * k - pad, -b.h / 2 * k - pad, b.w * k + pad * 2, b.h * k + pad * 2))
     ctx.restore()
   }
+  // Jersey: motif & kerahnya di kanvas lain, selalu dikirim utuh
+  // (kemeja memakai ulang kanvas maskernya saat ujung bawahnya diganti, jadi ujungnya ikut dicatat)
+  const hem = (viewer as { getUjungBawah?: () => { bentuk: string; tambahCm: number } } | undefined)?.getUjungBawah?.()
+  if (!model.jersey) notePrint(ctx.canvas, [model, mask, assets, fit, shirt, size, hem?.bentuk, hem?.tambahCm], marks)
 }
 
 // ---------------------------------------------------------------

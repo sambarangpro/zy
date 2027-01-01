@@ -1111,7 +1111,7 @@ function Studio({ product: baseProduct, initial, startPerson }: { product: Produ
         {/* Pilihan lengan (kaos, PDH, kemeja): satu-satunya pilihan model di kanvas */}
         {sleeves.length > 1 && !cuts.tool && product.sleeve && !jersey.jersey?.pola && (
           <div className={cn('pointer-events-none absolute inset-x-0 top-1 z-10 flex justify-center px-3 lg:relative lg:top-0 lg:pt-2', sheet && 'max-lg:hidden')}>
-            <div role="radiogroup" aria-label="Lengan" className="pointer-events-auto relative flex rounded-full border border-foreground/10 bg-background/80 p-1 backdrop-blur">
+            <div role="radiogroup" aria-label="Lengan" className="pointer-events-auto relative flex rounded-full border border-foreground/10 bg-background/90 p-1">
               <Glide on={product.sleeve} />
               {sleeves.map((s) => {
                 const extra = baseProduct.sleevePrices?.[s] ?? 0
@@ -1241,7 +1241,7 @@ function Studio({ product: baseProduct, initial, startPerson }: { product: Produ
         {/* Pilihan sisi: di HP menumpang di atas kanvas, kecuali saat lembar menu terbuka (kanvasnya pendek, kelim bajunya jangan tertutup) */}
         {product.sides.length > 1 && (
           <div className={cn('pointer-events-none z-10 flex justify-center px-3 lg:static lg:pb-3', sheet ? 'pb-1.5' : 'absolute inset-x-0 bottom-1.5')}>
-            <div className="pointer-events-auto relative flex rounded-full border border-foreground/10 bg-background/80 p-1 backdrop-blur">
+            <div className="pointer-events-auto relative flex rounded-full border border-foreground/10 bg-background/90 p-1">
               <Glide on={side} />
               {product.sides.map((s) => (
                 <button

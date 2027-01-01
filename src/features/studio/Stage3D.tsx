@@ -11,6 +11,7 @@ import type { Design, DesignCuts, DesignLayer } from '@/lib/design'
 import { cmToLayer, layerAtCm, layerCm, placeOf, polaWidth, type Pola, SIDE_VIEW, sidePolaOf, slotColors, type ItemId, type Model3DSpec, type View3D, type Viewer3D } from '@/lib/model3d'
 import type { DesignFit } from '@/lib/fit'
 import { clamp } from '@/lib/format'
+import { lightPrint } from '@/lib/lightPrint'
 import { calm } from '@/lib/motion'
 import { cn, isTouch } from '@/lib/utils'
 import { land } from './landing'
@@ -24,7 +25,7 @@ import { applyJaket, jaketApplied, jaketShown } from './jaketOps'
 import { applyHoodie, hoodieApplied, hoodieShown } from './hoodieOps'
 import { applySweater, sweaterApplied, sweaterShown } from './sweaterOps'
 import { applyPocketsAndCuts, applyVest, finishVest, startVest, vestApplied } from './vestOps'
-import { applyColors, createViewer, drawDesign3D, fadeColors, isTurning, keepFraming, resumeTurn, turnIn, turnTo } from './render3d'
+import { applyColors, createViewer, drawDesign3D, fadeColors, isTurning, keepFraming, keepSmooth, resumeTurn, turnIn, turnTo } from './render3d'
 
 interface Stage3DProps {
   product: Product
@@ -152,6 +153,7 @@ export function Stage3D({ product, model, side, turn = 0, closeUp, colors, seams
     let alive = true
     let kaos: Viewer3D | null = null
     let stopFraming = () => {}
+    let stopSmooth = () => {}
     setStatus('loading')
     createViewer(el, model, { start: { vest, shirt, jersey, polo, jaket, hoodie, sweater, pockets: pockets?.value, reflective, layers, cuts, seams } })
       .then((k) => {
@@ -163,6 +165,12 @@ export function Stage3D({ product, model, side, turn = 0, closeUp, colors, seams
         kaosRef.current = k
         entered.current = false
         stopFraming = keepFraming(k)
+        const lighter = lightPrint(k)
+        const smoother = keepSmooth(k)
+        stopSmooth = () => {
+          smoother()
+          lighter()
+        }
         setShownSleeve(k.getSleeve?.() ?? model.sleeve)
         setStatus('ready')
         onViewer?.(k)
@@ -180,6 +188,7 @@ export function Stage3D({ product, model, side, turn = 0, closeUp, colors, seams
       landing.current?.leave()
       landing.current = null
       stopFraming()
+      stopSmooth()
       if (kaos) onViewer?.(null)
       kaos?.dispose()
     }
@@ -619,7 +628,7 @@ export function Stage3D({ product, model, side, turn = 0, closeUp, colors, seams
       {status === 'ready' && (
         <p
           className={cn(
-            'pointer-events-none absolute top-2 left-1/2 w-max max-w-[calc(100%-1.5rem)] -translate-x-1/2 rounded-2xl bg-background/80 px-3 py-1 text-center text-[0.68rem] leading-snug text-balance text-muted-foreground backdrop-blur transition-opacity duration-700',
+            'pointer-events-none absolute top-2 left-1/2 w-max max-w-[calc(100%-1.5rem)] -translate-x-1/2 rounded-2xl bg-background/90 px-3 py-1 text-center text-[0.68rem] leading-snug text-balance text-muted-foreground transition-opacity duration-700',
             hintClassName,
             hintSeen && 'opacity-0',
           )}
